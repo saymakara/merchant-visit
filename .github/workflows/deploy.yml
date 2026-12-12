@@ -45,9 +45,21 @@ jobs:
             echo "::error::Add the repository secrets VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Settings > Secrets and variables > Actions). Nothing was published."
             exit 1
           fi
-          export VITE_SUPABASE_URL="$SECRET_SUPABASE_URL"
-          export VITE_SUPABASE_ANON_KEY="$SECRET_SUPABASE_KEY"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$SECRET_SUPABASE_KEY"
+          # tidy common paste mistakes (spaces, line breaks, a trailing /) and check the format - the values are never printed
+          URL="$(printf '%s' "$SECRET_SUPABASE_URL" | tr -d '[:space:]' | sed 's#/*$##')"
+          KEY="$(printf '%s' "$SECRET_SUPABASE_KEY" | tr -d '[:space:]')"
+          if ! printf '%s' "$URL" | grep -Eq '^https://[a-z0-9]{20}\.supabase\.co$'; then
+            echo "::error::VITE_SUPABASE_URL is not a Supabase project address. It must look like https://<20 letters>.supabase.co (Supabase > Project Settings > Data API > Project URL). Starts with https://: $(case "$URL" in https://*) echo yes;; *) echo no;; esac) · ends with .supabase.co: $(case "$URL" in *.supabase.co) echo yes;; *) echo no;; esac) · contains /dashboard: $(case "$URL" in *dashboard*) echo yes;; *) echo no;; esac) · length: ${#URL}. Nothing was published."
+            exit 1
+          fi
+          if ! printf '%s' "$KEY" | grep -Eq '^(sb_publishable_[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9._-]{100,})$'; then
+            echo "::error::VITE_SUPABASE_ANON_KEY is not a publishable key. It must start with sb_publishable_ (Supabase > Project Settings > API Keys > Publishable key). Starts with sb_publishable_: $(case "$KEY" in sb_publishable_*) echo yes;; *) echo no;; esac) · starts with sb_secret_: $(case "$KEY" in sb_secret_*) echo yes;; *) echo no;; esac) · length: ${#KEY}. Nothing was published."
+            exit 1
+          fi
+          echo "Secrets: database address and publishable key look right."
+          export VITE_SUPABASE_URL="$URL"
+          export VITE_SUPABASE_ANON_KEY="$KEY"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$KEY"
           npm ci --legacy-peer-deps
           npm run typecheck
           node tests/static_guards.cjs
