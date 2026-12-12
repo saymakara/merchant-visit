@@ -46,7 +46,7 @@ jobs:
             exit 1
           fi
           # tidy common paste mistakes (spaces, line breaks, a trailing /) and check the format - the values are never printed
-          URL="$(printf '%s' "$SECRET_SUPABASE_URL" | tr -d '[:space:]' | sed 's#/*$##')"
+          URL="$(printf '%s' "$SECRET_SUPABASE_URL" | tr -d '[:space:]' | sed -e 's#/*$##' -e 's#/rest/v1$##' -e 's#/*$##')"
           KEY="$(printf '%s' "$SECRET_SUPABASE_KEY" | tr -d '[:space:]')"
           if ! printf '%s' "$URL" | grep -Eq '^https://[a-z0-9]{20}\.supabase\.co$'; then
             echo "::error::VITE_SUPABASE_URL is not a Supabase project address. It must look like https://<20 letters>.supabase.co (Supabase > Project Settings > Data API > Project URL). Starts with https://: $(case "$URL" in https://*) echo yes;; *) echo no;; esac) · ends with .supabase.co: $(case "$URL" in *.supabase.co) echo yes;; *) echo no;; esac) · contains /dashboard: $(case "$URL" in *dashboard*) echo yes;; *) echo no;; esac) · length: ${#URL}. Nothing was published."
