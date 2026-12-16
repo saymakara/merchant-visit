@@ -18,7 +18,7 @@ import {
 import {
   addHoEntry, deleteHoEntry, fetchHoEntries, fetchHoSetup,
   getCachedHoEntries, getCachedHoSetup, isHoEntriesFresh, isHoSetupFresh,
-  HO_SQL3_MSG, HO_REGION_LABEL, hoTaskRegion, type HoEntry, type HoMe, type HoTask,
+  HO_SQL3_MSG, type HoEntry, type HoMe, type HoTask,
 } from '../services/hoSupportService';
 import { createRefreshScheduler, emitPortalSync, onPortalSync } from '../utils/portalSync';
 import { todayPP, addDaysYmd } from '../utils/time';
@@ -26,7 +26,7 @@ import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../ut
 import { MeasuredChart } from './MeasuredChart';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
-import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
+import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
 
 const normId = (v: string) => String(v || '').trim().toLowerCase();
 const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 0);
@@ -205,9 +205,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const backDays = me ? me.days : 7;
   const starting = !me && loading;                                // first load: who is signed in is not known yet
 
-  // (5 Dec 2026) Phnom Penh and Regional Back Office tasks are kept apart: only the tasks of my user type
-  const myRegion = me?.region || 'PP';
-  const activeTasks = useMemo(() => tasks.filter((t) => t.active && hoTaskRegion(t.code) === myRegion), [tasks, myRegion]);
+  const activeTasks = useMemo(() => tasks.filter((t) => t.active), [tasks]);
   const taskCategoryOf = useCallback((code: string) => {
     const r = (kpi?.rules || []).find((x) => x.code === code);
     return r?.category || 'Back Office';
@@ -248,8 +246,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const ruleMap = useMemo(() => {
     const m = new Map<string, KpiPointRule>();
     (kpi?.rules || []).forEach((r) => m.set(r.code, r));
-    return myRegion === 'REG' ? kpiRegionalRuleMap(m) : m;          // (5 Dec 2026) a Regional user: the Regional points of shared tasks
-  }, [kpi, myRegion]);
+    return m;
+  }, [kpi]);
   const taskPts = useCallback((code: string) => {
     const r = ruleMap.get(code);
     if (r) return r.active ? r.points : 0;
@@ -448,7 +446,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code)), e.note, e.recordedBy]));
   };
 
-  // My recorded tasks: full width under the entry card, taller list (same layout as Merchant Visit Regional)
+  // My recorded tasks: full width under the entry card, taller list
   const recordedTasks = (
     <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-entries>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -538,11 +536,6 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   My Daily KPI
                   {selfMode && <span className="text-slate-400 font-medium text-sm sm:text-[15px] tracking-normal"> · {me!.name}</span>}
                 </h1>
-                {selfMode && (
-                  <span data-bo-region={myRegion} className="sr-only">
-                    {HO_REGION_LABEL[myRegion]} — Your user type: {HO_REGION_LABEL[myRegion]} Back Office tasks only
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -1021,9 +1014,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
             <p className="mt-4 text-[13px] text-slate-600">My Daily KPI could not be opened (see the message above).</p>
           ) : activeTasks.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-[13px] text-slate-700" data-bo-no-tasks>
-              <p className="font-semibold text-slate-900">No {HO_REGION_LABEL[myRegion]} Back Office task to record yet.</p>
+              <p className="font-semibold text-slate-900">No Back Office task to record yet.</p>
               <p className="mt-1">
-                {role === 'SUPER_ADMIN' ? 'Add them' : 'Super Admin adds them'} in Settings → KPI Points &amp; Rules → <b className="text-slate-900">Add KPI Task</b>, with <b className="text-slate-900">Back Office task</b> ticked, on the <b className="text-slate-900">{HO_REGION_LABEL[myRegion]}</b> tab (name, category and points).
+                {role === 'SUPER_ADMIN' ? 'Add them' : 'Super Admin adds them'} in Settings → KPI Points &amp; Rules → <b className="text-slate-900">Add KPI Task</b>, with <b className="text-slate-900">Back Office task</b> ticked (name, category and points).
                 They then appear here.
               </p>
               {onOpenKpiSettings && role === 'SUPER_ADMIN' && (

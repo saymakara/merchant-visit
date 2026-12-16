@@ -95,134 +95,12 @@ export interface KpiPointRule {
   subCategory: string;
   description: string;
   points: number;
-  /** (2 Dec 2026) points for Regional staff; null / missing = the same as `points` (Phnom Penh) */
-  pointsRegional?: number | null;
   unit: string;
   active: boolean;
   isSystem: boolean;
   sortOrder: number;
   updatedBy: string | null;
   updatedAt: string | null;
-}
-
-/** (2 Dec 2026) the targets that can differ for Regional staff */
-export const KPI_REGIONAL_TARGET_KEYS = [
-  'branchDailyTarget', 'branchWeeklyTarget', 'branchMonthlyTarget', 'branchQuarterlyTarget',
-  'staffDailyTarget', 'staffWeeklyTarget', 'staffMonthlyTarget', 'staffQuarterlyTarget',
-] as const;
-export type KpiRegionalTargetKey = typeof KPI_REGIONAL_TARGET_KEYS[number];
-
-/** (3 Dec 2026) Regional KPI grades: three standards (A, B, C) with a name the Super Admin can change */
-export type KpiGradeId = 'A' | 'B' | 'C';
-export const KPI_GRADE_IDS: readonly KpiGradeId[] = ['A', 'B', 'C'];
-export interface KpiRegionalGrade {
-  id: KpiGradeId;
-  name: string;
-  staffDailyTarget: number;
-  staffWeeklyTarget: number;
-  staffMonthlyTarget: number;
-  staffQuarterlyTarget: number;
-}
-export interface KpiRegionalGrades {
-  grades: KpiRegionalGrade[];
-  /** staff id (trimmed, lower case) -> grade, set in Staff Directory; a staff member not listed uses `defaultGrade` */
-  staff: Record<string, KpiGradeId>;
-  defaultGrade: KpiGradeId;
-}
-export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
-
-/** The key of a staff member in `KpiRegionalGrades.staff`. */
-export const kpiStaffGradeKey = (staffId: string | null | undefined): string => String(staffId ?? '').trim().toLowerCase();
-
-/** The grade set for a staff member in Staff Directory (null = none: the default grade applies). */
-export function kpiOwnGradeId(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiGradeId | null {
-  return (g && g.staff[kpiStaffGradeKey(staffId)]) || null;
-}
-
-/** The grade of a Regional staff member (their own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
-export function kpiGradeForStaff(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiRegionalGrade | null {
-  if (!g || !g.grades.length) return null;
-  const id = kpiOwnGradeId(g, staffId) || g.defaultGrade;
-  return g.grades.find((x) => x.id === id) || g.grades[0];
-}
-
-/** The default grade (staff with no grade of their own). */
-export function kpiDefaultGrade(g: KpiRegionalGrades | null | undefined): KpiRegionalGrade | null {
-  if (!g || !g.grades.length) return null;
-  return g.grades.find((x) => x.id === g.defaultGrade) || g.grades[0];
-}
-
-/** A grade's staff target for a period kind. */
-export function kpiGradeStaffTarget(grade: KpiRegionalGrade, kind: KpiTargetKind): number {
-  return kind === 'daily' ? grade.staffDailyTarget
-    : kind === 'weekly' ? grade.staffWeeklyTarget
-    : kind === 'quarterly' ? grade.staffQuarterlyTarget
-    : grade.staffMonthlyTarget;
-}
-
-const isGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapGrades(g: any): KpiRegionalGrades | null {
-  if (!g || !Array.isArray(g.grades)) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const grades: KpiRegionalGrade[] = KPI_GRADE_IDS.map((id) => g.grades.find((x: any) => x && String(x.id).toUpperCase() === id)).filter(Boolean)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((x: any) => ({
-      id: String(x.id).toUpperCase() as KpiGradeId,
-      name: String(x.name || `Grade ${String(x.id).toUpperCase()}`),
-      staffDailyTarget: Number(x.staff_daily_target) || 0,
-      staffWeeklyTarget: Number(x.staff_weekly_target) || 0,
-      staffMonthlyTarget: Number(x.staff_monthly_target) || 0,
-      staffQuarterlyTarget: Number(x.staff_quarterly_target) || 0,
-    }));
-  if (!grades.length) return null;
-  const staff: Record<string, KpiGradeId> = {};
-  if (g.staff && typeof g.staff === 'object') {
-    Object.entries(g.staff).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) staff[kpiStaffGradeKey(k)] = u; });
-  }
-  const def = String(g.default || 'A').toUpperCase();
-  return { grades, staff, defaultGrade: isGradeId(def) ? def : 'A' };
-}
-
-const gradesSqlMissing = (m: string) => /kpi_save_regional_grades|kpi_set_staff_grades|schema cache|does not exist/i.test(m);
-
-/** (3 Dec 2026) Save the Regional grade names and targets (Super Admin only); the staff grades are kept. */
-export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
-  const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
-    p: {
-      grades: g.grades.map((x) => ({
-        id: x.id, name: x.name.trim(),
-        staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
-        staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
-      })),
-      default: g.defaultGrade,
-    },
-  });
-  if (error) {
-    if (gradesSqlMissing(error.message)) {
-      throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
-    }
-    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
-  }
-  const mapped = mapTargets(data);
-  patchCachedKpiTargets(mapped);
-  emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
-  return mapped;
-}
-
-/** (3 Dec 2026) Set the grade of staff members in Staff Directory (Super Admin only); null = back to the default grade. */
-export async function setKpiStaffGradesOnServer(staffIds: string[], grade: KpiGradeId | null): Promise<KpiTargets> {
-  const { data, error } = await supabase.rpc('kpi_set_staff_grades', {
-    p: { staff_ids: staffIds.map((x) => String(x).trim()).filter(Boolean), grade },
-  });
-  if (error) {
-    if (gradesSqlMissing(error.message)) throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
-    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
-  }
-  const mapped = mapTargets(data);
-  patchCachedKpiTargets(mapped);
-  emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
-  return mapped;
 }
 
 export interface KpiTargets {
@@ -238,37 +116,8 @@ export interface KpiTargets {
   excludeHolidays: boolean;
   holidayDaysCount: number;
   workingDaysMode: 'mon_fri' | 'mon_sat' | 'custom';
-  /** (2 Dec 2026) Regional targets; null / missing = the same as Phnom Penh */
-  regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
-  /** (3 Dec 2026) Regional grades A / B / C; null = not set up yet (SQL of 3 Dec 2026 not run) */
-  regionalGrades?: KpiRegionalGrades | null;
   updatedBy: string | null;
   updatedAt: string | null;
-}
-
-/** (2 Dec 2026) The targets of a region: Regional staff use each Regional target that is set, else the Phnom Penh one. */
-export function kpiTargetsForRegion(t: KpiTargets, regional: boolean): KpiTargets {
-  if (!regional || !t.regional) return t;
-  const out: KpiTargets = { ...t };
-  for (const k of KPI_REGIONAL_TARGET_KEYS) {
-    const v = t.regional[k];
-    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
-  }
-  return out;
-}
-
-/** (2 Dec 2026) The point rules for Regional staff: each task's Regional points when set, else its Phnom Penh points. */
-export function kpiRegionalRuleMap(ruleMap: Map<string, KpiPointRule>): Map<string, KpiPointRule> {
-  const out = new Map<string, KpiPointRule>();
-  ruleMap.forEach((r, code) => {
-    out.set(code, typeof r.pointsRegional === 'number' && Number.isFinite(r.pointsRegional) ? { ...r, points: r.pointsRegional } : r);
-  });
-  return out;
-}
-
-/** (2 Dec 2026) True when at least one task has Regional points different from its Phnom Penh points. */
-export function kpiHasRegionalPoints(rules: KpiPointRule[]): boolean {
-  return rules.some((r) => typeof r.pointsRegional === 'number' && Number.isFinite(r.pointsRegional) && r.pointsRegional !== r.points);
 }
 
 export interface KpiRawCounts {
@@ -379,7 +228,7 @@ export interface KpiDailyStaffRaw {
   boothTasks?: number;
   /** (6 Dec 2026) Back Office / Other tasks */
   otherTasks?: number;
-  /** (6 Dec 2026) Exact KPI points by category (server, Phnom Penh / Regional rules + Booth sharing) */
+  /** (6 Dec 2026) Exact KPI points by category (server rules + Booth sharing) */
   posPts?: number;
   sbPts?: number;
   khqrPts?: number;
@@ -936,7 +785,6 @@ function mapRule(r: any): KpiPointRule {
     subCategory: String(r.sub_category || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
-    pointsRegional: r.points_regional === null || r.points_regional === undefined || r.points_regional === '' ? null : Number(r.points_regional),
     unit: String(r.unit || 'per task'),
     active: r.active !== false,
     isSystem: !!r.is_system,
@@ -945,9 +793,6 @@ function mapRule(r: any): KpiPointRule {
     updatedAt: r.updated_at || null,
   };
 }
-
-const numOrNull = (v: unknown): number | null =>
-  v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapTargets(t: any): KpiTargets {
@@ -964,17 +809,6 @@ function mapTargets(t: any): KpiTargets {
     excludeHolidays: t?.exclude_holidays !== undefined ? Boolean(t.exclude_holidays) : true,
     holidayDaysCount: Number(t?.holiday_days_count) || 0,
     workingDaysMode: (t?.working_days_mode as any) || 'mon_fri',
-    regional: {
-      branchDailyTarget: numOrNull(t?.reg_branch_daily_target),
-      branchWeeklyTarget: numOrNull(t?.reg_branch_weekly_target),
-      branchMonthlyTarget: numOrNull(t?.reg_branch_monthly_target),
-      branchQuarterlyTarget: numOrNull(t?.reg_branch_quarterly_target),
-      staffDailyTarget: numOrNull(t?.reg_staff_daily_target),
-      staffWeeklyTarget: numOrNull(t?.reg_staff_weekly_target),
-      staffMonthlyTarget: numOrNull(t?.reg_staff_monthly_target),
-      staffQuarterlyTarget: numOrNull(t?.reg_staff_quarterly_target),
-    },
-    regionalGrades: mapGrades(t?.reg_grades),
     updatedBy: t?.updated_by || null,
     updatedAt: t?.updated_at || null,
   };
@@ -1218,8 +1052,6 @@ export async function saveKpiRuleOnServer(rule: {
   subCategory: string;
   description: string;
   points: number;
-  /** undefined = keep the saved Regional points; null = the same as Phnom Penh */
-  pointsRegional?: number | null;
   unit: string;
   active: boolean;
   sortOrder?: number;
@@ -1231,7 +1063,6 @@ export async function saveKpiRuleOnServer(rule: {
       sub_category: rule.subCategory,
       description: rule.description,
       points: rule.points,
-      ...(rule.pointsRegional !== undefined ? { points_regional: rule.pointsRegional } : {}),
       unit: rule.unit,
       active: rule.active,
       sort_order: rule.sortOrder ?? 100,
@@ -1363,19 +1194,7 @@ export async function saveKpiTargetsOnServer(targets: {
   excludeHolidays?: boolean;
   holidayDaysCount?: number;
   workingDaysMode?: 'mon_fri' | 'mon_sat' | 'custom';
-  /** (2 Dec 2026) Regional targets: undefined = keep, null = the same as Phnom Penh */
-  regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
 }): Promise<KpiTargets> {
-  const reg: Record<string, number | null> = {};
-  const snake: Record<KpiRegionalTargetKey, string> = {
-    branchDailyTarget: 'reg_branch_daily_target', branchWeeklyTarget: 'reg_branch_weekly_target',
-    branchMonthlyTarget: 'reg_branch_monthly_target', branchQuarterlyTarget: 'reg_branch_quarterly_target',
-    staffDailyTarget: 'reg_staff_daily_target', staffWeeklyTarget: 'reg_staff_weekly_target',
-    staffMonthlyTarget: 'reg_staff_monthly_target', staffQuarterlyTarget: 'reg_staff_quarterly_target',
-  };
-  if (targets.regional) {
-    for (const k of KPI_REGIONAL_TARGET_KEYS) if (k in targets.regional) reg[snake[k]] = targets.regional[k] ?? null;
-  }
   const { data, error } = await supabase.rpc('kpi_save_targets', {
     p: {
       branch_daily_target: targets.branchDailyTarget,
@@ -1390,7 +1209,6 @@ export async function saveKpiTargetsOnServer(targets: {
       exclude_holidays: targets.excludeHolidays ?? true,
       holiday_days_count: targets.holidayDaysCount ?? 0,
       working_days_mode: targets.workingDaysMode ?? 'mon_sat',
-      ...reg,
     },
   });
   if (error) throw new Error(error.message);

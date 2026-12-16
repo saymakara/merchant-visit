@@ -8,7 +8,6 @@ import {
   CustomFieldType,
   DEFAULT_CUSTOM_FIELDS,
   resolveActiveCustomFieldsForDevice,
-  TelegramRegionalGroup,
 } from '../types';
 import { LogoPageTab } from './LogoPageTab';
 import { KpiRulesAdminSection } from './KpiRulesAdminSection';
@@ -258,7 +257,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     saveTelegramWebhookConfig({ configChatId: '', chatId: '' });
     onUpdateSettings({
       ...formState,
-      telegramRegionalGroups: regionalGroups,
       telegramBotToken: tgBotToken,
       telegramChatId: '',
       telegramWebhookUrl: tgWebhookUrl,
@@ -276,7 +274,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     clearTelegramConnection();
     onUpdateSettings({
       ...formState,
-      telegramRegionalGroups: regionalGroups,
       telegramBotToken: '',
       telegramChatId: '',
       telegramWebhookUrl: '',
@@ -286,12 +283,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
   const [showBotToken, setShowBotToken] = useState(false);
   const [showBotFatherGuide, setShowBotFatherGuide] = useState(false);
-  const [regionalGroups, setRegionalGroups] = useState<TelegramRegionalGroup[]>(() => {
-    if (formState.telegramRegionalGroups && formState.telegramRegionalGroups.length > 0) {
-      return formState.telegramRegionalGroups;
-    }
-    return initialTg.regionalGroups || [];
-  });
 
   // Custom Field Manager State
   const [isFieldModalOpen, setIsFieldModalOpen] = useState(false);
@@ -475,9 +466,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   React.useEffect(() => {
     setFormState({ ...settings });
-    if (Array.isArray(settings.telegramRegionalGroups)) {
-      setRegionalGroups(settings.telegramRegionalGroups);
-    }
     if (typeof settings.telegramBotToken === 'string') setTgBotToken(settings.telegramBotToken);
     if (typeof settings.telegramChatId === 'string') setTgConfigChatId(settings.telegramChatId);
     if (typeof settings.telegramWebhookUrl === 'string') setTgWebhookUrl(settings.telegramWebhookUrl);
@@ -489,7 +477,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     e.preventDefault();
     onUpdateSettings({
       ...formState,
-      telegramRegionalGroups: regionalGroups,
       telegramBotToken: tgBotToken,
       telegramChatId: tgConfigChatId,
       telegramWebhookUrl: tgWebhookUrl,
@@ -499,7 +486,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       configChatId: tgConfigChatId,
       chatId: tgConfigChatId,
       webhookUrl: tgWebhookUrl,
-      regionalGroups,
     });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
@@ -2190,23 +2176,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <option value={120}>2 Hours</option>
                   </select>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    Merchant App Review: Staff Shown
-                  </label>
-                  <select
-                    value={formState.phoneReviewScope || 'ALL'}
-                    onChange={(e) =>
-                      setFormState({ ...formState, phoneReviewScope: e.target.value as 'PHNOM_PENH' | 'ALL' })
-                    }
-                    className="w-full px-3 py-2 rounded-xl text-xs font-normal border outline-none bg-slate-50 border-slate-200 text-zinc-900 focus:bg-white focus:border-[#002F4A] transition"
-                  >
-                    <option value="ALL">Phnom Penh and Regional staff</option>
-                    <option value="PHNOM_PENH">Phnom Penh staff only</option>
-                  </select>
-                  <p className="mt-1 text-[11px] text-slate-500">Only affects which staff appear in mobile review list.</p>
-                </div>
               </div>
             </div>
 
@@ -2482,7 +2451,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        Used when a branch has no assigned regional group.
+                        Used when a branch has no Telegram group of its own.
                       </p>
                     </div>
 
@@ -2516,13 +2485,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                           configChatId: tgConfigChatId,
                           chatId: tgConfigChatId,
                           webhookUrl: tgWebhookUrl,
-                          regionalGroups,
                         });
                         if (tgBotUsername) saveTelegramBotUsername(tgBotUsername);
                         if (tgDetectedChats.length > 0) saveTelegramDetectedChats(tgDetectedChats);
                         onUpdateSettings({
                           ...formState,
-                          telegramRegionalGroups: regionalGroups,
                           telegramBotToken: tgBotToken,
                           telegramChatId: tgConfigChatId,
                           telegramWebhookUrl: tgWebhookUrl,

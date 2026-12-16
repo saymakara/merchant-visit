@@ -28,7 +28,6 @@ const blank = {
   contact: '',
   telegram_username: '',
   location: 'Phnom Penh',
-  kpi_region: 'Phnom Penh' as 'Phnom Penh' | 'Regional',
   active: true,
   password: '',
 };
@@ -59,7 +58,7 @@ export const StaffAccountsTab: React.FC<{
   onlineOperators?: OnlineOperatorPresence[];
   onStaffUpdated?: () => void;
   currentEmpId?: string;
-  /** (3 Dec 2026) every branch (Phnom Penh and Regional) for the Merchant Visit Staff list */
+  /** (3 Dec 2026) every branch for the Merchant Visit Staff list */
   allBranches?: Branch[];
 }> = ({ role, branches, triggerToast, onlineOperators = [], onStaffUpdated, currentEmpId, allBranches }) => {
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
@@ -127,7 +126,6 @@ export const StaffAccountsTab: React.FC<{
     [locationMap]
   );
 
-  const userTypeReady = useMemo(() => (list || []).some((a) => a.kpiRegion != null), [list]);   // (5 Dec 2026)
   const dq = useDeferredValue(q);
   const matched = useMemo(() => {
     const s = dq.trim().toLowerCase();
@@ -167,7 +165,6 @@ export const StaffAccountsTab: React.FC<{
         contact: a.contact || '',
         telegram_username: (a.telegramUsername || '').replace(/^@/, ''),
         location: getLocation(a),
-        kpi_region: a.kpiRegion === 'Regional' ? 'Regional' : 'Phnom Penh',
         active: a.active,
         password: '',
       });
@@ -289,7 +286,6 @@ export const StaffAccountsTab: React.FC<{
         contact: form.contact || undefined,
         telegram_username: form.telegram_username ? form.telegram_username.trim().replace(/^@/, '') : undefined,
         location: cleanLoc,
-        kpi_region: form.kpi_region === 'Regional' ? 'Regional' : 'Phnom Penh',
         active: form.active,
         password: form.password || undefined,
       });
@@ -438,20 +434,6 @@ export const StaffAccountsTab: React.FC<{
                 ))}
               </select>
             </label>
-            {/* (5 Dec 2026) User type: which Back Office KPI tasks this user records in My Daily KPI (kept apart by region).
-                Shown once the SQL of 5 Dec 2026 is run (the accounts then carry it). */}
-            {userTypeReady && <label className="flex flex-col gap-1 text-xs font-bold text-slate-700" data-account-user-type>
-              User type
-              <select
-                className={input}
-                value={form.kpi_region}
-                onChange={(e) => setForm({ ...form, kpi_region: e.target.value === 'Regional' ? 'Regional' : 'Phnom Penh' })}
-              >
-                <option value="Phnom Penh">Phnom Penh</option>
-                <option value="Regional">Regional</option>
-              </select>
-              <span className="font-normal text-[11px] text-slate-500">Back Office KPI: the user records only the tasks of this type (My Daily KPI).</span>
-            </label>}
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               Location
               <input
@@ -773,10 +755,9 @@ export const StaffAccountsTab: React.FC<{
         </div>
       )}
 
-      {/* (2 Dec 2026) the Merchant Visit app's staff (Phnom Penh and Regional), counted in KPI and Dashboard */}
+      {/* (2 Dec 2026) the Merchant Visit app's staff, counted in KPI and Dashboard */}
       <MvStaffSection
         isAdmin={isAdmin}
-        isSuperAdmin={role === 'SUPER_ADMIN'}
         branches={allBranches || branches}
         portalEmpIds={portalEmpIds}
         triggerToast={triggerToast}
@@ -841,11 +822,6 @@ const StaffRow = memo(function StaffRow({
       </td>
       <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">
         {locationLabel}
-        {a.kpiRegion && (
-          <span data-account-type={a.kpiRegion}
-            className={`ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${a.kpiRegion === 'Regional' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-sky-50 text-sky-800 border-sky-200'}`}
-            title="User type (Back Office KPI)">{a.kpiRegion === 'Regional' ? 'Regional user' : 'PP user'}</span>
-        )}
       </td>
       <td className="px-3 py-2.5 text-right whitespace-nowrap">
         <div className="flex items-center justify-end gap-2.5">

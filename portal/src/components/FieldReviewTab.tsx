@@ -8,7 +8,7 @@ import {
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { isFresh, markFresh } from '../utils/freshness';
 import { useKeptMemo } from '../utils/useKeptMemo';
-import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, MapPin, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2 } from 'lucide-react';
+import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Branch, Device, UserRole } from '../types';
 import { useSort, SortState } from '../utils/sort';
@@ -186,7 +186,7 @@ interface Props {
   triggerToast: (msg: string) => void;
   onApplied: () => void;
   onOpenWorkflow?: (serial: string) => void;
-  /** Settings: show Phnom Penh staff only, or Phnom Penh and regional staff */
+  /** Settings: the staff shown (Phnom Penh) */
   scope?: FieldScope;
   /** (28 Oct 2026) the waiting count of each device type (badges of the Phone App Review sub-menus) */
   onPendingCountChange?: (counts: { pos: number; sb: number }) => void;
@@ -346,10 +346,7 @@ export const FieldReviewTab: React.FC<Props> = ({
   onPendingCountChange,
   deviceType,
 }) => {
-  const [activeScope, setActiveScope] = useState<FieldScope>(scope);
-  useEffect(() => {
-    setActiveScope(scope);
-  }, [scope]);
+  const activeScope = scope;   // (16 Dec 2026) no Regional filter: the Settings scope (Phnom Penh)
 
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
   const isSuper = role === 'SUPER_ADMIN';
@@ -1289,27 +1286,6 @@ export const FieldReviewTab: React.FC<Props> = ({
               {typePill('Sound Box', 'Sound Box', typeCounts.sb)}
             </div>
           )}
-
-          {/* Region Scope Select: All Regions / Phnom Penh / Regional */}
-          <div className="relative inline-flex items-center shrink-0">
-            <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-            <select
-              value={activeScope}
-              onChange={(e) => setActiveScope(e.target.value as FieldScope)}
-              aria-label="Filter by region"
-              className={`${REVIEW_SELECT_CLS} !pl-7 max-w-[116px] ${
-                activeScope !== 'ALL'
-                  ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
-                  : ''
-              }`}
-              title="Filter records by Phnom Penh, Regional, or All Regions"
-            >
-              <option value="ALL">All Regions</option>
-              <option value="PHNOM_PENH">Phnom Penh</option>
-              <option value="REGIONAL">Regional</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-          </div>
 
           {/* Record Type Select Filter */}
           <div className="relative inline-flex items-center shrink-0">

@@ -6,12 +6,11 @@
  *   2. Direct browser call to api.telegram.org (tries both `-123…` and `-100123…` group ID formats)
  *   3. Optional custom webhook URL
  *
- * Regional routing: each branch can be mapped to a regional team's Telegram group. Devices whose branch is not
- * mapped fall back to the default group chat ID.
+ * Routing: a branch with its own Telegram chat ID gets the message there; every other branch uses the default group.
  */
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { stampSecPP } from './time';
-import type { Branch, TelegramRegionalGroup } from '../types';
+import type { Branch } from '../types';
 
 // -----------------------------------------------------------------------------
 // Configuration storage
@@ -21,7 +20,6 @@ const STORAGE_KEY_TG_WEBHOOK = 'crm_telegram_webhook_url_v1';
 const STORAGE_KEY_TG_BOT_TOKEN = 'crm_telegram_bot_token_v1';
 const STORAGE_KEY_TG_CHAT_ID = 'crm_telegram_chat_id_v1';
 const STORAGE_KEY_TG_CONFIG_CHAT_ID = 'crm_telegram_config_chat_id_v1';
-const STORAGE_KEY_TG_REGIONAL_GROUPS = 'crm_telegram_regional_groups_v1';
 const STORAGE_KEY_TG_DETECTED_CHATS = 'crm_telegram_detected_chats_v1';
 const STORAGE_KEY_TG_BOT_USERNAME = 'crm_telegram_bot_username_v1';
 
@@ -33,7 +31,6 @@ export interface TelegramConfig {
   botToken: string;
   chatId: string;
   configChatId: string;
-  regionalGroups: TelegramRegionalGroup[];
 }
 
 const readStorage = (key: string): string => {
@@ -91,21 +88,6 @@ export function clearTelegramConnection(): void {
   }
 }
 
-export function getTelegramRegionalGroups(): TelegramRegionalGroup[] {
-  const raw = readStorage(STORAGE_KEY_TG_REGIONAL_GROUPS);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveTelegramRegionalGroups(groups: TelegramRegionalGroup[]): void {
-  writeStorage(STORAGE_KEY_TG_REGIONAL_GROUPS, JSON.stringify(groups));
-}
-
 export function getTelegramWebhookConfig(): TelegramConfig {
   const env = (import.meta as any).env || {};
   const primaryChatId = (readStorage(STORAGE_KEY_TG_CHAT_ID) || env.VITE_TELEGRAM_CHAT_ID || '').trim();
@@ -116,7 +98,6 @@ export function getTelegramWebhookConfig(): TelegramConfig {
     botToken: (readStorage(STORAGE_KEY_TG_BOT_TOKEN) || '').trim(),
     chatId: primaryChatId || cfgChatId || DEFAULT_TELEGRAM_CHAT_ID,
     configChatId: cfgChatId || primaryChatId || DEFAULT_TELEGRAM_CHAT_ID,
-    regionalGroups: getTelegramRegionalGroups(),
   };
 }
 
@@ -125,7 +106,6 @@ export function saveTelegramWebhookConfig(config: Partial<TelegramConfig>): void
   if (config.botToken !== undefined) writeStorage(STORAGE_KEY_TG_BOT_TOKEN, config.botToken.trim());
   if (config.chatId !== undefined) writeStorage(STORAGE_KEY_TG_CHAT_ID, config.chatId.trim());
   if (config.configChatId !== undefined) writeStorage(STORAGE_KEY_TG_CONFIG_CHAT_ID, config.configChatId.trim());
-  if (config.regionalGroups !== undefined) saveTelegramRegionalGroups(config.regionalGroups);
 }
 
 // -----------------------------------------------------------------------------
@@ -151,37 +131,31 @@ function chatIdVariants(chatId: string): string[] {
 export interface ResolvedTelegramChat {
   chatId: string;
   groupName: string;
-  isRegional: boolean;
+  isDirect: boolean;
 }
 
 /**
  * Resolves the destination Telegram chat for a branch.
- * Priority: branch-level `telegramChatId` → regional group containing the branch → default group.
+ * Priority: branch-level `telegramChatId` → default group.
  */
 export function resolveTelegramChatForBranch(
   branchId?: string,
-  regionalGroups?: TelegramRegionalGroup[],
   branches?: Branch[],
   config: TelegramConfig = getTelegramWebhookConfig()
 ): ResolvedTelegramChat {
   const fallback: ResolvedTelegramChat = {
     chatId: (config.configChatId || config.chatId || DEFAULT_TELEGRAM_CHAT_ID).trim(),
     groupName: 'Default Staff Telegram Group',
-    isRegional: false,
+    isDirect: false,
   };
   const bId = (branchId || '').trim();
   if (!bId) return fallback;
 
   const branch = branches?.find((b) => String(b.code).trim() === bId);
   if (branch?.telegramChatId?.trim()) {
-    return { chatId: branch.telegramChatId.trim(), groupName: `${branch.name} Direct Telegram`, isRegional: true };
+    return { chatId: branch.telegramChatId.trim(), groupName: `${branch.name} Direct Telegram`, isDirect: true };
   }
 
-  const groups = regionalGroups ?? config.regionalGroups;
-  const group = groups.find((g) => g.chatId?.trim() && g.branchCodes?.some((c) => String(c).trim() === bId));
-  if (group) {
-    return { chatId: group.chatId.trim(), groupName: group.name || 'Regional Team Group', isRegional: true };
-  }
   return fallback;
 }
 
@@ -505,7 +479,6 @@ export interface DeviceConfigTelegramAlertInfo {
   /** Send to this chat instead of resolving one from the branch (used by "Test Group"). */
   targetChatId?: string;
   targetGroupName?: string;
-  regionalGroups?: TelegramRegionalGroup[];
   branches?: Branch[];
 }
 
@@ -517,14 +490,14 @@ export interface DeviceConfigTelegramAlertResult {
   error?: string;
 }
 
-/** Single-device "Open the device and wait for app push" alert, routed to the branch's regional group. */
+/** Single-device "Open the device and wait for app push" alert, routed to the branch's group. */
 export async function sendDeviceConfigTelegramAlert(
   info: DeviceConfigTelegramAlertInfo
 ): Promise<DeviceConfigTelegramAlertResult> {
   const config = getTelegramWebhookConfig();
   const target: ResolvedTelegramChat = info.targetChatId?.trim()
-    ? { chatId: info.targetChatId.trim(), groupName: info.targetGroupName || 'Target Group', isRegional: true }
-    : resolveTelegramChatForBranch(info.branchId, info.regionalGroups, info.branches, config);
+    ? { chatId: info.targetChatId.trim(), groupName: info.targetGroupName || 'Target Group', isDirect: true }
+    : resolveTelegramChatForBranch(info.branchId, info.branches, config);
 
   const devType = info.type || info.deviceType || 'Device';
   const devModel = info.model ? ` · ${info.model}` : '';
@@ -541,7 +514,7 @@ export async function sendDeviceConfigTelegramAlert(
     `• <b>Assigned Staff:</b> <b>${escapeHtml(staffDisplay)}</b>${mention ? ` (${mention})` : ''}`,
     `• <b>Assigned By:</b> <b>${escapeHtml(info.actor || info.adminOperator || 'System Admin')}</b>`,
     `• <b>Branch:</b> Code <code>${escapeHtml(info.branchId || '100')}</code> (${escapeHtml(info.branchName || 'Branch')})`,
-    target.isRegional ? `• <b>Destination Group:</b> <b>${escapeHtml(target.groupName)}</b>` : null,
+    target.isDirect ? `• <b>Destination Group:</b> <b>${escapeHtml(target.groupName)}</b>` : null,
     `• <b>Serial Number:</b> <code>${escapeHtml(info.serial)}</code> (${escapeHtml(devType)}${escapeHtml(devModel)})`,
     `• <b>Merchant Name:</b> <b>${escapeHtml(info.merchantName || 'Configured Merchant')}</b>`,
     `• <b>MID:</b> <code>${escapeHtml(info.mid || '—')}</code>  |  <b>TID:</b> <code>${escapeHtml(info.tid || '—')}</code>`,
@@ -582,7 +555,6 @@ export interface BatchDeviceConfigTelegramAlertInfo {
   devices: BatchDeviceConfigItem[];
   adminOperator?: string;
   actor?: string;
-  regionalGroups?: TelegramRegionalGroup[];
   branches?: Branch[];
   /** Optional pre-generated Batch Push Tracking ID (e.g. PUSH-261025-4819). */
   pushId?: string;
@@ -672,7 +644,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
   interface DestinationGroup {
     chatId: string;
     names: Set<string>;
-    isRegional: boolean;
+    isDirect: boolean;
     staffName: string;
     staffTelegram?: string;
     devices: BatchDeviceConfigItem[];
@@ -682,7 +654,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
   const destinations = new Map<string, DestinationGroup>();
 
   for (const d of info.devices) {
-    const r = resolveTelegramChatForBranch(d.branchId, info.regionalGroups, info.branches, config);
+    const r = resolveTelegramChatForBranch(d.branchId, info.branches, config);
     const rawStaff = d.staff || d.staffName || info.targetStaffName || 'Assigned Branch Staff';
     const staffKey = rawStaff.toLowerCase().trim();
     const destKey = groupByStaff ? `${r.chatId}___${staffKey}` : r.chatId;
@@ -696,7 +668,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
       dest = {
         chatId: r.chatId,
         names: new Set(),
-        isRegional: false,
+        isDirect: false,
         staffName: rawStaff,
         staffTelegram: tgHandle,
         devices: [],
@@ -705,7 +677,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
     }
 
     dest.names.add(r.groupName);
-    dest.isRegional = dest.isRegional || r.isRegional;
+    dest.isDirect = dest.isDirect || r.isDirect;
     if (!dest.staffTelegram && d.staffTelegram) {
       dest.staffTelegram = d.staffTelegram;
     }
@@ -774,7 +746,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
         `• <b>Assigned Staff${isAllStaffMode ? ` (${uniqueStaffList.length})` : ''}:</b> <b>${escapeHtml(staffDisplayName)}</b>${staffMentionStr}`,
         `• <b>Assigned By:</b> <b>${escapeHtml(actor)}</b>`,
         `• <b>Branch:</b> Code <code>${escapeHtml(sampleBranch)}</code> (${escapeHtml(sampleBranchName)})`,
-        dest.isRegional ? `• <b>Destination Group:</b> <b>${escapeHtml(groupName)}</b>` : null,
+        dest.isDirect ? `• <b>Destination Group:</b> <b>${escapeHtml(groupName)}</b>` : null,
         `• <b>Total Devices:</b> <b>${dest.devices.length} unit${dest.devices.length === 1 ? '' : 's'}${isAllStaffMode ? ' (All staff included in 1 file)' : ''}</b> (Details in attached CSV)`,
         `• <b>Action:</b> Please power ON device${dest.devices.length === 1 ? '' : 's'} to wait for App Push.`,
         `• <b>Timestamp:</b> ${timestamp}`,
@@ -799,7 +771,7 @@ export async function sendBatchDeviceConfigTelegramAlert(
     groupsSent,
     pushId: batchPushId,
     details,
-    error: groupsSent > 0 ? undefined : details.find((d) => d.error)?.error || 'All regional group dispatches failed.',
+    error: groupsSent > 0 ? undefined : details.find((d) => d.error)?.error || 'All group dispatches failed.',
   };
 }
 

@@ -339,21 +339,12 @@ export interface AppSettings {
   customLogoUrl?: string;
   customLogoTitle?: string;
   customLogoSubtitle?: string;
-  /** Phone App Review: which staff's records are shown — Phnom Penh only, or Phnom Penh and the provinces */
+  /** Phone App Review: which staff's records are shown */
   phoneReviewScope?: 'PHNOM_PENH' | 'ALL';
   logoPresetId?: 'quantum-sound';
-  telegramRegionalGroups?: TelegramRegionalGroup[];
   telegramBotToken?: string;
   telegramChatId?: string;
   telegramWebhookUrl?: string;
-}
-
-export interface TelegramRegionalGroup {
-  id: string;
-  name: string;
-  chatId: string;
-  branchCodes: string[];
-  description?: string;
 }
 
 export type CustomFieldType = 'text' | 'number' | 'select' | 'date' | 'phone';

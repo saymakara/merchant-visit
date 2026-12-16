@@ -37,7 +37,7 @@ import {
   CAPSULE_COUNT_INACTIVE_CLS,
 } from './PillMotion';
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
-import { FieldScope, isBranchInRegionScope, PHNOM_PENH_BRANCH_CODES, PHNOM_PENH_NAME_REGEX, REGIONAL_KEYWORD_REGEX } from '../utils/fieldScope';
+import { FieldScope, isBranchInRegionScope } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
 
 /**
@@ -79,7 +79,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   const [dateTo, setDateTo] = useState('');
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [activity, setActivity] = useState<'ALL' | QrActivity>('ALL');
-  const [region, setRegion] = useState<FieldScope>('ALL');
+  const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
   const [staffSel, setStaffSel] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState('');
@@ -256,14 +256,14 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     };
   }, [load, loadStats, loadMonthHistory]);
 
-  const filtersActive = !!query || activity !== 'ALL' || region !== 'ALL' || !!branchId || !!staffSel || Boolean(dateFrom || dateTo);
-  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setRegion('ALL'); setBranchId(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
+  const filtersActive = !!query || activity !== 'ALL' || !!branchId || !!staffSel || Boolean(dateFrom || dateTo);
+  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setBranchId(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
   const branchOptions = useMemo(
     () =>
       branches
-        .filter((b) => isBranchInRegionScope(b, region))
+        .filter((b) => isBranchInRegionScope(b, 'PHNOM_PENH'))
         .sort((a, b) => String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, { numeric: true })),
-    [branches, region]
+    [branches]
   );
   const loadingFirst = rows === null;
   const entriesRef = useRef<HTMLElement | null>(null);
@@ -461,30 +461,6 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
           </div>
           {isAdmin && (
             <div className="relative inline-flex items-center shrink-0">
-              <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-              <select
-                value={region}
-                onChange={(e) => {
-                  const next = e.target.value as FieldScope;
-                  setRegion(next);
-                  setBranchId('');
-                }}
-                aria-label="Filter by region"
-                className={`${REVIEW_SELECT_CLS} !pl-7 max-w-[116px] ${
-                  region !== 'ALL'
-                    ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
-                    : ''
-                }`}
-              >
-                <option value="ALL">All Regions</option>
-                <option value="PHNOM_PENH">Phnom Penh</option>
-                <option value="REGIONAL">Regional</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-            </div>
-          )}
-          {isAdmin && (
-            <div className="relative inline-flex items-center shrink-0">
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
@@ -571,7 +547,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
 
       {loadError !== 'SETUP' && mounted.has('shared') && (
         <div hidden={view !== 'shared'} className="flex flex-col gap-3.5 page-glide-in">
-          <SharedMidTable rows={shared} periodLabel={dateLabel} region={region} search={search} isSuper={isSuper} toast={triggerToast}
+          <SharedMidTable rows={shared} periodLabel={dateLabel} search={search} isSuper={isSuper} toast={triggerToast}
             onDeleted={() => { clearKhqrCache(); load(true); loadStats(true); loadMonthHistory(true); }} />
         </div>
       )}
@@ -829,8 +805,8 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
 };
 
 /** (30 Oct 2026) MIDs entered by two or more different staff on the same day (Phnom Penh time), newest day first. */
-const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string; region: FieldScope; search: string; isSuper: boolean; toast: (m: string) => void;
-  onDeleted: () => void }> = ({ rows: all, periodLabel, region, search, isSuper, toast, onDeleted }) => {
+const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string; search: string; isSuper: boolean; toast: (m: string) => void;
+  onDeleted: () => void }> = ({ rows: all, periodLabel, search, isSuper, toast, onDeleted }) => {
   const [open, setOpen] = useState<string | null>(null);
   // (4 Nov 2026) Super Admin: tick a whole group (all its entries) or single entries, then delete those KHQR entries
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -839,25 +815,12 @@ const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string
   const flip = (ids: string[], on: boolean) => setSel((p) => { const n = new Set(p); ids.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; });
   const rows = useMemo(() => {
     if (!all) return all;
-    const isPpBranchText = (text: string) => {
-      const t = String(text || '').trim();
-      if (!t || REGIONAL_KEYWORD_REGEX.test(t)) return false;
-      const m = t.match(/\b(\d{3})\b/);
-      if (m) return PHNOM_PENH_BRANCH_CODES.has(m[1]);
-      return PHNOM_PENH_NAME_REGEX.test(t);
-    };
     const q = search.trim().toLowerCase();
     return all.filter((r) => {
-      if (region !== 'ALL') {
-        const branchList = r.items.map((x) => x.branch).filter(Boolean);
-        const hasPp = branchList.length > 0 ? branchList.some(isPpBranchText) : isPpBranchText(r.branches);
-        if (region === 'PHNOM_PENH' && !hasPp) return false;
-        if (region === 'REGIONAL' && hasPp) return false;
-      }
       if (!q) return true;
       return `${r.mid} ${r.merchantName} ${r.branches} ${r.items.map((x) => `${x.staffId} ${x.staffName} ${x.recordId}`).join(' ')}`.toLowerCase().includes(q);
     });
-  }, [all, region, search]);
+  }, [all, search]);
   const allIds = useMemo(() => (rows || []).flatMap((r) => r.items.map((x) => x.recordId)), [rows]);
   const allOn = allIds.length > 0 && allIds.every((x) => sel.has(x));
   return (<>

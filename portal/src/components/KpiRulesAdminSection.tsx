@@ -42,7 +42,7 @@ import {
 } from './PillMotion';
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
-import { hoTaskCode, hoTaskRegion, isHoTaskCode, HO_REGION_LABEL } from '../services/hoSupportService';
+import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 import { ToggleSwitch } from './ToggleSwitch';
 import { getCambodiaHoliday, getMonthWorkDaysSummary } from '../utils/cambodiaHolidays';
@@ -79,18 +79,13 @@ interface KpiRuleRowProps {
   rule: KpiPointRule;
   index: number;
   isAdmin: boolean;
-  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => Promise<void>;
+  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => Promise<void>;
   onRequestDelete: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
   /** Added by "Sync from Merchant Visit" in this session: highlighted until the points are set. */
   isNew?: boolean;
-  /** (03 Dec 2026) which points this row shows and saves: Phnom Penh or Regional */
-  region: KpiSettingsRegion;
 }
-
-/** (03 Dec 2026) The KPI settings are shown for one region at a time (targets + point matrix). */
-export type KpiSettingsRegion = 'PP' | 'REG';
 
 const KpiRuleRow = memo(function KpiRuleRow({
   rule,
@@ -101,30 +96,18 @@ const KpiRuleRow = memo(function KpiRuleRow({
   savingCode,
   deletingCode,
   isNew,
-  region,
 }: KpiRuleRowProps) {
   const [draft, setDraft] = useState(String(rule.points));
   useEffect(() => {
     setDraft(String(rule.points));
   }, [rule.points]);
-  // (2 Dec 2026) Regional points: empty = the same as Phnom Penh
-  const regSaved = typeof rule.pointsRegional === 'number' ? String(rule.pointsRegional) : '';
-  const [regDraft, setRegDraft] = useState(regSaved);
-  useEffect(() => {
-    setRegDraft(regSaved);
-  }, [regSaved]);
-  const regTrim = regDraft.trim();
-  const regValid = regTrim === '' || (!isNaN(Number(regTrim)) && Number(regTrim) >= 0);
-  const regChanged = regValid && regTrim !== regSaved && !(regTrim !== '' && regSaved !== '' && Number(regTrim) === Number(regSaved));
 
   const isBackOffice = isHoTaskCode(rule.code);
   const catStyle = isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
   const CatIcon = catStyle.Icon;
   const catLabel = isBackOffice ? 'Back Office' : rule.category;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
-  // (5 Dec 2026) a Back Office task belongs to one region (its own tab): its points are edited as they are, never as a Regional override
-  const isReg = region === 'REG' && !isBackOffice;
-  const changed = isReg ? regChanged : ptsChanged;
+  const changed = ptsChanged;
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
   return (
@@ -151,7 +134,6 @@ const KpiRuleRow = memo(function KpiRuleRow({
         </span>
       </td>
       <td className="py-2.5 px-3.5 text-xs text-slate-500">{rule.unit}</td>
-      {!isReg ? (
       <td className="py-2.5 px-3.5 text-right">
         {isAdmin ? (
           <div className="inline-flex items-center justify-end gap-1">
@@ -171,34 +153,6 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <span className="font-figure font-medium text-slate-900 tabular-nums">{fmtPts(rule.points)} pts</span>
         )}
       </td>
-      ) : (
-      <td className="py-2.5 px-3.5 text-right">
-        {isAdmin ? (
-          <div className="inline-flex items-center justify-end gap-1">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              max="10000"
-              aria-label={`Regional points for ${rule.subCategory}`}
-              data-kpi-regional-points={rule.code}
-              value={regDraft}
-              placeholder={fmtPts(rule.points)}
-              title="Points for Regional staff. Empty = the same as Phnom Penh."
-              onChange={(e) => setRegDraft(e.target.value)}
-              className={`w-20 px-2 py-1 text-right font-figure font-medium rounded-lg border bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none placeholder:text-slate-400 ${
-                regValid ? 'border-slate-200 text-slate-600' : 'border-rose-300 text-rose-700'
-              }`}
-            />
-            <span className="text-xs text-slate-500">pts</span>
-          </div>
-        ) : (
-          <span className="font-figure font-medium tabular-nums text-slate-600" title="Regional staff">
-            {typeof rule.pointsRegional === 'number' ? `${fmtPts(rule.pointsRegional)} pts` : <span className="text-slate-400">{fmtPts(rule.points)} pts (same)</span>}
-          </span>
-        )}
-      </td>
-      )}
       <td className="py-2.5 px-3.5 text-center">
         {isAdmin ? (
           <button
@@ -225,9 +179,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
             <button
               type="button"
               disabled={busy || !changed}
-              onClick={() => isReg
-                ? onSaveRule(rule, undefined, undefined, regTrim === '' ? null : Math.max(0, Number(regTrim)))
-                : onSaveRule(rule, Math.max(0, Number(draft) || 0))}
+              onClick={() => onSaveRule(rule, Math.max(0, Number(draft) || 0))}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
@@ -262,8 +214,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   toast,
 }: KpiRulesAdminSectionProps) {
   const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'SUPPORT'>('ALL');
-  // Original portal manages Phnom Penh KPI settings only (Regional KPI has its own dedicated portal)
-  const region: KpiSettingsRegion = 'PP';
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KpiPointRule | null>(null);
@@ -345,12 +295,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             ? isHoTaskCode(r.code) || r.category === 'Other'
             : r.category === catFilter
         )
-        // (5 Dec 2026) Back Office tasks are kept apart: Phnom Penh ones on the Phnom Penh tab, Regional ones on the Regional tab
-        .filter((r) => !isHoTaskCode(r.code) || hoTaskRegion(r.code) === region)
         .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
-    // (region: a new list when the region changes, so a sort by points uses that region's points)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rules, catFilter, region]
+    [rules, catFilter]
   );
 
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
@@ -362,7 +308,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   });
 
-  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => {
+  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => {
     setSavingCode(r.code);
     try {
       const saved = await saveKpiRuleOnServer({
@@ -371,7 +317,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         subCategory: r.subCategory,
         description: r.description,
         points: nextPoints !== undefined ? nextPoints : r.points,
-        ...(nextRegional !== undefined ? { pointsRegional: nextRegional } : {}),
         unit: r.unit,
         active: nextActive !== undefined ? nextActive : r.active,
         sortOrder: r.sortOrder,
@@ -385,7 +330,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           return next;
         });
       }
-      toast(`Saved ${saved.subCategory}: ${saved.points} pts${typeof saved.pointsRegional === 'number' ? ` · Regional ${saved.pointsRegional} pts` : ''} (${saved.active ? 'Active' : 'Inactive'})`);
+      toast(`Saved ${saved.subCategory}: ${saved.points} pts (${saved.active ? 'Active' : 'Inactive'})`);
     } catch (e) {
       toast(`Could not save KPI rule: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -474,7 +419,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       toast('Enter both a Task Code and Sub-Category name.');
       return;
     }
-    if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub, region))) {
+    if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub))) {
       toast('Back Office task: give it a name with letters or digits.');
       return;
     }
@@ -965,12 +910,12 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   onChange={(e) => {
                     const on = e.target.checked;
                     setNewBo(on);
-                    setNewCode(on ? hoTaskCode(newSub, region) : newCat === 'Merchant Visit' && newSub.trim() ? mvCodeOf(newSub) : '');
+                    setNewCode(on ? hoTaskCode(newSub) : newCat === 'Merchant Visit' && newSub.trim() ? mvCodeOf(newSub) : '');
                   }}
                   className="mt-0.5"
                 />
-                <span className="font-semibold" data-kpi-bo-region={region}>
-                  Back Office task · {HO_REGION_LABEL[region]}
+                <span className="font-semibold">
+                  Back Office task
                 </span>
               </label>
               {!newBo && (<>
@@ -1009,7 +954,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   value={newSub}
                   onChange={(e) => {
                     setNewSub(e.target.value);
-                    if (newBo) setNewCode(hoTaskCode(e.target.value, region));
+                    if (newBo) setNewCode(hoTaskCode(e.target.value));
                     else if (newCat === 'Merchant Visit') setNewCode(mvCodeOf(e.target.value));
                   }}
                   placeholder={newCat === 'Merchant Visit' ? 'The activity name, exactly as in the app (e.g. Account Opening)' : 'e.g. Merchant Staff Training'}
@@ -1056,8 +1001,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             </form>
             {newBo && (
               <BackOfficeTaskBatch
-                key={region}
-                region={region}
                 existingCodes={existingCodes}
                 defaultCategory={newCat}
                 onSaved={onRuleSaved}
@@ -1096,7 +1039,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   savingCode={savingCode}
                   deletingCode={deletingCode}
                   isNew={newlySynced.has(r.code)}
-                  region={region}
                 />
               ))}
             </tbody>

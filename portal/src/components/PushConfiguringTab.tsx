@@ -3,7 +3,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef, useDeferredVa
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
 import { createPortal } from 'react-dom';
-import { Device, Branch, UserRole, ThemeMode, TelegramRegionalGroup, User as AppUser } from '../types';
+import { Device, Branch, UserRole, ThemeMode, User as AppUser } from '../types';
 import { resolveTelegramChatForBranch } from '../utils/errorLogger';
 import { generatePushTrackingId } from '../utils/telegram';
 import { mvTelegramMap, useMvStaff } from '../services/mvStaffService';
@@ -76,7 +76,6 @@ interface PushConfiguringTabProps {
   onCompleteDeployment?: (serial: string) => void;
   onReturnToReserve?: (serial: string, branchId: string, reason?: string) => void;
   onAssignStaff?: (serials: string[], staffName: string) => void;
-  regionalGroups?: TelegramRegionalGroup[];
   theme?: ThemeMode;
   users?: AppUser[];
   pushedSerials?: Set<string>;
@@ -99,7 +98,6 @@ export const PushConfiguringTab: React.FC<PushConfiguringTabProps> = React.memo(
   onNotifyConfigReady,
   onSelectDevice,
   onAssignStaff,
-  regionalGroups,
   theme = 'light',
   users = [],
   pushedSerials,
@@ -1918,7 +1916,7 @@ return (
                         <div className="cell-main">Code {dev.branchId} · {formatBranchName(bName)}</div>
                         <div className="cell-sub text-sky-700 flex items-center gap-1 mt-0.5">
                           <Send className="w-2.5 h-2.5 text-sky-600 shrink-0" />
-                          <span className="truncate max-w-[150px]">{resolveTelegramChatForBranch(dev.branchId, regionalGroups, branches).groupName}</span>
+                          <span className="truncate max-w-[150px]">{resolveTelegramChatForBranch(dev.branchId, branches).groupName}</span>
                         </div>
                       </td>
 
