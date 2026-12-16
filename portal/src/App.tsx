@@ -1174,7 +1174,6 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
             tgPatch.configChatId = srv.telegramChatId;
           }
           if (typeof srv.telegramWebhookUrl === 'string') tgPatch.webhookUrl = srv.telegramWebhookUrl;
-          if (Array.isArray(srv.telegramRegionalGroups)) tgPatch.regionalGroups = srv.telegramRegionalGroups;
           if (Object.keys(tgPatch).length > 0) saveTelegramWebhookConfig(tgPatch);
         }
       });
@@ -3484,7 +3483,6 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
         staffTelegram: singleStaffTg,
         adminOperator: operator,
         pushId,
-        regionalGroups: appSettings.telegramRegionalGroups,
         branches: branches,
       });
 
@@ -3538,7 +3536,6 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
           pushId,
           adminOperator: operator,
           actor: operator,
-          regionalGroups: appSettings.telegramRegionalGroups,
           branches: branches,
           groupByStaff: false,
           targetStaffName: options?.targetStaffName,
@@ -3605,7 +3602,6 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
           pushId,
           adminOperator: operator,
           actor: operator,
-          regionalGroups: appSettings.telegramRegionalGroups,
           branches: branches,
           groupByStaff: true,
           targetStaffName: options?.targetStaffName,
@@ -3614,7 +3610,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
         addAuditLog(
           'Bulk App Push Total CSV Notification Sent',
-          `Assigned by ${operator}. Batch Push ID: ${pushId}. Dispatched Total CSV alert for ${targets.length} unit(s) across ${byStaff.size} staff member(s) and ${res.groupsSent} Telegram regional destination(s).`
+          `Assigned by ${operator}. Batch Push ID: ${pushId}. Dispatched Total CSV alert for ${targets.length} unit(s) across ${byStaff.size} staff member(s) and ${res.groupsSent} Telegram group(s).`
         );
 
         triggerToast(
@@ -5255,7 +5251,6 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                             onNotifyConfigReady={handleNotifyConfigReady}
                             onSelectDevice={(sn) => setEditingDeviceSerial(sn)}
                             onAssignStaff={handleBulkAssignStaff}
-                            regionalGroups={appSettings.telegramRegionalGroups}
                             users={ppActiveUsers}
                             pushedSerials={pushedConfiguringSerials}
                             onMarkPushed={markConfiguringSerialsPushed}
@@ -5584,7 +5579,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
               <span
                 className="inline-flex items-center gap-1.5"
-                title={`${controlledBranches.length} Phnom Penh · ${Math.max(0, connectedBranchCount - controlledBranches.length)} Regional`}
+                title={`${controlledBranches.length} Phnom Penh`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 {connectedBranchCount} Branch Codes Connected

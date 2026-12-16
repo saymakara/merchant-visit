@@ -8,19 +8,10 @@ import { supabase } from '../lib/supabase';
 import { emitPortalSync, registerPortalCacheInvalidator } from '../utils/portalSync';
 import { cacheOwner, clearOnUserChange } from '../utils/userScopedCache';
 
-/** (5 Dec 2026) Back Office KPI is kept apart for Phnom Penh and Regional: a task belongs to one of them (its code says
- *  which: MV_HO_REG_<NAME> = Regional, any other MV_HO_<NAME> = Phnom Penh), and each portal user sees only the tasks of their
- *  own user type (Settings -> Staff Accounts -> User type). */
-export type HoRegion = 'PP' | 'REG';
-export const HO_REG_PREFIX = 'MV_HO_REG_';
-export const hoTaskRegion = (code: string): HoRegion => (String(code || '').startsWith(HO_REG_PREFIX) ? 'REG' : 'PP');
-export const HO_REGION_LABEL: Record<HoRegion, string> = { PP: 'Phnom Penh', REG: 'Regional' };
-
 export interface HoTask {
   code: string;
   name: string;
   points: number;
-  pointsRegional: number | null;
   active: boolean;
 }
 export interface HoStaff {
@@ -36,8 +27,6 @@ export interface HoMe {
   name: string;
   inKpi: boolean;
   days: number;
-  /** (5 Dec 2026) the user type of the portal account (Phnom Penh unless set to Regional) */
-  region: HoRegion;
 }
 export interface HoEntry {
   batch: string;
@@ -59,12 +48,11 @@ const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema
 /** A Back Office task's KPI code (made in Settings -> KPI Points & Rules, "Back Office task"). */
 export const isHoTaskCode = (code: string): boolean => /^MV_HO_[A-Z0-9_]+$/.test(String(code || ''));
 
-/** The KPI code of an HO task name: "Stock count" -> MV_HO_STOCK_COUNT, or MV_HO_REG_STOCK_COUNT for Regional
- *  ('' = not a usable name). */
-export function hoTaskCode(name: string, region: HoRegion = 'PP'): string {
+/** The KPI code of an HO task name: "Stock count" -> MV_HO_STOCK_COUNT ('' = not a usable name). */
+export function hoTaskCode(name: string): string {
   const core = String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   if (!core) return '';
-  return ((region === 'REG' ? HO_REG_PREFIX : 'MV_HO_') + core).slice(0, 40).replace(/_+$/, '');
+  return ('MV_HO_' + core).slice(0, 40).replace(/_+$/, '');
 }
 
 export interface HoSetupPayload {
@@ -176,7 +164,7 @@ export async function fetchHoSetup(force = false): Promise<HoSetupPayload> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       tasks: (Array.isArray(d.tasks) ? d.tasks : []).map((t: any) => ({
         code: String(t.code || ''), name: String(t.name || ''), points: Number(t.points) || 0,
-        pointsRegional: t.points_regional == null ? null : Number(t.points_regional), active: t.active !== false,
+        active: t.active !== false,
       })),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       staff: (Array.isArray(d.staff) ? d.staff : []).map((s: any) => ({
@@ -186,7 +174,6 @@ export async function fetchHoSetup(force = false): Promise<HoSetupPayload> {
       me: d.me && d.me.staff_id && 'in_kpi' in d.me ? {
         staffId: String(d.me.staff_id), name: String(d.me.name || d.me.staff_id), inKpi: d.me.in_kpi === true,
         days: Number(d.me.days) || 7,
-        region: /^reg/i.test(String(d.me.region || '')) ? 'REG' : 'PP',   // (5 Dec 2026) before the SQL of 5 Dec: Phnom Penh
       } : null,
     };
     const now = Date.now();

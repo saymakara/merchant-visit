@@ -1,24 +1,16 @@
 /**
- * (2 Dec 2026) Staff Directory -> Merchant Visit Staff: the Staff tab of the Merchant Visit app (Phnom Penh AND Regional),
+ * (2 Dec 2026) Staff Directory -> Merchant Visit Staff: the Staff tab of the Merchant Visit app,
  * mirrored in the portal. KPI Performance and the Dashboard count every staff member of this list.
  * "Sync from Merchant Visit" asks the app to send its Staff tab now (its 5-minute timer does it; this page follows).
  * The app also sends it by itself whenever the Staff tab changes. No portal sign-in is created for these staff.
- * (3 Dec 2026) KPI Grade: each Regional staff member's grade (A / B / C, named in Settings -> KPI -> Regional),
- * set here by a Super Admin; no grade = the default grade.
  * (3 Dec 2026) KPI Role (Branch Staff / HO Support / Management, Team lead) and the Telegram handle are set here (Admin):
  * this list is the KPI staff list. Staff accounts are portal sign-in only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
 import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
-import {
-  KPI_GRADE_IDS, fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
-  type KpiGradeId, type KpiRegionalGrades,
-} from '../services/kpiService';
-import { onPortalSync } from '../utils/portalSync';
 import { KPI_LEVEL_LABEL } from '../utils/kpiManagementUtils';
 import { KpiRoleBadges, LEVEL_RANK, MvKpiRoleDialog, TelegramTag, useKpiRoles } from './MvKpiRole';
-import { GRADE_TONE } from '../utils/kpiGrades';
 import {
   PillMotion,
   CAPSULE_TRACK_COMPACT_CLS,
@@ -37,7 +29,7 @@ import { downloadCsv } from '../utils/exportCsv';
 import { todayPP } from '../utils/time';
 import type { Branch } from '../types';
 
-type RegionTab = 'ALL' | 'Phnom Penh' | 'Regional' | 'Special Shift';
+type StaffTab = 'ALL' | 'Phnom Penh' | 'Special Shift';
 const POLL_MS = 20_000;
 const WAIT_MS = 8 * 60_000;
 
@@ -50,28 +42,12 @@ const fmtWhen = (iso: string | null): string => {
 
 export const MvStaffSection: React.FC<{
   isAdmin: boolean;
-  /** (3 Dec 2026) Super Admin: may set the KPI grade of Regional staff */
-  isSuperAdmin?: boolean;
   branches: Branch[];
   portalEmpIds: Set<string>;
   triggerToast: (m: string) => void;
-}> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast }) => {
+}> = ({ isAdmin, branches, portalEmpIds, triggerToast }) => {
   const data = useMvStaff();
-  const [region, setRegion] = useState<RegionTab>('ALL');
-  // (3 Dec 2026) Regional KPI grades (null: the SQL of 3 Dec 2026 is not run - no KPI Grade column)
-  const [grades, setGrades] = useState<KpiRegionalGrades | null>(() => getCachedKpiSettings()?.targets?.regionalGrades || null);
-  const [gradeBusy, setGradeBusy] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      void fetchFastKpiSettings().then((d) => { if (alive) setGrades(d?.targets?.regionalGrades || null); }).catch(() => undefined);
-    };
-    load();
-    const off = onPortalSync('kpicfg', () => { if (alive) setGrades(getCachedKpiSettings()?.targets?.regionalGrades || null); });
-    return () => { alive = false; off(); };
-  }, []);
-  const gradeName = useCallback((id: KpiGradeId) => grades?.grades.find((g) => g.id === id)?.name || `Grade ${id}`, [grades]);
-  const gradeIdOf = useCallback((s: MvStaff): KpiGradeId | 'NONE' => kpiOwnGradeId(grades, s.staffId) || 'NONE', [grades]);
+  const [region, setRegion] = useState<StaffTab>('ALL');
   // (3 Dec 2026) KPI Role + Telegram (moved here from Staff accounts)
   const { levelOf, teamLeadOf, kpiErr, loadTeamLeads } = useKpiRoles(isAdmin, triggerToast);
   const [editing, setEditing] = useState<MvStaff | null>(null);
@@ -112,13 +88,11 @@ export const MvStaffSection: React.FC<{
     const live = all.filter((s) => s.inSheet);
     return {
       all: live.length,
-      pp: live.filter((s) => s.region === 'Phnom Penh' && levelOf(s.staffId) !== 'SPECIAL_SHIFT').length,
-      reg: live.filter((s) => s.region === 'Regional').length,
+      pp: live.filter((s) => levelOf(s.staffId) !== 'SPECIAL_SHIFT').length,
       ss: live.filter((s) => levelOf(s.staffId) === 'SPECIAL_SHIFT').length,
       removed: all.length - live.length,
     };
   }, [all, levelOf]);
-  const gradesOn = !!grades && counts.reg + (showRemoved ? counts.removed : 0) > 0;
 
   const matched = useMemo(() => {
     const qq = q.trim().toLowerCase();
@@ -126,11 +100,10 @@ export const MvStaffSection: React.FC<{
       if (!showRemoved && !s.inSheet) return false;
       const isSS = levelOf(s.staffId) === 'SPECIAL_SHIFT';
       if (region === 'Special Shift' && !isSS) return false;
-      if (region === 'Phnom Penh' && (s.region !== 'Phnom Penh' || isSS)) return false;
-      if (region === 'Regional' && s.region !== 'Regional') return false;
+      if (region === 'Phnom Penh' && isSS) return false;
       if (!qq) return true;
       const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' team lead' : '');
-      return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${s.region} ${kpiRole} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
+      return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${kpiRole} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
     });
   }, [all, q, region, showRemoved, branchName, levelOf, teamLeadOf]);
 
@@ -138,29 +111,11 @@ export const MvStaffSection: React.FC<{
     id: (s) => s.staffId,
     name: (s) => s.name,
     branch: (s) => branchName.get(s.branchId) || s.branchText,
-    region: (s) => s.region,
-    grade: (s) => (s.region === 'Regional' ? (gradeIdOf(s) === 'NONE' ? 'Z' : gradeIdOf(s)) : '~'),
     // Management first, then Team leads, then frontline staff
     kpi: (s) => LEVEL_RANK[levelOf(s.staffId)] * 2 + (teamLeadOf(s.staffId) ? 0 : 1),
     status: (s) => (s.inSheet ? (s.active ? 'Active' : 'Inactive') : 'Removed'),
   });
   const pg = usePager(sorted.length, [q, region, showRemoved]);
-
-  // (3 Dec 2026) set the grade of one or more Regional staff (null: back to the default grade)
-  const setGrade = useCallback(async (ids: string[], g: KpiGradeId | null) => {
-    if (!ids.length) return;
-    setGradeBusy((prev) => new Set([...prev, ...ids]));
-    try {
-      const t = await setKpiStaffGradesOnServer(ids, g);
-      setGrades(t.regionalGrades || null);
-      const who = ids.length === 1 ? (all.find((s) => s.staffId === ids[0])?.name || ids[0]) : `${ids.length} staff`;
-      triggerToast(g ? `KPI grade: ${who} → ${g} · ${gradeName(g)}` : `KPI grade: ${who} → default grade (${gradeName(grades?.defaultGrade || 'A')})`);
-    } catch (e) {
-      triggerToast(`Could not set the KPI grade: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setGradeBusy((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; });
-    }
-  }, [all, gradeName, grades?.defaultGrade, triggerToast]);
 
   const stopPoll = () => {
     if (pollRef.current) window.clearInterval(pollRef.current);
@@ -180,7 +135,7 @@ export const MvStaffSection: React.FC<{
           stopPoll();
           setWaiting(null);
           const r = d.state.lastResult || {};
-          triggerToast(`Merchant Visit staff synced: ${d.state.lastCount ?? d.staff.length} staff (${d.state.lastRegional ?? 0} Regional) · ${r.added ?? 0} new, ${r.changed ?? 0} changed, ${r.removed ?? 0} removed`);
+          triggerToast(`Merchant Visit staff synced: ${d.state.lastCount ?? d.staff.length} staff · ${r.added ?? 0} new, ${r.changed ?? 0} changed, ${r.removed ?? 0} removed`);
         } else if (Date.now() - started > WAIT_MS) {
           stopPoll();
           setWaiting(null);
@@ -206,18 +161,11 @@ export const MvStaffSection: React.FC<{
     if (!sorted.length) return 0;
     const tag = region === 'ALL' ? '' : `-${region.toLowerCase().replace(/\s+/g, '-')}`;
     const headers = [
-      'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch', 'Region',
-      ...(gradesOn ? ['KPI Grade'] : []),
+      'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch',
       'KPI Role', 'Team Lead', 'Access', 'Portal Sign-In', 'Status',
     ];
     const rows = sorted.map((s, idx) => {
       const branchLabel = branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '';
-      const ownGrade = gradeIdOf(s);
-      const gradeLabel = s.region !== 'Regional'
-        ? ''
-        : ownGrade === 'NONE'
-          ? `Default · ${gradeName(grades?.defaultGrade || 'A')}`
-          : gradeName(ownGrade);
       const tl = teamLeadOf(s.staffId);
       const tlLabel = tl ? `${tl.branchIds.join(', ')}${tl.memberIds.length ? ` (+${tl.memberIds.length} staff)` : ''}${tl.active ? '' : ' [Off]'}` : '';
       const access = [s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff';
@@ -230,8 +178,6 @@ export const MvStaffSection: React.FC<{
         s.telegram ? `@${s.telegram}` : '',
         s.branchId || '',
         branchLabel,
-        s.region,
-        ...(gradesOn ? [gradeLabel] : []),
         KPI_LEVEL_LABEL[levelOf(s.staffId)],
         tlLabel,
         access,
@@ -241,12 +187,11 @@ export const MvStaffSection: React.FC<{
     });
     downloadCsv(`merchant-visit-staff${tag}-${todayPP()}`, headers, rows);
     return rows.length;
-  }, [sorted, region, gradesOn, branchName, gradeIdOf, gradeName, grades?.defaultGrade, teamLeadOf, portalEmpIds, levelOf]);
+  }, [sorted, region, branchName, teamLeadOf, portalEmpIds, levelOf]);
 
-  const tabs: Array<{ id: RegionTab; label: string; n: number }> = [
+  const tabs: Array<{ id: StaffTab; label: string; n: number }> = [
     { id: 'ALL', label: 'All', n: counts.all },
     { id: 'Phnom Penh', label: 'Phnom Penh', n: counts.pp },
-    { id: 'Regional', label: 'Regional', n: counts.reg },
     { id: 'Special Shift', label: 'Special Shift', n: counts.ss },
   ];
 
@@ -260,7 +205,7 @@ export const MvStaffSection: React.FC<{
             <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">{counts.all}</span>
           </h3>
           <p className="text-[11.5px] text-slate-500 mt-0.5">
-            Synced field staff (Phnom Penh &amp; Regional) for KPI &amp; Telegram.
+            Synced field staff for KPI &amp; Telegram.
             {' '}Last sync: <strong className="font-semibold text-slate-700" data-mv-staff-last>{fmtWhen(data?.state.lastSyncAt || null)}</strong>
             {data?.state.lastPollAt && (
               <span data-mv-staff-checkin>
@@ -319,7 +264,7 @@ export const MvStaffSection: React.FC<{
       )}
 
       <div className="px-5 py-3 flex flex-wrap items-center gap-2">
-        <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs`} role="tablist" aria-label="Merchant Visit staff region">
+        <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs`} role="tablist" aria-label="Merchant Visit staff group">
           {tabs.map((t) => {
             const on = region === t.id;
             return (
@@ -343,7 +288,7 @@ export const MvStaffSection: React.FC<{
                 )}
                 {t.id !== 'ALL' && (
                   <MapPin
-                    className={`relative z-10 w-3 h-3 shrink-0 ${t.id === 'Regional' ? 'text-amber-500' : t.id === 'Special Shift' ? 'text-teal-600' : 'text-sky-600'}`}
+                    className={`relative z-10 w-3 h-3 shrink-0 ${t.id === 'Special Shift' ? 'text-teal-600' : 'text-sky-600'}`}
                     aria-hidden
                   />
                 )}
@@ -387,15 +332,13 @@ export const MvStaffSection: React.FC<{
       </div>
 
       <div className="overflow-x-auto">
-        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[1070px]' : 'min-w-[950px]'} text-[12.5px]`}>
+        <table className={`w-full text-left border-collapse min-w-[860px] text-[12.5px]`}>
           <thead>
             <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
               <th className="px-3 py-2.5 w-12 text-center">No.</th>
               <SortTh k="id" sort={sort} onSort={toggle} className="px-3 py-2.5">Staff ID</SortTh>
               <SortTh k="name" sort={sort} onSort={toggle} className="px-3 py-2.5">Name</SortTh>
               <SortTh k="branch" sort={sort} onSort={toggle} className="px-3 py-2.5">Branch</SortTh>
-              <SortTh k="region" sort={sort} onSort={toggle} className="px-3 py-2.5">Region</SortTh>
-              {gradesOn && <SortTh k="grade" sort={sort} onSort={toggle} className="px-3 py-2.5">KPI Grade</SortTh>}
               <SortTh k="kpi" sort={sort} onSort={toggle} className="px-3 py-2.5">KPI Role</SortTh>
               <th className="px-3 py-2.5">Access</th>
               <th className="px-3 py-2.5">Portal sign-in</th>
@@ -417,62 +360,6 @@ export const MvStaffSection: React.FC<{
                   {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
                   {branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '—'}
                 </td>
-                <td className="px-3 py-2">
-                  <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
-                    s.region === 'Regional' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-sky-50 text-sky-700 border-sky-200'
-                  }`}>
-                    <MapPin className="w-3 h-3" aria-hidden />{s.region}
-                  </span>
-                </td>
-                {gradesOn && (
-                  <td className="px-3 py-2" data-mv-grade-cell={s.staffId}>
-                    {s.region !== 'Regional' ? (
-                      <span className="text-slate-300" title="Phnom Penh staff use the Phnom Penh target">—</span>
-                    ) : (() => {
-                      const own = gradeIdOf(s);
-                      const busy = gradeBusy.has(s.staffId);
-                      if (isSuperAdmin && s.inSheet) {
-                        return (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden" role="radiogroup" aria-label={`KPI grade of ${s.name || s.staffId}`}>
-                              {KPI_GRADE_IDS.map((id) => {
-                                const on = own === id;
-                                return (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={on}
-                                    disabled={busy}
-                                    data-mv-grade-pick={`${s.staffId}-${id}`}
-                                    onClick={() => void setGrade([s.staffId], on ? null : id)}
-                                    title={on ? `${gradeName(id)} · click again to clear (the default grade applies)` : gradeName(id)}
-                                    className={`w-7 py-0.5 text-[11px] font-bold cursor-pointer border-r last:border-r-0 border-slate-200 transition-colors disabled:cursor-wait ${on ? GRADE_TONE[id].active : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-                                  >
-                                    {id}
-                                  </button>
-                                );
-                              })}
-                            </span>
-                            {busy
-                              ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" aria-hidden />
-                              : <span className={`text-[11px] truncate max-w-[160px] ${own === 'NONE' ? 'text-slate-400' : GRADE_TONE[own].text}`} data-mv-grade-name={s.staffId}>
-                                  {own === 'NONE' ? `Default · ${gradeName(grades!.defaultGrade)}` : gradeName(own)}
-                                </span>}
-                          </span>
-                        );
-                      }
-                      return own === 'NONE' ? (
-                        <span className="text-[11px] text-slate-400" data-mv-grade-name={s.staffId}>Default · {gradeName(grades!.defaultGrade)}</span>
-                      ) : (
-                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${GRADE_TONE[own].soft} ${GRADE_TONE[own].text}`} data-mv-grade-name={s.staffId}>
-                          <span className={`w-4 h-4 rounded text-[10px] flex items-center justify-center ${GRADE_TONE[own].badge}`}>{own}</span>
-                          {gradeName(own)}
-                        </span>
-                      );
-                    })()}
-                  </td>
-                )}
                 <td className="px-3 py-2" data-kpi-role-cell={s.staffId}>
                   <span className="inline-flex items-center gap-1.5">
                     <KpiRoleBadges level={levelOf(s.staffId)} teamLead={teamLeadOf(s.staffId)} />
@@ -513,7 +400,7 @@ export const MvStaffSection: React.FC<{
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={gradesOn ? 10 : 9} className="px-3 py-8 text-center text-xs text-slate-500">
+                <td colSpan={8} className="px-3 py-8 text-center text-xs text-slate-500">
                   {all.length === 0 ? 'No Merchant Visit staff yet. Press "Sync from Merchant Visit".' : 'No staff match these filters.'}
                 </td>
               </tr>

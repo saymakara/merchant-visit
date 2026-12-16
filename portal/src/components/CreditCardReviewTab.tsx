@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, MapPin, Columns3, List, GripVertical, X } from 'lucide-react';
+import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, Columns3, List, GripVertical, X } from 'lucide-react';
 import { Branch, UserRole } from '../types';
 import { Pager } from './Pager';
 import {
@@ -124,7 +124,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const [dateTo, setDateTo] = useState('');
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [review, setReview] = useState<CcFilter | ''>('');
-  const [region, setRegion] = useState<FieldScope>('ALL');
+  const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -257,8 +257,8 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
     else load(true);
     loadCounts(true);
   };
-  const filtersActive = Boolean(dateFrom || dateTo) || review !== '' || region !== 'ALL' || !!branchId || !!query;
-  const clearAll = () => { setDateFrom(''); setDateTo(''); setReview(''); setRegion('ALL'); setBranchId(''); setQuery(''); setSearch(''); };
+  const filtersActive = Boolean(dateFrom || dateTo) || review !== '' || !!branchId || !!query;
+  const clearAll = () => { setDateFrom(''); setDateTo(''); setReview(''); setBranchId(''); setQuery(''); setSearch(''); };
   // (31 Oct 2026) Export CSV: every entry that matches the filters (all pages). Branch staff get masked account numbers.
   const exportCsv = async () => {
     const rows = await collectAll((page) => fetchCcList({ from: range.from, to: range.to, review, region, branchId, search, page, pageSize: 200 }, 0).then((r) => ({ rows: r.rows, total: r.total })), 200);
@@ -300,9 +300,9 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const branchOptions = useMemo(
     () =>
       branches
-        .filter((b) => b.id !== '100' && isBranchInRegionScope(b, region))
+        .filter((b) => b.id !== '100' && isBranchInRegionScope(b, 'PHNOM_PENH'))
         .sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
-    [branches, region]
+    [branches]
   );
 
   const tabCount = (v: CcFilter | ''): number | undefined => {
@@ -509,32 +509,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               )}
               {isAdmin && (
                 <div className="relative inline-flex items-center shrink-0">
-                  <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-                  <select
-                    aria-label="Filter by region"
-                    value={region}
-                    onChange={(e) => {
-                      const next = e.target.value as FieldScope;
-                      setRegion(next);
-                      setBranchId('');
-                    }}
-                    className={`${REVIEW_SELECT_CLS} !pl-7 ${
-                      viewMode === 'board' ? 'w-[140px]' : 'max-w-[118px]'
-                    } ${
-                      region !== 'ALL'
-                        ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
-                        : ''
-                    }`}
-                  >
-                    <option value="ALL">All Regions</option>
-                    <option value="PHNOM_PENH">Phnom Penh</option>
-                    <option value="REGIONAL">Regional</option>
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-                </div>
-              )}
-              {isAdmin && (
-                <div className="relative inline-flex items-center shrink-0">
                   <select
                     aria-label="Branch"
                     value={branchId}
@@ -548,7 +522,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                     }`}
                   >
                     <option value="">All branches</option>
-                    {region !== 'REGIONAL' && <option value="100">100 · Head Office</option>}
+                    <option value="100">100 · Head Office</option>
                     {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.name}</option>)}
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />

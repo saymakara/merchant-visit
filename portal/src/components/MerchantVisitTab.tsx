@@ -58,7 +58,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   const [dateTo, setDateTo] = useState('');
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [activity, setActivity] = useState('');
-  const [region, setRegion] = useState<FieldScope>('ALL');
+  const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -142,10 +142,10 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     return list;
   }, [summary, activity]);
   const branchOptions = useMemo(
-    () => branches.filter((b) => isBranchInRegionScope(b, region)),
-    [branches, region]
+    () => branches.filter((b) => isBranchInRegionScope(b, 'PHNOM_PENH')),
+    [branches]
   );
-  const filtered = !!(activity || region !== 'ALL' || branchId || query);
+  const filtered = !!(activity || branchId || query);
 
   const exportCsv = useCallback(async () => {
     const list = await collectAll((p1) => fetchMvVisitsPage({ ...filters, page: p1, pageSize: 1000 }));
@@ -261,30 +261,6 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
           </div>
           {isAdmin && (
             <div className="relative inline-flex items-center shrink-0">
-              <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-              <select
-                value={region}
-                onChange={(e) => {
-                  const next = e.target.value as FieldScope;
-                  setRegion(next);
-                  setBranchId('');
-                }}
-                aria-label="Filter by region"
-                className={`${REVIEW_SELECT_CLS} !pl-7 w-[132px] ${
-                  region !== 'ALL'
-                    ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
-                    : ''
-                }`}
-              >
-                <option value="ALL">All Regions</option>
-                <option value="PHNOM_PENH">Phnom Penh</option>
-                <option value="REGIONAL">Regional</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-            </div>
-          )}
-          {isAdmin && (
-            <div className="relative inline-flex items-center shrink-0">
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
@@ -294,7 +270,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
                 }`}
               >
                 <option value="">All branches</option>
-                {region === 'ALL' && <option value="NONE">No matched branch</option>}
+                <option value="NONE">No matched branch</option>
                 {branchOptions.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.id} · {b.name}
@@ -324,7 +300,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               </button>
             )}
           </div>
-          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setRegion('ALL'); setBranchId(''); setQuery(''); }} />
+          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setBranchId(''); setQuery(''); }} />
         </div>
 
         {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
