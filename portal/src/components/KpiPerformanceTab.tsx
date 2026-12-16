@@ -1522,13 +1522,13 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, [range.from, range.to]);
 
   const seqRef = useRef(0);
-  const loadImpl = useCallback(async (quiet: boolean, force = false) => {
+  const loadImpl = useCallback(async (quiet: boolean, force = false, live = false) => {
     const seq = ++seqRef.current;
     const hit = getCachedKpiSummary(range.from, range.to);
     if (hit) setData(hit);
     setLoading((force || !hit) && !quiet);
     try {
-      const res = await fetchKpiSummary(range.from, range.to, force);
+      const res = await fetchKpiSummary(range.from, range.to, force, live);
       if (seq !== seqRef.current) return;
       setData(res);
       setLoadError('');
@@ -1544,7 +1544,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const forceReload = useCallback(async () => {
     if (reloadBusyRef.current) return;                             // (10 Dec 2026) one manual refresh at a time
     reloadBusyRef.current = true;
-    try { await loadImpl(false, true); } finally { reloadBusyRef.current = false; }
+    try { await loadImpl(false, true, true); } finally { reloadBusyRef.current = false; }
   }, [loadImpl]);
 
   useEffect(() => { void load(); }, [load]);
@@ -1564,8 +1564,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   useEffect(() => {
     // (25 Nov 2026) one shared refresh rule with the Dashboard (see createRefreshScheduler)
-    // (10 Dec 2026, peak load) others' changes refresh this page at most once every 5 minutes; Sync KPI refreshes at once
-    const refresh = createRefreshScheduler(() => { void loadImpl(true, true); }, { minGapMs: 300_000, heavy: true });
+    // (16 Dec 2026) this page refreshes every 10 minutes (also when nothing was announced); Sync KPI refreshes at once
+    const refresh = createRefreshScheduler(() => { void loadImpl(true, true); }, { minGapMs: 600_000, heavy: true, everyMs: 600_000 });
     const unsub = onPortalSync(
       ['kpi', 'field', 'qr', 'cc', 'mv', 'staff', 'branches', 'devices'],
       (_changed, info) => refresh.trigger(info)

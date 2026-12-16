@@ -1415,7 +1415,7 @@ const VelocityChannelDock = React.memo<VelocityChannelDockProps>(({
 });
 
 /** (10 Dec 2026, peak load) how often others' changes may refresh the Dashboard on their own. */
-const DASH_AUTO_REFRESH_MS = 300_000;
+const DASH_AUTO_REFRESH_MS = 600_000;   // (16 Dec 2026) every 10 minutes; the Sync button refreshes at once
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
   devices,
@@ -1711,7 +1711,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Decoupled period metrics loader: period changes never refetch inventory/SIM pools
   const loadPeriodMetrics = useCallback(
-    async (force = false) => {
+    async (force = false, live = false) => {
       const seq = ++periodSeqRef.current;
       const isActive = () => seq === periodSeqRef.current;
       const hitKpi = !force ? getCachedKpiSummary(range.kpiFrom, range.kpiTo) : undefined;
@@ -1720,7 +1720,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       if (hitCc) setCcCounts(hitCc);
       setSyncing(!hitKpi || force);
 
-      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force)
+      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force, live)
         .then((val) => {
           if (isActive() && val) setKpiData(val);
         })
@@ -1817,7 +1817,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     syncAllBusyRef.current = true;
     setSyncing(true);
     await Promise.allSettled([
-      loadPeriodMetrics(true),
+      loadPeriodMetrics(true, true),                              // (16 Dec 2026) Sync: the figures of right now
       loadInventoryAndSims(true),
       loadFieldInstalls(true, neededInstallDays, true),
     ]);
@@ -1861,7 +1861,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     // most once a minute, background tabs when shown again (see createRefreshScheduler)
     // (10 Dec 2026, peak load) others' changes refresh the Dashboard at most once every 5 minutes (it used to be every
     // 30 s - 2 minutes, and 0.7 s after the page opened); the Sync button refreshes at once
-    const metrics = createRefreshScheduler(() => { void loadPeriodMetrics(true); }, { minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });
+    const metrics = createRefreshScheduler(() => { void loadPeriodMetrics(true); }, { minGapMs: DASH_AUTO_REFRESH_MS, heavy: true, everyMs: DASH_AUTO_REFRESH_MS });
     // (9 Dec 2026, peak 6,000 visits a day) stock and install figures: own changes after 0.5-0.8 s as before
     const assets = createRefreshScheduler(() => { void loadInventoryAndSims(true); }, { delayMs: 500, minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });
     const installs = createRefreshScheduler(() => { void loadFieldInstalls(true, neededInstallDays, true); }, { delayMs: 800, minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });
