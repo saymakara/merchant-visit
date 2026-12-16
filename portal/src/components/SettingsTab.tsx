@@ -84,7 +84,6 @@ import {
   HelpCircle,
   Copy,
   Send,
-  Edit2,
   Activity,
   Target,
   Cpu,
