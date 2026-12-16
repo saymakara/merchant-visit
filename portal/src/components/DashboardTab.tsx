@@ -1415,7 +1415,7 @@ const VelocityChannelDock = React.memo<VelocityChannelDockProps>(({
 });
 
 /** (10 Dec 2026, peak load) how often others' changes may refresh the Dashboard on their own. */
-const DASH_AUTO_REFRESH_MS = 300_000;
+const DASH_AUTO_REFRESH_MS = 600_000;   // (16 Dec 2026) every 10 minutes; the Sync button refreshes at once
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
   devices,
@@ -1861,7 +1861,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     // most once a minute, background tabs when shown again (see createRefreshScheduler)
     // (10 Dec 2026, peak load) others' changes refresh the Dashboard at most once every 5 minutes (it used to be every
     // 30 s - 2 minutes, and 0.7 s after the page opened); the Sync button refreshes at once
-    const metrics = createRefreshScheduler(() => { void loadPeriodMetrics(true); }, { minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });
+    const metrics = createRefreshScheduler(() => { void loadPeriodMetrics(true); }, { minGapMs: DASH_AUTO_REFRESH_MS, heavy: true, everyMs: DASH_AUTO_REFRESH_MS });
     // (9 Dec 2026, peak 6,000 visits a day) stock and install figures: own changes after 0.5-0.8 s as before
     const assets = createRefreshScheduler(() => { void loadInventoryAndSims(true); }, { delayMs: 500, minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });
     const installs = createRefreshScheduler(() => { void loadFieldInstalls(true, neededInstallDays, true); }, { delayMs: 800, minGapMs: DASH_AUTO_REFRESH_MS, heavy: true });

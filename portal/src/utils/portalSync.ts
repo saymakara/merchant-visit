@@ -197,7 +197,7 @@ export function onPortalSync(
  */
 export function createRefreshScheduler(
   run: () => void,
-  opts: { delayMs?: number; minGapMs?: number; heavy?: boolean } = {}
+  opts: { delayMs?: number; minGapMs?: number; heavy?: boolean; everyMs?: number } = {}
 ) {
   const delayMs = opts.delayMs ?? 700;
   const minGapMs = opts.minGapMs ?? 120_000;                 // (25 Nov 2026) 2 minutes: the server keeps its answer 3 minutes
@@ -216,7 +216,10 @@ export function createRefreshScheduler(
     timer = window.setTimeout(fire, heavy ? Math.max(delayMs, lastRun + minGapMs - Date.now()) : delayMs);
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-  return {
+  // (16 Dec 2026) everyMs: also refresh on a fixed clock (e.g. every 10 minutes), even when no change was announced;
+  // a hidden tab waits until it is shown again
+  let clock = 0;
+  const api = {
     trigger(info?: SyncInfo) {
       if (typeof window === 'undefined') { run(); return; }
       if (info?.local) {                                    // the person's own change: shown as quickly as before
@@ -231,7 +234,12 @@ export function createRefreshScheduler(
     },
     dispose() {
       window.clearTimeout(timer);
+      if (clock) window.clearInterval(clock);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     },
   };
+  if (typeof window !== 'undefined' && opts.everyMs && opts.everyMs > 0) {
+    clock = window.setInterval(() => api.trigger(), opts.everyMs);
+  }
+  return api;
 }

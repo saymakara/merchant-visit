@@ -1564,8 +1564,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   useEffect(() => {
     // (25 Nov 2026) one shared refresh rule with the Dashboard (see createRefreshScheduler)
-    // (10 Dec 2026, peak load) others' changes refresh this page at most once every 5 minutes; Sync KPI refreshes at once
-    const refresh = createRefreshScheduler(() => { void loadImpl(true, true); }, { minGapMs: 300_000, heavy: true });
+    // (16 Dec 2026) this page refreshes every 10 minutes (also when nothing was announced); Sync KPI refreshes at once
+    const refresh = createRefreshScheduler(() => { void loadImpl(true, true); }, { minGapMs: 600_000, heavy: true, everyMs: 600_000 });
     const unsub = onPortalSync(
       ['kpi', 'field', 'qr', 'cc', 'mv', 'staff', 'branches', 'devices'],
       (_changed, info) => refresh.trigger(info)
