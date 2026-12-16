@@ -1118,7 +1118,7 @@ export const FieldReviewTab: React.FC<Props> = ({
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">
               {deviceType === 'Sound Box'
                 ? 'Sound Box records from the Merchant Visit app: installations, replacements, maintenance and returns. Approve to update the stock, or reject with a reason.'
-                : 'Merchant Visit app records. Approve to update stock, or reject. Offline counts need no approval.'}
+                : 'Merchant Visit app records. Approve to update stock, or reject with a reason.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
