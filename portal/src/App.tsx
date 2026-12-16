@@ -2176,20 +2176,11 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     [branches, users, ppScopedDevices, mvStaffList]
   );
 
-  // All connected branch codes (Phnom Penh + Regional from branches directory and live Merchant Visit staff)
-  const connectedBranchCount = useMemo(() => {
-    const ids = new Set<string>();
-    branches.forEach((b) => {
-      const id = String(b.code || b.id || '').trim();
-      if (id && id !== 'UNASSIGNED') ids.add(id);
-    });
-    (mvStaffList || []).forEach((m) => {
-      if (!m.active || !m.inSheet) return;
-      const id = String(m.branchId || '').trim();
-      if (id && id !== 'UNASSIGNED') ids.add(id);
-    });
-    return ids.size || controlledBranches.length;
-  }, [branches, mvStaffList, controlledBranches.length]);
+  // Connected Phnom Penh branch codes (matches Branch Codes directory & Staff Directory)
+  const connectedBranchCount = useMemo(
+    () => controlledBranches.length || phnomPenhBranches.length,
+    [controlledBranches.length, phnomPenhBranches.length]
+  );
 
   // Branch Codes: the staff of each branch = Phnom Penh Merchant Visit Staff (accounts only when that list is not loaded)
   const ppBranchStaff = useMemo<User[]>(() => {
@@ -5579,7 +5570,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
               <span
                 className="inline-flex items-center gap-1.5"
-                title={`${controlledBranches.length} Phnom Penh`}
+                title={`${connectedBranchCount} Phnom Penh`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 {connectedBranchCount} Branch Codes Connected
