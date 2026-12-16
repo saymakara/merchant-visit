@@ -448,6 +448,78 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code)), e.note, e.recordedBy]));
   };
 
+  // My recorded tasks: full width under the entry card, taller list (same layout as Merchant Visit Regional)
+  const recordedTasks = (
+    <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-entries>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+            <ListChecks className="w-4 h-4 text-[#1e5b88]" aria-hidden />My recorded tasks
+          </h2>
+          <p className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums">
+            {filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks · {num(filteredPts)} pts · delete within {backDays}d
+          </p>
+        </div>
+        <button type="button" onClick={exportCsv} disabled={!filtered.length} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs cursor-pointer disabled:opacity-45">
+          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />CSV
+        </button>
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-2">
+        <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="Period"
+          className="px-2.5 py-1.5 text-[12px] rounded-lg border border-slate-200 bg-white text-slate-800 shrink-0 outline-none focus:border-[#1e5b88]">
+          {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+        </select>
+        <label className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search task, note…" aria-label="Search recorded tasks"
+            className="w-full pl-8 pr-2.5 py-1.5 text-[12px] rounded-lg border border-slate-200 bg-white outline-none focus:border-[#1e5b88]" />
+        </label>
+      </div>
+
+      <div className="mt-3 overflow-x-auto overflow-y-auto max-h-[640px]">
+        <table className="w-full text-left border-collapse text-[13px]">
+          <thead className="sticky top-0 z-10 bg-white">
+            <tr className="text-[10.5px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <th className="py-2 pr-2 font-semibold whitespace-nowrap">Date</th>
+              <th className="py-2 px-2 font-semibold">Task</th>
+              <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Qty</th>
+              <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Pts</th>
+              <th className="py-2 pl-1 w-7" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filtered.slice(0, shown).map((e) => (
+              <tr key={e.batch} data-bo-entry={e.batch} className="hover:bg-slate-50/70">
+                <td className="py-2 pr-2 tabular-nums text-slate-600 whitespace-nowrap">{fmtDay(e.day)}</td>
+                <td className="py-2 px-2 text-slate-800 min-w-0">
+                  <div className="font-medium leading-snug">{e.task}</div>
+                  {e.note && <div className="text-[11px] text-slate-400 truncate max-w-[640px]" title={e.note}>{e.note}</div>}
+                </td>
+                <td className="py-2 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">{e.qty}</td>
+                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code))}</td>
+                <td className="py-2 pl-1 text-right">
+                  <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch || !canDelete(e)} aria-label={`Delete ${e.task} of ${e.staffName}`}
+                    title={canDelete(e) ? 'Delete' : `Older than ${backDays} days: locked`}
+                    className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400">
+                    {delBusy === e.batch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {!filtered.length && (
+              <tr><td colSpan={5} className="py-6 text-center text-[12px] text-slate-500">{loading ? 'Loading…' : 'No task recorded in this period.'}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {filtered.length > shown && (
+        <button type="button" onClick={() => setShown((n) => n + ROWS_STEP)}
+          className="mt-2.5 text-xs font-semibold text-[#1e5b88] hover:underline cursor-pointer">Show {Math.min(ROWS_STEP, filtered.length - shown)} more</button>
+      )}
+    </section>
+  );
+
   return (
     <div className="flex flex-col gap-5 sm:gap-6 apple-tab-panel" aria-label="My Daily KPI" data-bo-kpi>
       {/* header */}
@@ -912,9 +984,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       )}
 
       {selfMode && (
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start silk-lift">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch silk-lift">
         {/* daily entry */}
-        <section ref={formRef} className={`${CARD} xl:col-span-7 p-5 sm:p-6 scroll-mt-4`} data-bo-form>
+        <section ref={formRef} className={`${CARD} xl:col-span-7 p-5 sm:p-6 scroll-mt-4 flex flex-col`} data-bo-form>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
@@ -1030,7 +1102,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                 </div>
               )}
 
-              <div className="mt-3 rounded-2xl border border-slate-200 overflow-x-auto overflow-y-auto max-h-[460px]" data-bo-tasks>
+              <div className="relative mt-3 flex-1 min-h-[520px]">
+              <div className="absolute inset-0 rounded-2xl border border-slate-200 overflow-x-auto overflow-y-auto" data-bo-tasks>
                 <table className="w-full text-left border-collapse">
                   <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs shadow-[0_1px_0_0_rgb(226,232,240)]">
                     <tr className="text-[10.5px] uppercase tracking-wider text-slate-500">
@@ -1087,6 +1160,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                     })}
                   </tbody>
                 </table>
+              </div>
               </div>
 
               <label className="block mt-3 text-[12px] font-medium text-slate-600">Note (optional)
@@ -1254,80 +1328,11 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
               </table>
             </div>
           </section>
-
-          {/* recorded tasks: compact, same width as Monthly KPI Achievement */}
-          <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-entries>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
-                  <ListChecks className="w-4 h-4 text-[#1e5b88]" aria-hidden />My recorded tasks
-                </h2>
-                <p className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums">
-                  {filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks · {num(filteredPts)} pts · delete within {backDays}d
-                </p>
-              </div>
-              <button type="button" onClick={exportCsv} disabled={!filtered.length} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs cursor-pointer disabled:opacity-45">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />CSV
-              </button>
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-2">
-              <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="Period"
-                className="px-2.5 py-1.5 text-[12px] rounded-lg border border-slate-200 bg-white text-slate-800 shrink-0 outline-none focus:border-[#1e5b88]">
-                {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-              </select>
-              <label className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
-                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search task, note…" aria-label="Search recorded tasks"
-                  className="w-full pl-8 pr-2.5 py-1.5 text-[12px] rounded-lg border border-slate-200 bg-white outline-none focus:border-[#1e5b88]" />
-              </label>
-            </div>
-
-            <div className="mt-3 overflow-x-auto overflow-y-auto max-h-[340px]">
-              <table className="w-full text-left text-[12px] border-collapse">
-                <thead className="sticky top-0 z-10 bg-white">
-                  <tr className="text-[10.5px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                    <th className="py-2 pr-2 font-semibold whitespace-nowrap">Date</th>
-                    <th className="py-2 px-2 font-semibold">Task</th>
-                    <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Qty</th>
-                    <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Pts</th>
-                    <th className="py-2 pl-1 w-7" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.slice(0, shown).map((e) => (
-                    <tr key={e.batch} data-bo-entry={e.batch} className="hover:bg-slate-50/70">
-                      <td className="py-2 pr-2 tabular-nums text-slate-600 whitespace-nowrap">{fmtDay(e.day)}</td>
-                      <td className="py-2 px-2 text-slate-800 min-w-0">
-                        <div className="font-medium leading-snug">{e.task}</div>
-                        {e.note && <div className="text-[11px] text-slate-400 truncate max-w-[200px]" title={e.note}>{e.note}</div>}
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">{e.qty}</td>
-                      <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code))}</td>
-                      <td className="py-2 pl-1 text-right">
-                        <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch || !canDelete(e)} aria-label={`Delete ${e.task} of ${e.staffName}`}
-                          title={canDelete(e) ? 'Delete' : `Older than ${backDays} days: locked`}
-                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400">
-                          {delBusy === e.batch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!filtered.length && (
-                    <tr><td colSpan={5} className="py-6 text-center text-[12px] text-slate-500">{loading ? 'Loading…' : 'No task recorded in this period.'}</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {filtered.length > shown && (
-              <button type="button" onClick={() => setShown((n) => n + ROWS_STEP)}
-                className="mt-2.5 text-xs font-semibold text-[#1e5b88] hover:underline cursor-pointer">Show {Math.min(ROWS_STEP, filtered.length - shown)} more</button>
-            )}
-          </section>
         </div>
 
       </div>
       )}
+      {selfMode && recordedTasks}
 
       {starting && (
         <div className="flex flex-col gap-5 silk-lift" aria-busy="true" aria-label="Loading My Daily KPI">
