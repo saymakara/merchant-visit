@@ -868,7 +868,9 @@ export function fetchKpiOlderDays(fromYmd: string, before: string): Promise<{ da
 }
 const kpiBorn = new Map<string, number>();
 
-export async function fetchKpiSummary(from: string | null, to: string | null, force = false): Promise<KpiDashboardData> {
+/** (16 Dec 2026) live: the Sync buttons - the server calculates the figures of right now (kpi_dashboard_summary_now) */
+let summaryNowSupported: boolean | null = null;
+export async function fetchKpiSummary(from: string | null, to: string | null, force = false, live = false): Promise<KpiDashboardData> {
   if (!isSupabaseConfigured) {
     return {
       rules: [],
@@ -910,6 +912,17 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
         usedSlice = true;
       } else if (/PGRST202|42883|does not exist|not in the stand-in/i.test(sliceRes.error?.message || '')) {
         staffSliceRpcSupported = false;
+      }
+    }
+
+    if (!d && live && summaryNowSupported !== false) {
+      // the compact form (as kpi_dashboard_summary_lite); any other answer (busy, error): the usual figures below
+      const nowRes = await supabase.rpc('kpi_dashboard_summary_now', { p_from: from, p_to: to });
+      if (!nowRes.error && nowRes.data && typeof nowRes.data === 'object') {
+        summaryNowSupported = true;
+        d = unpackKpiLists(nowRes.data);
+      } else if (isMissingRpc(nowRes.error?.message)) {
+        summaryNowSupported = false;                               // SQL not run yet: the usual figures
       }
     }
 

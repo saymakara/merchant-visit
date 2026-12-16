@@ -1711,7 +1711,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Decoupled period metrics loader: period changes never refetch inventory/SIM pools
   const loadPeriodMetrics = useCallback(
-    async (force = false) => {
+    async (force = false, live = false) => {
       const seq = ++periodSeqRef.current;
       const isActive = () => seq === periodSeqRef.current;
       const hitKpi = !force ? getCachedKpiSummary(range.kpiFrom, range.kpiTo) : undefined;
@@ -1720,7 +1720,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       if (hitCc) setCcCounts(hitCc);
       setSyncing(!hitKpi || force);
 
-      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force)
+      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force, live)
         .then((val) => {
           if (isActive() && val) setKpiData(val);
         })
@@ -1817,7 +1817,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     syncAllBusyRef.current = true;
     setSyncing(true);
     await Promise.allSettled([
-      loadPeriodMetrics(true),
+      loadPeriodMetrics(true, true),                              // (16 Dec 2026) Sync: the figures of right now
       loadInventoryAndSims(true),
       loadFieldInstalls(true, neededInstallDays, true),
     ]);
