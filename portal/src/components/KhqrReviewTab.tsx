@@ -964,7 +964,7 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
   e: QrEntry; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
   const mapUrl = e.latitude !== null && e.longitude !== null ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : '';
-  const place = [e.khan, e.location].filter(Boolean).join(' · ');
+  const place = e.location || '';   // table: location only; the Khan is shown when the row is opened
   return (
     <div className={checked ? 'bg-sky-50/80' : 'hover:bg-slate-50'}>
       <div
@@ -1037,6 +1037,7 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
                 <Detail k="Saved at merchant" v={e.capturedAt ? stampSecPP(new Date(e.capturedAt)) : '—'} />
                 <Detail k="Received" v={stampSecPP(new Date(e.submittedAt))} />
                 <Detail k="Location" v={place || '—'} />
+                <Detail k="Khan" v={e.khan || '—'} />
                 <Detail
                   k="GPS"
                   v={mapUrl ? (
