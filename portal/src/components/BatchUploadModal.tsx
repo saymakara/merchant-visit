@@ -41,6 +41,7 @@ import { parseCsv, detectDelimiter, csvFile } from '../utils/csv';
 import { todayPP } from '../utils/time';
 import { tidFromMid } from '../utils/tid';
 import { validateStaffWithBranch } from '../utils/staffUtils';
+import { useMvStaff } from '../services/mvStaffService';
 import { checkExistingSerialsOnServer, type BatchCommitResult } from '../services/supabaseService';
 import {
   PillMotion,
@@ -301,7 +302,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   const kindLabel = deviceKind || 'Hardware';
   const showPos = deviceKind !== 'Sound Box';
   const showSb = deviceKind !== 'POS Terminal';
-  const directoryUsers: User[] = useMemo(() => {
+  const portalUsers: User[] = useMemo(() => {
     if (users && users.length > 0) return users;
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('crm_pos_users_v20') : null;
@@ -309,6 +310,36 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     } catch {}
     return [];
   }, [users]);
+  // (17 Dec 2026) Assigned_Staff is checked against Staff Directory › Merchant Visit Staff: its staff ID, name and
+  // branch are the ones used. A portal account with the same staff ID is replaced by the Merchant Visit record (its
+  // branch wins); staff who are only in the portal (e.g. Head Office) are still accepted.
+  const mvStaff = useMvStaff();
+  const directoryUsers: User[] = useMemo(() => {
+    const mv = (mvStaff?.staff || []).filter((m) => m.staffId || m.name);
+    if (!mv.length) return portalUsers;
+    const mvIds = new Set(mv.map((m) => m.staffId.trim().toLowerCase()).filter(Boolean));
+    const fromMv: User[] = mv
+      .filter((m) => m.active && m.inSheet)
+      .map((m) => {
+        const br = branches.find((b) => b.id === m.branchId || b.code === m.branchId);
+        return {
+          uid: `mv-${m.staffId || m.name}`,
+          empId: m.staffId.trim(),
+          name: m.name,
+          label: `${m.name}${m.staffId ? ` (${m.staffId.trim()})` : ''}`,
+          accessRole: 'BRANCH',
+          branchId: String(m.branchId || '').trim(),
+          branchName: br?.name || m.branchText,
+          position: '',
+          contact: '',
+          status: 'Operating',
+          updatedAt: m.updatedAt,
+          telegramUsername: m.telegram || undefined,
+        };
+      });
+    const rest = portalUsers.filter((u) => !(u.empId && mvIds.has(u.empId.trim().toLowerCase())));
+    return [...fromMv, ...rest];
+  }, [mvStaff, portalUsers, branches]);
   const [batchStep, setBatchStep] = useState<'INPUT' | 'PREVIEW'>('INPUT');
   const [method, setMethod] = useState<'tableCsv' | 'paste'>('tableCsv');
 
