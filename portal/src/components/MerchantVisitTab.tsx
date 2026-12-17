@@ -423,7 +423,7 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
   v: MvVisit; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
   const mapUrl = v.latitude !== null && v.longitude !== null ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '';
-  const place = [v.khan, v.location].filter(Boolean).join(' · ');
+  const place = v.location || '';   // table: location only; the Khan is shown when the row is opened
   const visitTag = String(v.answers['Tag'] || '').trim();
   const boothTag = String(v.answers['Booth Tag'] || '').trim();
   const displayTag = visitTag || boothTag;
@@ -494,6 +494,7 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
                 <Detail k="Staff" v={`${v.staffName}${v.staffId ? ` (${v.staffId})` : ''}`} />
                 <Detail k="Branch" v={v.branchId ? `${v.branchText} · ${v.branchId}` : `${v.branchText || '—'} (not matched to a branch)`} />
                 <Detail k="Location" v={place || '—'} />
+                <Detail k="Khan" v={v.khan || '—'} />
                 <Detail
                   k="GPS"
                   v={mapUrl ? (
