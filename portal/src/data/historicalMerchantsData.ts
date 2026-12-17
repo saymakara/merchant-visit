@@ -9,6 +9,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   posSerialPrefix: 'WP5400PQ',
   soundBoxSerialPrefix: 'SB-',
   maxBranchReserveUnits: 15,
+  minBranchReserveUnits: 1,
   autoAlertOnBatteryExpiry: true,
   requireStaffSignature: true,
   sessionTimeoutMinutes: 30,

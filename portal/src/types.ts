@@ -325,6 +325,8 @@ export interface AppSettings {
   posSerialPrefix: string;
   soundBoxSerialPrefix: string;
   maxBranchReserveUnits: number;
+  /** Branch Codes: a branch is "Low Reserve" when its reserve is below this many units (else "Healthy"). */
+  minBranchReserveUnits?: number;
   autoAlertOnBatteryExpiry: boolean;
   requireStaffSignature: boolean;
   sessionTimeoutMinutes: number;
