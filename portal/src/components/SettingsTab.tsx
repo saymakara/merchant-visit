@@ -1004,6 +1004,29 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                 </div>
 
+                <div>
+                  <label htmlFor="set-min-reserve" className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                    Minimum Reserve per Branch for Healthy Status (Units)
+                  </label>
+                  <input
+                    id="set-min-reserve"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={formState.minBranchReserveUnits ?? 1}
+                    onChange={(e) =>
+                      setFormState({
+                        ...formState,
+                        minBranchReserveUnits: Math.max(0, Math.min(100, Math.floor(Number(e.target.value) || 0))),
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border outline-none bg-slate-50 border-slate-200 text-zinc-900"
+                  />
+                  <div className="text-[10px] text-slate-400 mt-1">
+                    Branch Codes: a branch with fewer than {formState.minBranchReserveUnits ?? 1} reserve unit{(formState.minBranchReserveUnits ?? 1) === 1 ? '' : 's'} shows Low Reserve; {formState.minBranchReserveUnits ?? 1} or more shows Healthy. Head Office (100) is not checked.
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <div>
                     <div className="text-xs font-bold text-zinc-900">

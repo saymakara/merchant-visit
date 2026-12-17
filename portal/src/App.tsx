@@ -5304,6 +5304,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       role={role}
                       theme={theme}
                       activeBranchId={selectedBranch}
+                      minReserveUnits={appSettings.minBranchReserveUnits ?? 1}
                       onSelectBranchFilter={(bCode) => {
                         setBranchFilter(bCode);
                         setActiveTab('inventory_pos');

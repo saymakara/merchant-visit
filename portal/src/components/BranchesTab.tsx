@@ -65,6 +65,8 @@ interface BranchesTabProps {
   onOpenEditBranchModal?: (branch: Branch) => void;
   onSaveBranch?: (branch: Branch, updates: { name: string; staff: string }) => Promise<boolean>;
   onSelectDevice?: (serial: string) => void;
+  /** Settings → Branch Stock Allocation: below this reserve a branch is Low Reserve (default 1). */
+  minReserveUnits?: number;
 }
 
 export const BranchesTab: React.FC<BranchesTabProps> = ({
@@ -79,7 +81,9 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
   onOpenEditBranchModal,
   onSaveBranch,
   onSelectDevice,
+  minReserveUnits = 1,
 }) => {
+  const minReserve = Number.isFinite(Number(minReserveUnits)) ? Math.max(0, Math.floor(Number(minReserveUnits))) : 1;
   const isLight = theme === 'light';
   const [searchQuery, setSearchQuery] = useState('');
   const deferredQuery = useDeferredValue(searchQuery);                 // typing stays instant; the list follows a moment later
@@ -206,7 +210,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
       );
       const sCount = strictDirectoryStaff ? staffFromDir.length : (staffFromDir.length || (b.staff || []).length);
       totalStaff += sCount;
-      if (b.code !== '100' && res < 1) lowReserveCount++;
+      if (b.code !== '100' && res < minReserve) lowReserveCount++;
     }
 
     return {
@@ -223,7 +227,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
         lowReserveCount,
       },
     };
-  }, [controlledBranches, activeDevices, users, strictDirectoryStaff]);
+  }, [controlledBranches, activeDevices, users, strictDirectoryStaff, minReserve]);
 
   const matchedBranches = useMemo(() => {
     return controlledBranches
@@ -248,7 +252,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
             u.status !== 'Suspended' &&
             isUserInPhnomPenh(u)
         );
-        const lowReserve = b.code !== '100' && acc.reserveCount < 1;
+        const lowReserve = b.code !== '100' && acc.reserveCount < minReserve;
 
         return {
           ...b,
@@ -281,7 +285,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
           b.staffList.some((u) => u.name.toLowerCase().includes(q) || (u.empId && u.empId.toLowerCase().includes(q)))
         );
       });
-  }, [controlledBranches, branchDataMap, users, strictDirectoryStaff, deferredQuery, statusFilter]);
+  }, [controlledBranches, branchDataMap, users, strictDirectoryStaff, deferredQuery, statusFilter, minReserve]);
   const { sorted: enrichedBranches, sort: brSort, toggle: brToggle } = useSort<(typeof matchedBranches)[number]>(matchedBranches, {
     code: (b) => Number(b.code) || b.code, name: (b) => b.name, pos: (b) => b.posCount, sb: (b) => b.sbCount, total: (b) => b.totalDevices,
     reserve: (b) => b.reserveCount, live: (b) => b.completeCount, staff: (b) => b.staffCount, status: (b) => (b.lowReserve ? 1 : 0),
@@ -700,12 +704,12 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                           {/* Reserve Status */}
                           <td className="text-center">
                             {b.lowReserve ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              <span title={`Reserve ${fmtNum(b.reserveCount)} is below the minimum of ${minReserve} set in Settings`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
                                 <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                                 <span>Low Reserve</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                              <span title={b.code === '100' ? 'Head Office is not checked for reserve' : `Reserve meets the minimum of ${minReserve} set in Settings`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
                                 <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                                 <span>Healthy</span>
                               </span>
