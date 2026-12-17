@@ -964,7 +964,7 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
   e: QrEntry; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
   const mapUrl = e.latitude !== null && e.longitude !== null ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : '';
-  const place = [e.location, e.khan].filter(Boolean).join(' · ');
+  const place = [e.khan, e.location].filter(Boolean).join(' · ');
   return (
     <div className={checked ? 'bg-sky-50/80' : 'hover:bg-slate-50'}>
       <div
