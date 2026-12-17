@@ -27,6 +27,7 @@ import {
   subscribeToFieldEvents,
   approveFieldEvent,
   rejectFieldEvent,
+  recheckFieldEvent,
 } from '../services/supabaseService';
 import { deletePhoneRecords, fetchFieldEventFull, isSlimFieldEvent, countAllPendingFieldEvents } from '../services/supabaseService';
 import { DeleteRecordsDialog, SelectBox } from './DeleteRecordsDialog';
@@ -589,6 +590,43 @@ export const FieldReviewTab: React.FC<Props> = ({
     return m;
   }, [devices]);
 
+  /**
+   * Inventory notes ("Serial X is not in the inventory.") are saved when the phone record arrives. A unit added to
+   * stock after that kept the old note (and a greyed-out Approve) although approval itself checks the stock live.
+   * Pending records whose saved note no longer matches the stock are rechecked against the database here, and a
+   * pending record is rechecked whenever it is opened, so the screen always shows what Approve will find.
+   */
+  const recheckTried = useRef(new Set<string>());   // `${id}|${saved issues}` already rechecked by the list
+  const recheckBusy = useRef(new Set<number>());
+  const recheckOne = useCallback(async (e: FieldEvent) => {
+    if (!isAdmin || e.status !== 'PENDING' || recheckBusy.current.has(e.id)) return;
+    const from = JSON.stringify(e.issues || []);
+    recheckBusy.current.add(e.id);
+    try {
+      const issues = await recheckFieldEvent(e.id);
+      if (JSON.stringify(issues) !== from) {
+        setEvents((prev) => (prev ? prev.map((x) => (x.id === e.id && x.status === 'PENDING' ? { ...x, issues } : x)) : prev));
+      }
+    } catch {
+      /* keep the saved note; Approve still checks the stock live */
+    } finally {
+      recheckBusy.current.delete(e.id);
+    }
+  }, [isAdmin]);
+  useEffect(() => {
+    if (!isAdmin || !events) return;
+    const has = (s?: string | null) => !!s && deviceBySerial.has(String(s).replace(/\s+/g, '').toUpperCase());
+    const tried = recheckTried.current;
+    const stale = events.filter((e) => e.status === 'PENDING' && !tried.has(e.id + '|' + JSON.stringify(e.issues || [])) &&
+      (e.issues || []).some((i) => (i.code === 'SERIAL_UNKNOWN' && has(e.serial)) || (i.code === 'OLD_SERIAL_UNKNOWN' && has(e.oldSerial))));
+    if (!stale.length) return;
+    if (tried.size > 5000) tried.clear();
+    stale.forEach((e) => tried.add(e.id + '|' + JSON.stringify(e.issues || [])));
+    void (async () => {
+      for (let k = 0; k < stale.length; k += 4) await Promise.all(stale.slice(k, k + 4).map((e) => recheckOne(e)));
+    })();
+  }, [events, deviceBySerial, isAdmin, recheckOne]);
+
   // Build lookup set of known Phnom Penh branch codes and staff IDs from the 33 Phnom Penh branches
   const { ppBranchCodes, ppStaffEmpIds } = useMemo(() => buildPhnomPenhScopeSets(branches), [branches]);
 
@@ -1008,8 +1046,10 @@ export const FieldReviewTab: React.FC<Props> = ({
   const toggleOpen = useCallback((id: number) => setOpen((p) => {
     if (p === id) return null;
     void loadFull(id);
+    const ev = eventsRef.current?.find((x) => x.id === id);
+    if (ev) void recheckOne(ev);
     return id;
-  }), [loadFull]);
+  }), [loadFull, recheckOne]);
   const openEdit = useCallback((e: FieldEvent) => {
     if (!isSlimFieldEvent(e)) { setEditing(e); return; }
     void loadFull(e.id).then((full) => setEditing(full || e));

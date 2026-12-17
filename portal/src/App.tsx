@@ -3813,6 +3813,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             mid,
             tid: item.tid || tidFromMid(mid),
             location: item.location || existingDev.location,
+            customFields: { ...(existingDev.customFields || {}), outletMid: String((item as { outletMid?: string }).outletMid || '').trim() },
             updatedAt: today,
             history: [
               `${nowTime} | Cycle #${nextCycleNum}: Under Configuring | Moved from Branch Reserve (${existingDev.branchName}) to Under Configuring for ${(item.merchantName || '').trim()} (MID ${mid}) by batch upload — Staff: ${item.staff || existingDev.staff || operatorLabel || 'HQ'}`,
@@ -3857,6 +3858,9 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
         hoursInStage: 0,
         updatedAt: today,
         note: item.note || '',
+        ...((stg === 'CONFIGURING' || stg === 'COMPLETE') && String((item as { outletMid?: string }).outletMid || '').trim()
+          ? { customFields: { outletMid: String((item as { outletMid?: string }).outletMid || '').trim() } }
+          : {}),
         history: [`${nowTime} | Stock Intake | Registered into ${stg === 'HQ_STOCK' ? 'HQ stock' : 'Branch Code ' + bCode + ' reserve'} — Received by Staff: ${item.staff || operatorLabel || 'HQ'}`],
         archived: false,
       };
