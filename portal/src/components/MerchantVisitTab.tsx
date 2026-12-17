@@ -423,7 +423,7 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
   v: MvVisit; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
   const mapUrl = v.latitude !== null && v.longitude !== null ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '';
-  const place = [v.location, v.khan].filter(Boolean).join(' · ');
+  const place = [v.khan, v.location].filter(Boolean).join(' · ');
   const visitTag = String(v.answers['Tag'] || '').trim();
   const boothTag = String(v.answers['Booth Tag'] || '').trim();
   const displayTag = visitTag || boothTag;
