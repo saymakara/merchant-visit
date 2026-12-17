@@ -321,7 +321,7 @@ export function validateStaffWithBranch(
     return {
       valid: false,
       resolvedStaffName: normalizeStaffName(rawStaff),
-      error: `Staff "${rawStaff}" does not exist in the Staff Directory. Please enter a valid registered staff name or Employee ID.`,
+      error: `Staff "${rawStaff}" is not in Staff Directory › Merchant Visit Staff (active). Please enter a registered staff name or Staff ID.`,
     };
   }
 
@@ -346,7 +346,7 @@ export function validateStaffWithBranch(
         valid: false,
         resolvedStaffName: lookup.resolvedName,
         matchedUser: lookup.user,
-        error: `Staff "${lookup.resolvedName}"${lookup.empId ? ` (ID: ${lookup.empId})` : ''} is registered to ${staffBranchDisplay}, not ${targetBranchDisplay}. Assigned Staff and Branch Code must match the Staff Directory.`,
+        error: `Staff "${lookup.resolvedName}"${lookup.empId ? ` (ID: ${lookup.empId})` : ''} is registered to ${staffBranchDisplay}, not ${targetBranchDisplay}. Assigned Staff and Branch Code must match Merchant Visit Staff.`,
       };
     }
   }
