@@ -13,7 +13,7 @@ import {
   resolveActiveCustomFieldsForDevice,
 } from '../types';
 import { fetchSerialsPage } from '../services/materialsService';
-import { getCachedMvStaff, mvTelegramMap } from '../services/mvStaffService';
+import { getCachedMvStaff, mvTelegramMap, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import { STAGE_META } from '../data/initialData';
 import { normalizeStaffName, extractEmpIdFromName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { todayPP } from '../utils/time';
@@ -77,22 +77,32 @@ interface BranchStaffOption {
   isCurrentBranch: boolean;
 }
 
-const branchStaffCache = new WeakMap<readonly AppUser[], WeakMap<readonly Branch[], Map<string, BranchStaffOption[]>>>();
+const branchStaffCache = new WeakMap<
+  readonly AppUser[],
+  WeakMap<readonly Branch[], WeakMap<readonly MvStaff[], Map<string, BranchStaffOption[]>>>
+>();
+const NO_MV_STAFF: readonly MvStaff[] = [];
 
 function getCachedBranchStaffOptions(
   users: readonly AppUser[],
   branches: readonly Branch[],
   targetBranchId: string,
+  mvStaffList: readonly MvStaff[] = NO_MV_STAFF,
 ): BranchStaffOption[] {
   let byBranches = branchStaffCache.get(users);
   if (!byBranches) {
     byBranches = new WeakMap();
     branchStaffCache.set(users, byBranches);
   }
-  let byBranchId = byBranches.get(branches);
+  let byMv = byBranches.get(branches);
+  if (!byMv) {
+    byMv = new WeakMap();
+    byBranches.set(branches, byMv);
+  }
+  let byBranchId = byMv.get(mvStaffList);
   if (!byBranchId) {
     byBranchId = new Map();
-    byBranches.set(branches, byBranchId);
+    byMv.set(mvStaffList, byBranchId);
   }
   const hit = byBranchId.get(targetBranchId);
   if (hit) return hit;
@@ -125,6 +135,30 @@ function getCachedBranchStaffOptions(
       label: `${baseName}${u.empId ? ` (${u.empId})` : ''}`,
       isCurrentBranch: true,
     });
+  }
+
+  // (17 Dec 2026) Branch staff who use only the Merchant Visit app have no portal account: take them from the
+  // Merchant Visit staff list too, so every active staff member of the chosen branch can be picked.
+  if (targetBranchId) {
+    for (const m of mvStaffList) {
+      if (!m.active || !m.inSheet || m.region !== 'Phnom Penh') continue;
+      if (String(m.branchId || '').trim() !== targetBranchId) continue;
+      const baseName = normalizeStaffName(m.name);
+      if (!baseName) continue;
+      const nameKey = baseName.toLowerCase();
+      const empIdKey = m.staffId.trim().toLowerCase();
+      if (seenNames.has(nameKey) || (empIdKey && seenEmpIds.has(empIdKey))) continue;
+      seenNames.add(nameKey);
+      if (empIdKey) seenEmpIds.add(empIdKey);
+      list.push({
+        name: baseName,
+        empId: m.staffId.trim(),
+        branchId: targetBranchId,
+        telegram: m.telegram || undefined,
+        label: `${baseName}${m.staffId ? ` (${m.staffId.trim()})` : ''}`,
+        isCurrentBranch: true,
+      });
+    }
   }
 
   const currentBranchObj = branches.find((b) => String(b.code || b.id).trim() === targetBranchId);
@@ -238,6 +272,8 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
   const [staff, setStaff] = useState(() =>
     device?.staff ? resolveStaffFromDirectory(device.staff, device.branchId, users) : '',
   );
+  const mvStaffData = useMvStaff();
+  const mvStaffList = mvStaffData?.staff ?? NO_MV_STAFF;
   const [merchantName, setMerchantName] = useState(() => device?.merchantName || '');
   const [mid, setMid] = useState(() => device?.mid || '');
   const [tid, setTid] = useState(() => device?.tid || '');
@@ -399,7 +435,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
   // WeakMap-cached O(1) staff options per branch so frame 0 opens cleanly without a post-open second render
   const allStaffOptions = useMemo(() => {
     const targetBranchId = String(branchId || '').trim();
-    const base = getCachedBranchStaffOptions(users, branches, targetBranchId);
+    const base = getCachedBranchStaffOptions(users, branches, targetBranchId, mvStaffList);
     if (!staff) return base;
 
     const baseStaff = normalizeStaffName(resolveStaffFromDirectory(staff, targetBranchId, users));
@@ -416,7 +452,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
         isCurrentBranch: true,
       },
     ].sort((a, b) => a.name.localeCompare(b.name));
-  }, [users, branches, branchId, staff]);
+  }, [users, branches, branchId, staff, mvStaffList]);
 
   const availableStaff = useMemo(() => {
     return allStaffOptions.map((s) => s.name);
@@ -562,7 +598,11 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
       batteryInstalledDate,
       batterySerial: batterySerial.trim(),
       isBatteryChanged,
-      customFields: { ...customFieldValues, merchantPhone: moved.merchantPhone || '' },
+      customFields: {
+        ...customFieldValues,
+        merchantPhone: moved.merchantPhone || '',
+        outletMid: moved.merchantName ? (customFieldValues.outletMid || '').trim() : '',
+      },
     });
     setModalStep('PREVIEW');
   };
@@ -1459,6 +1499,33 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                         }`}
                       />
                     </div>
+
+                    {/* (17 Dec 2026) Outlet MID: optional, the merchant outlet's own MID */}
+                    <div className="flex flex-col gap-1 sm:col-span-2">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="wf-outlet-mid" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Outlet MID <span className="font-normal text-slate-400">(optional)</span>
+                        </label>
+                        <span className="font-mono text-[10px] text-slate-400">{(customFieldValues.outletMid || '').length}/15</span>
+                      </div>
+                      <input
+                        id="wf-outlet-mid"
+                        type="text"
+                        value={customFieldValues.outletMid || ''}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/\D/g, '').slice(0, 15);
+                          setCustomFieldValues((prev) => ({ ...prev, outletMid: clean }));
+                        }}
+                        maxLength={15}
+                        inputMode="numeric"
+                        placeholder="Outlet MID (if any)"
+                        className={`w-full rounded-xl px-3 py-2 text-xs font-mono font-medium border focus:outline-none transition ${
+                          isLight
+                            ? 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-900 placeholder:text-slate-400 focus:border-[#155484]'
+                            : 'bg-[#121620] hover:bg-[#1a202e] border-slate-700 text-white placeholder:text-slate-500 focus:border-sky-500'
+                        }`}
+                      />
+                    </div>
                   </div>
                 </fieldset>
               </div>
@@ -1891,7 +1958,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                         <>
                           <div className="font-bold text-slate-900 dark:text-slate-100">{device.merchantName}</div>
                           <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                            MID: {device.mid || '-'} · TID: {device.tid || '-'}
+                            MID: {device.mid || '-'} · TID: {device.tid || '-'}{device.customFields?.outletMid ? ` · Outlet MID: ${device.customFields.outletMid}` : ''}
                           </div>
                         </>
                       ) : (
@@ -2020,7 +2087,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                         <>
                           <div className="font-bold text-sky-950 dark:text-white">{pendingPayload.merchantName}</div>
                           <div className="text-[11px] font-mono text-[#1e5b88] dark:text-sky-300 mt-0.5">
-                            MID: {pendingPayload.mid || '-'} · TID: {pendingPayload.tid || '-'}
+                            MID: {pendingPayload.mid || '-'} · TID: {pendingPayload.tid || '-'}{pendingPayload.customFields?.outletMid ? ` · Outlet MID: ${pendingPayload.customFields.outletMid}` : ''}
                           </div>
                         </>
                       ) : (

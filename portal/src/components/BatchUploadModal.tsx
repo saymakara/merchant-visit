@@ -133,10 +133,11 @@ export const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Configuring Staff Officer (Validated with Directory)', req: true },
       { id: 'Merchant_Name', label: 'Merchant_Name', desc: 'Merchant Business Name', req: true },
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
+      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, up to 15 digits)', req: false },
     ],
     sampleRows: [
-      ['WP5400PQ23200301', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'STAFF Bravo (91003)', 'Amazon Cafe BKK', '200000000012345'],
-      ['SB2026000301', 'Sound Box', 'Q161 Pro', 'BAT-SB-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'STAFF Alpha (91002)', 'Lucky Mart Tuol Kork', '600000000054321'],
+      ['WP5400PQ23200301', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'STAFF Bravo (91003)', 'Amazon Cafe BKK', '200000000012345', ''],
+      ['SB2026000301', 'Sound Box', 'Q161 Pro', 'BAT-SB-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'STAFF Alpha (91002)', 'Lucky Mart Tuol Kork', '600000000054321', ''],
     ],
   },
   COMPLETE: {
@@ -157,10 +158,11 @@ export const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Field Deployment Officer (Validated with Directory)', req: true },
       { id: 'Merchant_Name', label: 'Merchant_Name', desc: 'Active Merchant Store', req: true },
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
+      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, up to 15 digits)', req: false },
     ],
     sampleRows: [
-      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Bravo (91003)', 'Lucky Supermarket Monivong', '200000000098765'],
-      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Alpha (91002)', 'Brown Coffee 57', '600000000087654'],
+      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Bravo (91003)', 'Lucky Supermarket Monivong', '200000000098765', ''],
+      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Alpha (91002)', 'Brown Coffee 57', '600000000087654', ''],
     ],
   },
 };
@@ -200,6 +202,8 @@ export interface StagedItem {
   merchantName?: string;
   mid?: string;
   tid?: string;
+  /** (17 Dec 2026) optional Outlet MID (column Outlet_MID) */
+  outletMid?: string;
   redeployCount?: number;
   isDuplicate: boolean;
   isDuplicateInFile?: boolean;
@@ -503,6 +507,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         'merchantname',
         'mid',
         'tid',
+        'outletmid',
       ].some((k) => t.includes(k))
     );
 
@@ -520,7 +525,8 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     if (hasHeader) {
       dataStartIdx = 1;
       normalizedTokens.forEach((token, idx) => {
-        if (/stock.*date|date/.test(token) && colMap.stockInDate === undefined) colMap.stockInDate = idx;
+        if (/outlet.*mid|outlet.*merchant.*id/.test(token)) { if (colMap.outletMid === undefined) colMap.outletMid = idx; }
+        else if (/stock.*date|date/.test(token) && colMap.stockInDate === undefined) colMap.stockInDate = idx;
         else if (/(battery.*serial|battery.*sn|battery)/.test(token) && colMap.batterySerial === undefined) colMap.batterySerial = idx;
         else if (/(serial.*sn|serial.*num|serial|sn)/.test(token) && !/cycle/.test(token) && colMap.serial === undefined) colMap.serial = idx;
         else if (/(product.*type|hardware.*type|devicetype|type)/.test(token) && colMap.type === undefined) colMap.type = idx;
@@ -813,6 +819,15 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
           midRuleError(normalizedMidVal, itemType) || `Invalid MID "${rawMidInput}"`
         );
       }
+      const rawOutletMid = cell(row, 'outletMid').replace(/\s+/g, '');
+      if (rawOutletMid && !/^\d{1,15}$/.test(rawOutletMid)) {
+        addErr(
+          colNumber('outletMid', 11),
+          colLabel('outletMid', 'Outlet_MID'),
+          'INVALID_TYPE',
+          `Invalid Outlet_MID "${rawOutletMid}" (digits only, up to 15)`
+        );
+      }
       if (rawTidInput && !/^[A-Za-z0-9_-]{4,16}$/.test(rawTidInput)) {
         addErr(
           colNumber('tid', 12),
@@ -873,6 +888,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         merchantName: (effectiveStage === 'CONFIGURING' || effectiveStage === 'COMPLETE') ? rawMerchantName : (rawMerchantName || ''),
         mid: (effectiveStage === 'CONFIGURING' || effectiveStage === 'COMPLETE') ? normalizedMidVal : (normalizedMidVal || ''),
         tid: (effectiveStage === 'CONFIGURING' || effectiveStage === 'COMPLETE') ? tidFromMid(normalizedMidVal, rawTidInput) : (rawTidInput || tidFromMid(normalizedMidVal)),
+        outletMid: rawOutletMid || undefined,
         redeployCount,
         isDuplicate: false,
         error: cellErrors.map((ce) => `Row ${ce.row}, Col ${ce.column} (${ce.columnName}): ${ce.message}`).join('; ') || undefined,
