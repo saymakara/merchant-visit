@@ -5,7 +5,7 @@
  */
 import { supabase } from '../lib/supabase';
 
-const NOT_READY = 'The database part is not installed yet. Please run the SQL of 18 Dec 2026 (20261218_17) in Supabase.';
+const NOT_READY = 'The database part is not installed yet. Please run the SQL of 18 Dec 2026 (20261218_17 and 20261218_18) in Supabase.';
 
 function rpcError(error: any): Error {
   const code = String(error?.code || '');
@@ -153,3 +153,27 @@ export const removeKrpSchedule = (id: number) => call<{ id: number; removed: boo
 export const fetchKrpReport = (from?: string, to?: string) => call<KrpReport>('krp_report', { p: { from: from || '', to: to || '' } });
 export const fetchKrpLog = (args: { from?: string; to?: string; market_id?: number }) =>
   call<KrpLogRow[]>('krp_log', { p: { from: args.from || '', to: args.to || '', market_id: args.market_id || '' } });
+
+// ------------------------------------------------------------------ Booth Event schedule (KHQR Refreshment Plan -> Booth Events)
+export const BOOTH_OWNERS = ['Merchant Acquisition', 'MB Team', 'Branch', 'Others'] as const;   // as the app's Booth Event form
+export type BoothStatus = 'Scheduled' | 'In Progress' | 'Done' | 'Missed';
+export interface BoothPlanDay { day: string; status: BoothStatus; submitted: number; qr_new: number; qr_rep: number; visits: number }
+export interface BoothPlanMember { id: string; name: string; branch: string; days_submitted: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
+export interface BoothPlanLine {
+  id: number; tag: string; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
+  location: string | null; khan: string | null; staff_ids: string[]; target_khqr: number | null; note: string | null;
+  updated_at?: string; updated_by?: string | null;
+  status: BoothStatus; days: BoothPlanDay[]; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; members: BoothPlanMember[];
+}
+export interface BoothPlan { today: string; can_edit: boolean; booths: BoothPlanLine[] }
+export type BoothScheduleInput = {
+  id?: number; tag: string; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
+  location?: string; khan?: string; staff_ids: string[]; target_khqr?: string | number | null; note?: string;
+};
+export const boothOwnerLabel = (b: { owner: string; owner_other: string | null }) => (b.owner === 'Others' ? b.owner_other || 'Others' : b.owner);
+/** KHQR (New + Replaced) against the booth's target: 0..1+, or null without a target. */
+export const boothProgress = (b: { qr_new: number; qr_rep: number; target_khqr: number | null }) =>
+  b.target_khqr && b.target_khqr > 0 ? (b.qr_new + b.qr_rep) / b.target_khqr : null;
+export const fetchBoothPlan = (from?: string, to?: string) => call<BoothPlan>('booth_plan', { p: { from: from || '', to: to || '' } });
+export const saveBoothSchedule = (b: BoothScheduleInput) => call<BoothPlanLine>('booth_schedule_save', { p: b });
+export const removeBoothSchedule = (id: number) => call<{ id: number; removed: boolean }>('booth_schedule_remove', { p: { id } });

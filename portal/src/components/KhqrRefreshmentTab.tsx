@@ -10,24 +10,26 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, Building2, CalendarRange, ClipboardList, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
-  Search, Trash2, X,
+  Search, Store, Trash2, X,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine,
 } from '../services/reportsService';
 import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { addDaysYmd, todayPP } from '../utils/time';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
-type TabId = 'summary' | 'markets' | 'schedule' | 'branch' | 'log';
+type TabId = 'summary' | 'markets' | 'schedule' | 'booth' | 'branch' | 'log';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'summary', label: 'Summary', icon: LayoutGrid },
   { id: 'markets', label: 'Markets', icon: MapPinned },
   { id: 'schedule', label: 'Schedule', icon: CalendarRange },
+  { id: 'booth', label: 'Booth Events', icon: Store },
   { id: 'branch', label: 'By Branch', icon: Building2 },
   { id: 'log', label: 'Merchant Log', icon: ClipboardList },
 ];
@@ -57,6 +59,9 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [editMarket, setEditMarket] = useState<Partial<KrpMarket> | null>(null);
   const [editLine, setEditLine] = useState<Partial<KrpScheduleLine> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [booths, setBooths] = useState<BoothPlan | null>(null);
+  const [boothErr, setBoothErr] = useState('');
+  const [editBooth, setEditBooth] = useState<Partial<BoothScheduleInput> | null>(null);
 
   const range = useMemo(() => {
     const t = todayPP(), [Y, M] = t.split('-').map(Number);
@@ -71,8 +76,11 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     if (!allowed) return;
     setLoading(true); setError(''); setLog(null);
     try {
+      // (Booth Events: its own SQL 18 - the rest of the page works without it)
+      const bp = fetchBoothPlan(range.from, range.to).then((b) => { setBooths(b); setBoothErr(''); }, (e: any) => { setBooths(null); setBoothErr(String(e?.message || e)); });
       const [d, r] = await Promise.all([fetchKrpData(), fetchKrpReport(range.from, range.to)]);
       setData(d); setReport(r);
+      await bp;
     } catch (e: any) { setError(String(e?.message || e)); } finally { setLoading(false); }
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
@@ -153,6 +161,26 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     try { await removeKrpSchedule(l.id); triggerToast?.('Schedule line removed.'); await load(); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
   };
 
+  const doSaveBooth = async () => {
+    if (!editBooth) return;
+    setSaving(true);
+    try {
+      await saveBoothSchedule(editBooth as BoothScheduleInput);
+      triggerToast?.(`Booth saved: ${editBooth.name}`);
+      setEditBooth(null); await load();
+    } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setSaving(false); }
+  };
+  const doRemoveBooth = async (b: BoothPlanLine) => {
+    if (!window.confirm(`Remove this booth from the plan?\n\n${b.name} · ${b.tag} · ${rangeLong(b.start_date, b.end_date)} · ${b.staff_ids.length} staff\n\nSubmitted Booth Events are kept.`)) return;
+    try { await removeBoothSchedule(b.id); triggerToast?.('Booth removed from the plan.'); await load(); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
+  };
+  const boothRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (booths?.booths || []).filter((b) =>
+      (!q || `${b.name} ${b.tag} ${b.location || ''} ${boothOwnerLabel(b)} ${b.staff_ids.map((id) => staffById.get(id)?.name || id).join(' ')}`.toLowerCase().includes(q))
+      && (!zone || b.staff_ids.some((id) => staffById.get(id)?.zone_lead === zone)));
+  }, [booths, search, zone, staffById]);
+
   // ---------------------------------------------------------------- Excel
   const exportExcel = async () => {
     if (!report || !data) return;
@@ -184,6 +212,23 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     const ml: XRow[] = [...head('Merchant Log'), { s: 2, w: 14, c: ['No.', 'Date', 'Record ID', 'Staff ID', 'Field By', 'Branch', 'Market', 'Tag', 'Merchant Name', 'MID', 'Outcome / Category', 'Location', 'Khan', 'Remark'] }];
     (rows || []).forEach((r, i) => ml.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, dayLong(r.day), r.record_id, r.staff_id, r.staff_name, r.branch, r.market, r.tag, r.merchant || '', r.mid || '', krpOutcomeLabel(r.outcome), r.location || '', r.khan || '', r.remark || ''] }));
     sheets.push({ name: 'Merchant Log', rows: ml, widths: [7, 12, 20, 9, 24, 24, 26, 16, 28, 17, 26, 14, 16, 30], freeze: 5, filter: true, filterRow: 5 });
+    if (booths) {
+      const bs2: XRow[] = [...head('Booth Event Schedule'), { s: 2, w: 17, c: ['No.', 'Booth Name', 'Booth Tag', 'Booth Owner', 'Start Date', 'End Date', 'Hours', 'Location', 'Status',
+        { t: 'Team', s: 16 }, { t: 'Days Done', s: 16 }, { t: 'Days Missed', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Replaced', s: 16 }, { t: 'Target (KHQR)', s: 16 }, { t: 'Target Achieved %', s: 16 }, { t: 'Merchant Visits', s: 16 }] }];
+      boothRows.forEach((b, i) => {
+        const pr = boothProgress(b);
+        bs2.push({ s: 12, w: 17, c: [{ n: i + 1, s: 20 }, b.name, b.tag, boothOwnerLabel(b), dayLong(b.start_date), dayLong(b.end_date), b.hours, [b.location, b.khan].filter(Boolean).join(', '), b.status,
+          { n: b.staff_ids.length }, { n: b.days.filter((d) => d.status === 'Done').length }, { n: b.days.filter((d) => d.status === 'Missed').length },
+          { n: b.qr_new }, { n: b.qr_rep }, b.target_khqr == null ? '' : { n: b.target_khqr }, pr == null ? '—' : { n: pr, s: 13 }, { n: b.visits }] });
+      });
+      sheets.push({ name: 'Booth Schedule', rows: bs2, widths: [6, 26, 18, 20, 12, 12, 13, 24, 12, 7, 9, 9, 10, 10, 10, 11, 10], freeze: 5, filter: true, filterRow: 5 });
+      const bm: XRow[] = [...head('Booth Event Results by Staff'), { s: 2, w: 12, c: ['No.', 'Booth Name', 'Booth Tag', 'Dates', 'Staff ID', 'Name', 'Branch',
+        { t: 'Days Submitted', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Replaced', s: 16 }, { t: 'Merchant Visits', s: 16 }, { t: 'QR Onboarding', s: 16 }] }];
+      let k = 0;
+      boothRows.forEach((b) => b.members.forEach((m) => bm.push({ s: 12, w: 12, c: [{ n: ++k, s: 20 }, b.name, b.tag, rangeLong(b.start_date, b.end_date), m.id, m.name, m.branch,
+        { n: m.days_submitted }, { n: m.qr_new }, { n: m.qr_rep }, { n: m.visits }, { n: m.onb }] })));
+      sheets.push({ name: 'Booth by Staff', rows: bm, widths: [6, 26, 18, 26, 10, 26, 24, 10, 10, 10, 10, 10], freeze: 5, filter: true, filterRow: 5 });
+    }
     const name = `KHQR_Refreshment_Plan_${range.from ? `${dayLong(range.from)}_to_${dayLong(range.to)}` : `All_${dayLong(todayPP())}`}.xlsx`;
     downloadXlsx(name, sheets);
     triggerToast?.('Excel downloaded: ' + name);
@@ -332,6 +377,9 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             {canEdit && tab === 'markets' && (
               <button type="button" className={btnPrimary} onClick={() => setEditMarket({ market_type: 'Local', active: true })}><Plus className="w-4 h-4" aria-hidden="true" />Add Market</button>
             )}
+            {booths?.can_edit && tab === 'booth' && (
+              <button type="button" className={btnPrimary} onClick={() => setEditBooth({ owner: 'Branch', start_date: todayPP(), end_date: todayPP(), hours: '08:00–16:00', staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Booth</button>
+            )}
             {canEdit && tab === 'schedule' && (
               <button type="button" className={btnPrimary} onClick={() => setEditLine({ start_date: todayPP(), end_date: todayPP(), staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Schedule</button>
             )}
@@ -455,6 +503,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
           </div>
         )}
 
+        {tab === 'booth' && (
+          <BoothPanel rows={boothRows} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight}
+            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', note: b.note || '' })}
+            onRemove={(b) => void doRemoveBooth(b)} />
+        )}
+
         {tab === 'log' && (
           <div className="flex flex-col">
             <div className="p-3 flex flex-wrap gap-2 items-center">
@@ -514,6 +568,11 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             <button type="button" className={btnPrimary} onClick={() => void doSaveMarket()} disabled={saving || !editMarket.name || !editMarket.tag}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </Modal>
+      )}
+
+      {editBooth && data && (
+        <BoothModal booth={editBooth} setBooth={setEditBooth} data={data} saving={saving} onSave={() => void doSaveBooth()} onClose={() => !saving && setEditBooth(null)}
+          isLight={isLight} inset={inset} btn={btn} btnPrimary={btnPrimary} muted={muted} />
       )}
 
       {editLine && data && (
@@ -583,6 +642,167 @@ const ScheduleModal: React.FC<{
         <div className="flex justify-end gap-2">
           <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className={btnPrimary} onClick={onSave} disabled={saving || !line.market_id || !line.start_date || !line.end_date || !picked.size}>{saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+const boothPill = (st: BoothStatus) => `inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+  st === 'Done' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+    : st === 'In Progress' ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300'
+      : st === 'Missed' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
+        : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'}`;
+
+/** (18 Dec 2026) Booth Events: the booths planned in the portal against what each team submitted (Performance Report rules). */
+const BoothPanel: React.FC<{
+  rows: BoothPlanLine[]; plan: BoothPlan | null; error: string; loading: boolean; staffById: Map<string, { name: string; branch: string | null; zone_lead: string | null }>;
+  isLight: boolean; th: string; td: string; rowLine: string; muted: string; onEdit: (b: BoothPlanLine) => void; onRemove: (b: BoothPlanLine) => void;
+}> = ({ rows, plan, error, loading, staffById, isLight, th, td, rowLine, muted, onEdit, onRemove }) => {
+  const [open, setOpen] = useState<number | null>(null);
+  const canEdit = !!plan?.can_edit;
+  if (error) return <p className="p-6 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2"><AlertTriangle className="w-4 h-4" aria-hidden="true" />{error}</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        <thead><tr>
+          <th className={th}>Booth</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
+          <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={th}>Target</th>
+          <th className={`${th} text-right`}>Visits</th>{canEdit && <th className={th} />}
+        </tr></thead>
+        <tbody>
+          {rows.map((b) => {
+            const pr = boothProgress(b), isOpen = open === b.id;
+            return (
+              <React.Fragment key={b.id}>
+                <tr className={`${rowLine} cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/[0.03]'}`} onClick={() => setOpen(isOpen ? null : b.id)} aria-expanded={isOpen}>
+                  <td className={td}><div className="font-medium">{b.name}</div><div className={`text-[11px] ${muted}`}>{b.tag} · {boothOwnerLabel(b)}{b.location ? ` · ${b.location}` : ''}</div></td>
+                  <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
+                  <td className={td}>
+                    <span className={boothPill(b.status)}>{b.status}</span>
+                    <div className="flex gap-0.5 mt-1" aria-label="Days">
+                      {b.days.map((d) => <span key={d.day} title={`${dayLong(d.day)} · ${d.status}`} className={`w-2.5 h-2.5 rounded-sm ${
+                        d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-rose-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />)}
+                    </div>
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>{b.staff_ids.length}</td>
+                  <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
+                  <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
+                  <td className="px-3 py-2 text-sm min-w-[150px]">
+                    {pr == null ? <span className={muted}>—</span> : (
+                      <div className="flex items-center gap-2">
+                        <div className={`h-2 flex-1 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}>
+                          <div className={`h-full rounded-full ${pr >= 1 ? 'bg-emerald-500' : 'bg-[#0B3D5C] dark:bg-[#5cc8ff]'}`} style={{ width: `${Math.min(100, pr * 100)}%` }} />
+                        </div>
+                        <span className="text-xs tabular-nums whitespace-nowrap">{b.qr_new + b.qr_rep}/{b.target_khqr} · {Math.round(pr * 100)}%</span>
+                      </div>
+                    )}
+                  </td>
+                  <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
+                  {canEdit && (
+                    <td className={`${td} text-right`} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" aria-label={`Edit ${b.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => onEdit(b)}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+                      <button type="button" aria-label={`Remove ${b.name}`} className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 cursor-pointer" onClick={() => onRemove(b)}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
+                    </td>
+                  )}
+                </tr>
+                {isOpen && (
+                  <tr className={isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}>
+                    <td colSpan={canEdit ? 9 : 8} className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5 mb-3">
+                        {b.days.map((d) => (
+                          <span key={d.day} className={`${boothPill(d.status)} gap-1`}>{dayLong(d.day)} · {d.status}{d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}</span>
+                        ))}
+                      </div>
+                      <table className="w-full text-left dash-light-table">
+                        <thead><tr><th className={th}>Team member</th><th className={th}>Branch</th><th className={`${th} text-right`}>Days submitted</th>
+                          <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={`${th} text-right`}>Visits</th></tr></thead>
+                        <tbody>
+                          {b.members.map((m) => (
+                            <tr key={m.id} className={rowLine}>
+                              <td className={td}>{staffById.get(m.id)?.name || m.name} <span className={`text-[11px] ${muted}`}>{m.id}</span></td>
+                              <td className={td}>{m.branch}</td>
+                              <td className={`${td} text-right tabular-nums ${m.days_submitted ? '' : 'text-rose-600'}`}>{m.days_submitted}/{b.days.length}</td>
+                              <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td><td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
+                              <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {b.note && <p className={`text-xs mt-2 ${muted}`}>Note: {b.note}</p>}
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
+            );
+          })}
+          {!rows.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
+        </tbody>
+      </table>
+      <p className={`text-[11px] px-3 py-2 ${muted}`}>Results count the team's Booth Event entries only, within the booth's hours. Tap a booth for days and team.</p>
+    </div>
+  );
+};
+
+const BoothModal: React.FC<{
+  booth: Partial<BoothScheduleInput>; setBooth: React.Dispatch<React.SetStateAction<Partial<BoothScheduleInput> | null>>; data: KrpData; saving: boolean;
+  onSave: () => void; onClose: () => void; isLight: boolean; inset: string; btn: string; btnPrimary: string; muted: string;
+}> = ({ booth, setBooth, data, saving, onSave, onClose, isLight, inset, btn, btnPrimary, muted }) => {
+  const [q, setQ] = useState('');
+  const picked = new Set(booth.staff_ids || []);
+  const staff = data.staff.filter((s) => s.active || picked.has(s.id));
+  const shown = staff.filter((s) => !q.trim() || `${s.name} ${s.id} ${s.branch || ''} ${s.zone_lead || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const [open, close] = String(booth.hours || '').split('–');
+  const setHours = (o: string, c: string) => setBooth((b) => ({ ...b, hours: `${o}–${c}` }));
+  const set = (k: keyof BoothScheduleInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBooth((b) => ({ ...b, [k]: e.target.value }));
+  const toggle = (id: string) => setBooth((b) => {
+    const x = new Set(b?.staff_ids || []);
+    if (x.has(id)) x.delete(id); else x.add(id);
+    return { ...b, staff_ids: [...x] };
+  });
+  const field = `${inset} rounded-lg px-2.5 py-2 text-sm`;
+  const ready = !!(booth.tag?.trim() && booth.name?.trim() && booth.owner && (booth.owner !== 'Others' || booth.owner_other?.trim())
+    && booth.start_date && booth.end_date && open && close && close > open && picked.size);
+  return (
+    <Modal title={booth.id ? 'Edit Booth' : 'Add Booth'} onClose={onClose} isLight={isLight}>
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="flex flex-col text-xs gap-1">Booth Tag *<input value={booth.tag || ''} maxLength={80} placeholder="e.g. Water Festival 2026" onChange={set('tag')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Booth Name *<input value={booth.name || ''} maxLength={80} placeholder="e.g. KHQR booth" onChange={set('name')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Booth Owner *
+            <select value={booth.owner || 'Branch'} onChange={set('owner')} className={field}>{BOOTH_OWNERS.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+          </label>
+          {booth.owner === 'Others'
+            ? <label className="flex flex-col text-xs gap-1">Which owner? *<input value={booth.owner_other || ''} maxLength={80} placeholder="e.g. Partner team" onChange={set('owner_other')} className={field} /></label>
+            : <div className="hidden sm:block" />}
+          <label className="flex flex-col text-xs gap-1">Start date *<input type="date" value={booth.start_date || ''} onChange={set('start_date')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">End date *<input type="date" value={booth.end_date || ''} min={booth.start_date} onChange={set('end_date')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Opens *<input type="time" value={open || ''} onChange={(e) => setHours(e.target.value, close || '')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Closes *<input type="time" value={close || ''} onChange={(e) => setHours(open || '', e.target.value)} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Location<input value={booth.location || ''} maxLength={200} onChange={set('location')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Khan<input value={booth.khan || ''} maxLength={80} onChange={set('khan')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Target: KHQR New + Replaced<input value={String(booth.target_khqr ?? '')} inputMode="numeric" placeholder="Whole booth, e.g. 50"
+            onChange={(e) => setBooth((b) => ({ ...b, target_khqr: e.target.value.replace(/\D/g, '').slice(0, 6) }))} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Note<input value={booth.note || ''} maxLength={500} onChange={set('note')} className={field} /></label>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs">Team * <span className={muted}>({picked.size} selected · from the Staff Directory)</span></span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, branch or zone lead" className={field} />
+          <div className={`max-h-52 overflow-y-auto rounded-lg border ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            {shown.map((s) => (
+              <label key={s.id} className={`flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/5'}`}>
+                <input type="checkbox" checked={picked.has(s.id)} onChange={() => toggle(s.id)} />
+                <span className="flex-1">{s.name} <span className={`text-[11px] ${muted}`}>{s.id}</span></span>
+                <span className={`text-[11px] ${muted} text-right`}>{s.branch || '—'}{s.zone_lead ? ` · ${s.zone_lead}` : ''}</span>
+              </label>
+            ))}
+            {!shown.length && <p className={`px-3 py-4 text-sm ${muted}`}>No staff found.</p>}
+          </div>
+        </div>
+        <p className={`text-[11px] ${muted}`}>On these days, the Merchant Visit app fills in the Booth Event form for each team member.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className={btn} onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="button" className={btnPrimary} onClick={onSave} disabled={saving || !ready}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </Modal>
