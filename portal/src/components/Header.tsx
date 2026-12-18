@@ -53,6 +53,8 @@ import {
   ClipboardList,
   Trophy,
   Briefcase,
+  BarChart3,
+  MapPinned,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { prefetchKpi } from '../services/kpiService';
@@ -153,6 +155,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           label: 'My Daily KPI',
           icon: Briefcase,
         },
+        // (18 Dec 2026) portal data only; Admin HQ and Super Admin
+        ...(role === 'SUPER_ADMIN' || role === 'ADMIN'
+          ? [
+              { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
+              { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned },
+            ]
+          : []),
         {
           id: 'mobile_sync',
           label: 'Merchant App Review',
