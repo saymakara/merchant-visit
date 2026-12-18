@@ -249,8 +249,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <span>KHQR Refreshment Plan</span>
             </h1>
             <p className={`text-sm sm:text-base leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              Onsite KHQR refreshment by market: plan the markets and teams, and follow coverage from the KHQR Installations and
-              Merchant Visits tagged with each market.
+              Plan market teams and track KHQR coverage.
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
@@ -488,8 +487,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         )}
       </div>
       <p className={`text-[11px] px-1 ${muted}`}>
-        An entry counts for a market when its Tag is the market's Tag and its date is inside the market's schedule. Merchants visited are
-        counted once per merchant (MID). Branch results use each staff member's branch in the Staff Directory.
+        Counts entries tagged with the market during its schedule. Each merchant (MID) counts once.
       </p>
 
       {editMarket && (
