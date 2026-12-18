@@ -5,7 +5,7 @@
  * Approved / Confirmed, Rejected); an older copy of an edited entry and entries deleted in the app do not.
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
@@ -35,6 +35,18 @@ const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
     : { label: g.id === 'pos' ? 'POS Terminal' : g.id === 'visits' ? 'Merchant Visits' : g.label, keys: g.keys })),
 ];
 const DEPT = 'Merchant Support Department';
+/** (SQL 20) one entry per branch: names that differ only in capitals or spaces are the same branch. */
+const branchKey = (b: string) => b.trim().replace(/\s+/g, ' ').toLowerCase();
+const uniqueSorted = (list: string[]) => {
+  const m = new Map<string, string>();
+  const caps = (x: string) => (x.match(/[A-Z]/g) || []).length;          // keep the properly capitalised spelling
+  list.filter(Boolean).forEach((b) => {
+    const k = branchKey(b), v = b.trim().replace(/\s+/g, ' '), had = m.get(k);
+    if (!had || caps(v) > caps(had)) m.set(k, v);
+  });
+  return [...m.values()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
+};
+const CACHE_MS = 2 * 60 * 1000;
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
@@ -55,17 +67,31 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
 
-  const load = useCallback(async () => {
+  // Smooth loading: the last answer wins (a slower, older answer is ignored), and results seen in the last 2 minutes
+  // show at once when you switch back to them. Refresh always asks the server again.
+  const seq = useRef(0);
+  const cache = useRef(new Map<string, { at: number; r: PerfReport }>());
+  const load = useCallback(async (fresh = false) => {
     if (!allowed) return;
+    const args = { from: period.from, to: period.to, pfrom: period.pfrom, pto: period.pto, branch, supervisor };
+    const key = JSON.stringify(args);
+    const my = ++seq.current;
+    const apply = (r: PerfReport) => {
+      setData(r);
+      if (!branch && !supervisor) setLists({ branches: uniqueSorted(r.branches || []), supervisors: uniqueSorted(r.supervisors || []) });
+    };
+    const hit = cache.current.get(key);
+    if (!fresh && hit && Date.now() - hit.at < CACHE_MS) { apply(hit.r); setError(''); setLoading(false); return; }
     setLoading(true); setError('');
     try {
-      const r = await fetchPerfReport({ from: period.from, to: period.to, pfrom: period.pfrom, pto: period.pto, branch, supervisor });
-      setData(r);
-      if (!branch && !supervisor) setLists({ branches: (r.branches || []).filter(Boolean).sort(), supervisors: (r.supervisors || []).filter(Boolean).sort() });
+      const r = await fetchPerfReport(args);
+      cache.current.set(key, { at: Date.now(), r });
+      if (cache.current.size > 30) cache.current.delete(cache.current.keys().next().value as string);
+      if (my === seq.current) apply(r);
     } catch (e: any) {
-      setError(String(e?.message || e));
+      if (my === seq.current) setError(String(e?.message || e));
     } finally {
-      setLoading(false);
+      if (my === seq.current) setLoading(false);
     }
   }, [allowed, period, branch, supervisor]);
   useEffect(() => { void load(); }, [load]);
@@ -213,7 +239,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
-            <button type="button" onClick={() => void load()} disabled={loading}
+            <button type="button" onClick={() => void load(true)} disabled={loading}
               className="group inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:opacity-60 disabled:cursor-wait">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{loading ? 'Loading…' : 'Refresh'}</span>
@@ -266,10 +292,16 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       {error && (
         <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800 p-3.5 flex items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</span>
-          <button type="button" onClick={() => void load()} className="px-3 py-1.5 rounded-lg font-bold bg-rose-700 hover:bg-rose-800 text-white text-xs cursor-pointer">Try again</button>
+          <button type="button" onClick={() => void load(true)} className="px-3 py-1.5 rounded-lg font-bold bg-rose-700 hover:bg-rose-800 text-white text-xs cursor-pointer">Try again</button>
         </div>
       )}
 
+      {loading && data && (
+        <div className="h-1 -mt-2 rounded-full overflow-hidden bg-slate-200/70 dark:bg-white/10" role="progressbar" aria-label="Loading">
+          <div className="h-full w-1/3 rounded-full bg-[#0B3D5C] dark:bg-[#5cc8ff] animate-[perfbar_1.1s_ease-in-out_infinite]" />
+        </div>
+      )}
+      <div className={`flex flex-col gap-4 transition-opacity duration-200 ${loading && data ? 'opacity-60' : ''}`}>
       {/* KPI cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3" aria-busy={loading}>
         {CARDS.map((c) => {
@@ -464,6 +496,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <p className={`px-4 py-3 text-[11px] ${muted}`}>A booth is its Booth Tag and date; its team is everyone who submitted that Booth Event. KHQR and visits count within each member's operation hours (a visit with the booth's Tag counts all day).</p>
           </div>
         )}
+      </div>
       </div>
       <p className={`text-[11px] px-1 ${muted}`}>
         Everything submitted counts: Pending, Approved / Confirmed and Rejected. Older copies of edited entries and deleted entries are left out.
