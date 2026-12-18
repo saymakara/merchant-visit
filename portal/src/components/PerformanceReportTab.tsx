@@ -1,0 +1,480 @@
+/**
+ * (18 Dec 2026) Performance Report (OVERVIEW › Performance Report) — Admin HQ and Super Admin only.
+ * Every field form, counted from the portal tables only (Merchant Visits, KHQR, POS / Sound Box, Credit Card, Booth / VIP /
+ * CC Delivery): the same counts as the Merchant Visit app's Performance Report. Everything submitted counts (Pending,
+ * Approved / Confirmed, Rejected); an older copy of an edited entry and entries deleted in the app do not.
+ * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
+  Store, TrendingDown, TrendingUp, Users,
+} from 'lucide-react';
+import type { ThemeMode, UserRole } from '../types';
+import { MeasuredChart } from './MeasuredChart';
+import {
+  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfReport, perfTotal, sumKeys,
+  type PerfBooth, type PerfCounts, type PerfKey, type PerfReport,
+} from '../services/reportsService';
+import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
+import { todayPP } from '../utils/time';
+import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
+
+type TabId = 'product' | 'branch' | 'staff' | 'booth';
+const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
+  { id: 'product', label: 'By Product', icon: Package },
+  { id: 'branch', label: 'By Branch', icon: Building2 },
+  { id: 'staff', label: 'By Staff', icon: Users },
+  { id: 'booth', label: 'Booth Events', icon: Store },
+];
+const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
+  { label: 'Total Activities', keys: 'total' },
+  ...PERF_GROUPS.filter((g) => g.id !== 'qrRep').map((g) => (g.id === 'qrNew'
+    ? { label: 'KHQR', keys: ['qrNew', 'qrRep'] as PerfKey[] }
+    : { label: g.id === 'pos' ? 'POS Terminal' : g.id === 'visits' ? 'Merchant Visits' : g.label, keys: g.keys })),
+];
+const DEPT = 'Merchant Support Department';
+
+interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
+
+export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
+  const isLight = theme === 'light';
+  const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const [periodId, setPeriodId] = useState<PeriodId>('month');
+  const [custom, setCustom] = useState(() => ({ from: todayPP(), to: todayPP() }));
+  const [branch, setBranch] = useState('');
+  const [supervisor, setSupervisor] = useState('');
+  const [tab, setTab] = useState<TabId>('product');
+  const [data, setData] = useState<PerfReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [openBooth, setOpenBooth] = useState<string | null>(null);
+  const [lists, setLists] = useState<{ branches: string[]; supervisors: string[] }>({ branches: [], supervisors: [] });
+
+  const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
+
+  const load = useCallback(async () => {
+    if (!allowed) return;
+    setLoading(true); setError('');
+    try {
+      const r = await fetchPerfReport({ from: period.from, to: period.to, pfrom: period.pfrom, pto: period.pto, branch, supervisor });
+      setData(r);
+      if (!branch && !supervisor) setLists({ branches: (r.branches || []).filter(Boolean).sort(), supervisors: (r.supervisors || []).filter(Boolean).sort() });
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setLoading(false);
+    }
+  }, [allowed, period, branch, supervisor]);
+  useEffect(() => { void load(); }, [load]);
+
+  const totals = useMemo(() => {
+    const cur: PerfCounts = {}, prev: PerfCounts = {};
+    (data?.staff || []).forEach((s) => { addCounts(cur, s.cur); addCounts(prev, s.prev); });
+    return { cur, prev };
+  }, [data]);
+
+  const byBranch = useMemo(() => {
+    const m = new Map<string, { branch: string; staff: number; cur: PerfCounts; prev: PerfCounts }>();
+    (data?.staff || []).forEach((s) => {
+      const k = s.branch || '—';
+      const b = m.get(k) || { branch: k, staff: 0, cur: {}, prev: {} };
+      if (s.active || perfTotal(s.cur)) b.staff++;
+      addCounts(b.cur, s.cur); addCounts(b.prev, s.prev);
+      m.set(k, b);
+    });
+    return [...m.values()].sort((a, b) => perfTotal(b.cur) - perfTotal(a.cur) || a.branch.localeCompare(b.branch));
+  }, [data]);
+
+  const staffRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (data?.staff || [])
+      .filter((s) => s.active || perfTotal(s.cur) || perfTotal(s.prev))
+      .filter((s) => !q || `${s.name} ${s.id} ${s.branch} ${s.supervisor || ''}`.toLowerCase().includes(q))
+      .sort((a, b) => perfTotal(b.cur) - perfTotal(a.cur) || a.name.localeCompare(b.name));
+  }, [data, search]);
+
+  const chart = useMemo(() => {
+    if (!data) return [];
+    const days: string[] = [];
+    for (let d = period.from; d <= period.to; d = addDay(d)) days.push(d);
+    const tot = (rows: PerfReport['daily'], d: string) => rows.filter((r) => r.d === d && PERF_TOTAL_KEYS.includes(r.k)).reduce((a, r) => a + r.n, 0);
+    const pdays: string[] = [];
+    for (let d = period.pfrom; d <= period.pto; d = addDay(d)) pdays.push(d);
+    return days.map((d, i) => ({
+      day: dayLong(d).slice(0, 6), Current: tot(data.daily, d), Previous: pdays[i] ? tot(data.pdaily, pdays[i]) : null,
+    }));
+  }, [data, period]);
+
+  const exportExcel = () => {
+    if (!data) return;
+    const scope = [branch && `Branch ${branch}`, supervisor && `Supervisor ${supervisor}`].filter(Boolean).join(' · ') || 'All branches';
+    const head = (title: string, _n: number): XRow[] => [
+      { s: 14, c: [DEPT] }, { s: 1, c: [title] },
+      { s: 8, c: [`${rangeLong(period.from, period.to)} · compared with ${period.vs} · ${scope}`] }, { c: [] },
+    ];
+    const sheets: XSheet[] = [];
+    // Summary
+    const sum: XRow[] = [...head('Performance Report', 4), { s: 2, w: 5, c: ['Activity', { t: 'Current', s: 16 }, { t: 'Previous', s: 16 }, { t: 'Change', s: 16 }, { t: 'Change %', s: 16 }] }];
+    PERF_SECTIONS.forEach((sec) => {
+      const counted = sec.lines.filter((l) => !l.sub).map((l) => l.k);
+      const sc = sumKeys(totals.cur, counted), sp = sumKeys(totals.prev, counted);
+      sum.push({ s: 3, w: 5, c: [sec.title, { n: sc }, { n: sp }, { n: sc - sp }, { t: changeText(sc, sp).text, s: 3 }] });
+      sec.lines.forEach((l) => {
+        const c = totals.cur[l.k] || 0, p = totals.prev[l.k] || 0;
+        sum.push({ s: 12, w: 5, c: [`   ${l.label}${l.sub ? ' *' : ''}`, { n: c }, { n: p }, { n: c - p }, { t: changeText(c, p).text, s: 12 }] });
+      });
+    });
+    const tc = perfTotal(totals.cur), tp = perfTotal(totals.prev);
+    sum.push({ s: 5, w: 5, c: ['Total Activities', { n: tc }, { n: tp }, { n: tc - tp }, { t: changeText(tc, tp).text, s: 5 }] });
+    sum.push({ c: [] }, { s: 8, c: ['* Counted inside another line (not added to the total).'] },
+      { s: 8, c: ['Everything submitted counts: Pending, Approved / Confirmed and Rejected. Older copies of edited entries and deleted entries are left out.'] });
+    sheets.push({ name: 'Summary', rows: sum, widths: [46, 12, 12, 12, 12], fit: true });
+    // By Branch
+    const gh = PERF_GROUPS.map((g) => ({ t: g.label, s: 16 }));
+    const br: XRow[] = [...head('Results by Branch', 4), { s: 2, w: 12, c: ['No.', 'Branch', { t: 'Staff', s: 16 }, ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }, { t: 'Change %', s: 16 }] }];
+    byBranch.forEach((b, i) => {
+      const t = perfTotal(b.cur), p = perfTotal(b.prev);
+      br.push({ s: 12, w: 12, c: [{ n: i + 1, s: 20 }, b.branch, { n: b.staff }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(b.cur, g.keys) })), { n: t }, { n: p }, { t: changeText(t, p).text, s: 12 }] });
+    });
+    br.push({ s: 5, w: 12, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
+    sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
+    // By Staff
+    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 14, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Supervisor', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
+    staffRows.forEach((s, i) => {
+      st.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.supervisor || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
+    });
+    sheets.push({ name: 'By Staff', rows: st, widths: [6, 10, 26, 24, 20, 8, 10, 10, 10, 9, 11, 10, 9, 10], freeze: 5, filter: true, filterRow: 5 });
+    // Booth Events
+    const bt: XRow[] = [...head('Booth Event Results', 4), { s: 2, w: 12, c: ['No.', 'Date', 'Booth', 'Booth Tag', 'Owner', { t: 'Staff', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Repl.', s: 16 }, { t: 'Visits', s: 16 }, { t: 'Onboarding', s: 16 }, { t: 'Acc. Opening', s: 16 }, { t: 'Total', s: 16 }] }];
+    (data.booths || []).forEach((b, i) => {
+      bt.push({ s: 12, w: 12, c: [{ n: i + 1, s: 20 }, dayLong(b.day), b.name, b.tag, b.owner, { n: b.staff }, { n: b.qr_new }, { n: b.qr_rep }, { n: b.visits }, { n: b.onb }, { n: b.acc }, { n: b.qr_new + b.qr_rep + b.visits }] });
+    });
+    sheets.push({ name: 'Booth Events', rows: bt, widths: [6, 13, 28, 20, 18, 8, 10, 10, 9, 11, 12, 9], freeze: 5, filter: true, filterRow: 5 });
+    const bm: XRow[] = [...head('Booth Event Results by Staff', 4), { s: 2, w: 11, c: ['Date', 'Booth', 'Staff ID', 'Staff Name', 'Branch', 'Hours', { t: 'KHQR New', s: 16 }, { t: 'KHQR Repl.', s: 16 }, { t: 'Visits', s: 16 }, { t: 'Onboarding', s: 16 }, { t: 'Acc. Opening', s: 16 }] }];
+    (data.booths || []).forEach((b) => b.members.forEach((m) => {
+      bm.push({ s: 12, w: 11, c: [dayLong(b.day), b.name, m.id, m.name, m.branch, m.hours || 'Whole day', { n: m.qr_new }, { n: m.qr_rep }, { n: m.visits }, { n: m.onb }, { n: m.acc }] });
+    }));
+    sheets.push({ name: 'Booth by Staff', rows: bm, widths: [13, 28, 10, 26, 24, 16, 10, 10, 9, 11, 12], freeze: 5, filter: true, filterRow: 5 });
+    const name = `Performance_Report_${period.from === period.to ? dayLong(period.from) : `${dayLong(period.from)}_to_${dayLong(period.to)}`}.xlsx`;
+    downloadXlsx(name, sheets);
+    triggerToast?.('Excel downloaded: ' + name);
+  };
+
+  // ---------------------------------------------------------------- styles
+  const card = isLight ? 'surface-card-light text-[#002f49]' : 'surface-card-dark text-slate-100';
+  const cardHeader = isLight ? 'sb-card-header-light' : 'sb-card-header-dark';
+  const navy = isLight ? 'text-[#002F4A]' : 'text-[#5cc8ff]';
+  const muted = isLight ? 'text-slate-500' : 'text-slate-400';
+  const inset = isLight ? 'surface-inset-light text-[#002f49]' : 'surface-inset-dark text-white';
+  const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap'; // portal-wide navy header, white text
+  const td = 'px-3 py-2 text-sm whitespace-nowrap';
+  const rowLine = isLight ? 'border-t border-slate-100' : 'border-t border-white/5';
+  const chip = (on: boolean) => `px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${on
+    ? 'bg-[#002F4A] text-white border-[#002F4A] dark:bg-[#5cc8ff] dark:text-[#002F4A] dark:border-[#5cc8ff]'
+    : isLight ? 'bg-white text-slate-600 border-slate-200 hover:border-slate-300' : 'bg-white/5 text-slate-300 border-white/10 hover:border-white/20'}`;
+
+  if (!allowed) {
+    return (
+      <div className={`${card} rounded-2xl p-8 flex flex-col items-center text-center gap-3`}>
+        <Lock className={`w-8 h-8 ${navy}`} aria-hidden="true" />
+        <h2 className="text-lg font-semibold">Performance Report</h2>
+        <p className={`text-sm ${muted}`}>Only Admin HQ and Super Admin can open the Performance Report.</p>
+      </div>
+    );
+  }
+
+  const Change: React.FC<{ cur: number; prev: number }> = ({ cur, prev }) => {
+    const c = changeText(cur, prev);
+    const cls = c.dir === 'up' ? 'text-emerald-600 dark:text-emerald-400' : c.dir === 'down' ? 'text-rose-600 dark:text-rose-400' : muted;
+    const Icon = c.dir === 'up' ? TrendingUp : c.dir === 'down' ? TrendingDown : Minus;
+    return <span className={`inline-flex items-center gap-1 text-xs font-semibold ${cls}`}><Icon className="w-3.5 h-3.5" aria-hidden="true" />{c.text}</span>;
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section
+        className={`relative overflow-hidden rounded-3xl p-6 sm:p-8 border shadow-sm ${isLight
+          ? 'bg-slate-100 border-slate-200/90 text-slate-900'
+          : 'bg-gradient-to-br from-slate-900 via-[#001f3f] to-slate-950 text-white border-slate-800'}`}
+        aria-label="Performance Report header"
+      >
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2 max-w-3xl">
+            <h1 className="text-2xl sm:text-3xl font-medium tracking-tight flex items-center gap-3 leading-tight">
+              <BarChart3 className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 ${navy}`} aria-hidden="true" />
+              <span>Performance Report</span>
+            </h1>
+            <p className={`text-sm sm:text-base leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              All field activities from the portal: POS Terminal, Sound Box, KHQR, Merchant Visits, Credit Card and Booth Events,
+              compared with the same days of the previous period.
+            </p>
+          </div>
+          <div className="flex items-center flex-wrap gap-2.5 shrink-0">
+            <button type="button" onClick={() => void load()} disabled={loading}
+              className="group inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:opacity-60 disabled:cursor-wait">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{loading ? 'Loading…' : 'Refresh'}</span>
+            </button>
+            <button type="button" onClick={exportExcel} disabled={!data || loading}
+              className="btn btn-secondary px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50">
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Download Excel</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Filters */}
+      <div className={`${card} rounded-2xl p-4 flex flex-col gap-3`}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
+          {PERIOD_CHIPS.map((c) => (
+            <button key={c.id} type="button" className={chip(periodId === c.id)} aria-pressed={periodId === c.id} onClick={() => setPeriodId(c.id)}>{c.label}</button>
+          ))}
+        </div>
+        <div className="flex flex-col md:flex-row md:items-end gap-3">
+          {periodId === 'custom' && (
+            <div className="flex gap-2">
+              <label className="flex flex-col text-xs gap-1">From
+                <input type="date" value={custom.from} max={todayPP()} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} className={`${inset} rounded-lg px-2.5 py-2 text-sm`} />
+              </label>
+              <label className="flex flex-col text-xs gap-1">To
+                <input type="date" value={custom.to} max={todayPP()} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} className={`${inset} rounded-lg px-2.5 py-2 text-sm`} />
+              </label>
+            </div>
+          )}
+          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Supervisor
+            <select value={supervisor} onChange={(e) => setSupervisor(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
+              <option value="">All supervisors</option>
+              {lists.supervisors.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col text-xs gap-1 min-w-[200px]">Branch
+            <select value={branch} onChange={(e) => setBranch(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
+              <option value="">All branches</option>
+              {lists.branches.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <p className={`text-xs md:ml-auto ${muted}`}>
+            <span className="font-semibold">{rangeLong(period.from, period.to)}</span> · compared with {period.vs}
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800 p-3.5 flex items-center justify-between gap-2 text-sm">
+          <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</span>
+          <button type="button" onClick={() => void load()} className="px-3 py-1.5 rounded-lg font-bold bg-rose-700 hover:bg-rose-800 text-white text-xs cursor-pointer">Try again</button>
+        </div>
+      )}
+
+      {/* KPI cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3" aria-busy={loading}>
+        {CARDS.map((c) => {
+          const cur = c.keys === 'total' ? perfTotal(totals.cur) : sumKeys(totals.cur, c.keys);
+          const prev = c.keys === 'total' ? perfTotal(totals.prev) : sumKeys(totals.prev, c.keys);
+          return (
+            <div key={c.label} className={`${card} rounded-2xl p-4 flex flex-col gap-1 ${c.keys === 'total' ? 'ring-1 ring-[#002F4A]/15 dark:ring-[#5cc8ff]/20' : ''}`}>
+              <span className={`text-xs font-semibold ${muted}`}>{c.label}</span>
+              {loading && !data
+                ? <span className="h-7 w-16 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+                : <span className="text-2xl font-semibold tabular-nums">{cur.toLocaleString()}</span>}
+              <span className="flex items-center gap-2"><Change cur={cur} prev={prev} /><span className={`text-[11px] ${muted}`}>vs {prev.toLocaleString()}</span></span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Daily chart */}
+      <div className={`${card} rounded-2xl overflow-hidden`}>
+        <div className={`${cardHeader} px-4 py-3 flex items-center gap-2`}>
+          <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
+          <span className={`text-sm ${navy}`}>Daily activities · current period (bars) vs previous period (line)</span>
+        </div>
+        <div className="p-3">
+          <MeasuredChart height={260}>
+            {(w) => (
+              <ComposedChart width={w} height={260} data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
+                <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="Current" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Line dataKey="Previous" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={false} connectNulls />
+              </ComposedChart>
+            )}
+          </MeasuredChart>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className={`${card} rounded-2xl overflow-hidden`}>
+        <div className={`${cardHeader} px-3 pt-3 flex flex-wrap gap-1 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`} role="tablist">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-t-lg border-b-2 -mb-px cursor-pointer ${tab === t.id
+                ? `border-[#002F4A] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
+              <t.icon className="w-4 h-4" aria-hidden="true" />{t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'product' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead><tr><th className={th}>Activity</th><th className={`${th} text-right`}>Current</th><th className={`${th} text-right`}>Previous</th><th className={`${th} text-right`}>Change</th></tr></thead>
+              <tbody>
+                {PERF_SECTIONS.map((sec) => {
+                  const counted = sec.lines.filter((l) => !l.sub).map((l) => l.k);
+                  return (
+                    <React.Fragment key={sec.title}>
+                      <tr className={`${rowLine} ${isLight ? 'bg-[#E3EEF6]/60' : 'bg-white/[0.04]'}`}>
+                        <td className={`${td} font-semibold`}>{sec.title}</td>
+                        <td className={`${td} text-right font-semibold tabular-nums`}>{counted.length ? sumKeys(totals.cur, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-right tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-right`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
+                      </tr>
+                      {sec.lines.map((l) => (
+                        <tr key={l.k} className={rowLine}>
+                          <td className={`${td} pl-7`}>{l.label}{l.sub && <span className={`ml-1.5 text-[11px] ${muted}`}>(included above)</span>}</td>
+                          <td className={`${td} text-right tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-right tabular-nums ${muted}`}>{(totals.prev[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-right`}><Change cur={totals.cur[l.k] || 0} prev={totals.prev[l.k] || 0} /></td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+                <tr className={`${rowLine} border-t-2`}>
+                  <td className={`${td} font-bold`}>Total Activities</td>
+                  <td className={`${td} text-right font-bold tabular-nums`}>{perfTotal(totals.cur).toLocaleString()}</td>
+                  <td className={`${td} text-right tabular-nums ${muted}`}>{perfTotal(totals.prev).toLocaleString()}</td>
+                  <td className={`${td} text-right`}><Change cur={perfTotal(totals.cur)} prev={perfTotal(totals.prev)} /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'branch' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead><tr>
+                <th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
+                {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
+                <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+              </tr></thead>
+              <tbody>
+                {byBranch.map((b) => (
+                  <tr key={b.branch} className={rowLine}>
+                    <td className={`${td} font-medium`}>{b.branch}</td>
+                    <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
+                    {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
+                    <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
+                    <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
+                  </tr>
+                ))}
+                {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'staff' && (
+          <div className="flex flex-col">
+            <div className="p-3">
+              <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 max-w-sm`}>
+                <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or supervisor" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
+              </label>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr>
+                  <th className={th}>Staff</th><th className={th}>Branch</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
+                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                </tr></thead>
+                <tbody>
+                  {staffRows.map((s) => (
+                    <tr key={s.id} className={rowLine}>
+                      <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
+                      <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.supervisor || '—'}</div></td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
+                      <td className={`${td} text-right`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
+                    </tr>
+                  ))}
+                  {!staffRows.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No staff found.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === 'booth' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead><tr>
+                <th className={th}>Booth</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
+                <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
+                <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
+              </tr></thead>
+              <tbody>
+                {(data?.booths || []).map((b: PerfBooth) => {
+                  const id = `${b.tag}|${b.day}`, open = openBooth === id;
+                  return (
+                    <React.Fragment key={id}>
+                      <tr className={`${rowLine} cursor-pointer`} onClick={() => setOpenBooth(open ? null : id)} aria-expanded={open}>
+                        <td className={td}>
+                          <div className="flex items-center gap-1.5 font-medium">{open ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <ChevronRight className="w-4 h-4" aria-hidden="true" />}{b.name}</div>
+                          <div className={`text-[11px] pl-5 ${muted}`}>Tag {b.tag} · {b.owner}</div>
+                        </td>
+                        <td className={td}>{dayLong(b.day)}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
+                        <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
+                        <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits}</td>
+                      </tr>
+                      {open && b.members.map((m) => (
+                        <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
+                          <td className={`${td} pl-9`}><div>{m.name}</div><div className={`text-[11px] ${muted}`}>{m.id} · {m.branch}</div></td>
+                          <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
+                          <td className={td} />
+                          <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
+                          <td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
+                          <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
+                          <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
+                          <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
+                          <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits}</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+                {!(data?.booths || []).length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No booth events in this period.'}</td></tr>}
+              </tbody>
+            </table>
+            <p className={`px-4 py-3 text-[11px] ${muted}`}>A booth is its Booth Tag and date; its team is everyone who submitted that Booth Event. KHQR and visits count within each member's operation hours (a visit with the booth's Tag counts all day).</p>
+          </div>
+        )}
+      </div>
+      <p className={`text-[11px] px-1 ${muted}`}>
+        Everything submitted counts: Pending, Approved / Confirmed and Rejected. Older copies of edited entries and deleted entries are left out.
+      </p>
+    </div>
+  );
+};
+
+function addDay(d: string): string {
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return new Date(t + 86400000).toISOString().slice(0, 10);
+}
+
+export default PerformanceReportTab;
