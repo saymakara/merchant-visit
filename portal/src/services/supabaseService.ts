@@ -2735,6 +2735,27 @@ export async function recheckFieldEvent(id: number, branchId?: string): Promise<
   }
 }
 
+/**
+ * Re-check many pending records in one call (SQL 24, up to 200 ids per call). The database saves the new note on
+ * PENDING records whose note changed, so the next page open does not re-check them again.
+ */
+export async function recheckFieldEvents(ids: number[]): Promise<Map<number, FieldIssue[]>> {
+  const out = new Map<number, FieldIssue[]>();
+  try {
+    for (let k = 0; k < ids.length; k += 200) {
+      const { data, error } = await supabase.rpc('field_recheck_many', { p_ids: ids.slice(k, k + 200), p_branch: null });
+      if (error) throw error;
+      (Array.isArray(data) ? data : []).forEach((r: any) => {
+        if (r && r.id != null) out.set(Number(r.id), Array.isArray(r.issues) ? r.issues : []);
+      });
+    }
+    return out;
+  } catch (err) {
+    await reportCaughtError('recheckFieldEvent', err, { target: `${ids.length} records` });
+    throw new Error(err instanceof Error ? err.message : String((err as any)?.message || err));
+  }
+}
+
 export async function approveFieldEvent(
   id: number,
   note: string,

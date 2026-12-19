@@ -28,6 +28,7 @@ import {
   approveFieldEvent,
   rejectFieldEvent,
   recheckFieldEvent,
+  recheckFieldEvents,
 } from '../services/supabaseService';
 import { deletePhoneRecords, fetchFieldEventFull, isSlimFieldEvent, countAllPendingFieldEvents } from '../services/supabaseService';
 import { DeleteRecordsDialog, SelectBox } from './DeleteRecordsDialog';
@@ -622,10 +623,25 @@ export const FieldReviewTab: React.FC<Props> = ({
     if (!stale.length) return;
     if (tried.size > 5000) tried.clear();
     stale.forEach((e) => tried.add(e.id + '|' + JSON.stringify(e.issues || [])));
+    // One call per 200 records (was one call per record); the database saves the new note, so it is not re-checked next time
+    const ids = stale.map((e) => e.id).filter((id) => !recheckBusy.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => recheckBusy.current.add(id));
     void (async () => {
-      for (let k = 0; k < stale.length; k += 4) await Promise.all(stale.slice(k, k + 4).map((e) => recheckOne(e)));
+      try {
+        const got = await recheckFieldEvents(ids);
+        if (!got.size) return;
+        setEvents((prev) => (prev ? prev.map((x) => {
+          const issues = x.status === 'PENDING' ? got.get(x.id) : undefined;
+          return issues && JSON.stringify(issues) !== JSON.stringify(x.issues || []) ? { ...x, issues } : x;
+        }) : prev));
+      } catch {
+        /* keep the saved notes; Approve still checks the stock live */
+      } finally {
+        ids.forEach((id) => recheckBusy.current.delete(id));
+      }
     })();
-  }, [events, deviceBySerial, isAdmin, recheckOne]);
+  }, [events, deviceBySerial, isAdmin]);
 
   // Build lookup set of known Phnom Penh branch codes and staff IDs from the 33 Phnom Penh branches
   const { ppBranchCodes, ppStaffEmpIds } = useMemo(() => buildPhnomPenhScopeSets(branches), [branches]);
