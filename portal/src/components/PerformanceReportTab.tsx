@@ -47,46 +47,59 @@ const uniqueSorted = (list: string[]) => {
   return [...m.values()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
 };
 const CACHE_MS = 2 * 60 * 1000;
+// (19 Dec 2026) kept while the portal is open (not only while this page is shown): coming back to the page shows the last
+// view at once; a result older than CACHE_MS is shown too and refreshed quietly in the background
+const perfCache = new Map<string, { at: number; r: PerfReport }>();
+const perfView: { periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; supervisor: string; tab: TabId;
+  lists: { branches: string[]; supervisors: string[] } } = { periodId: 'month', custom: null, branch: '', supervisor: '', tab: 'product', lists: { branches: [], supervisors: [] } };
+const perfKey = (a: object) => JSON.stringify(a);
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
 export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
   const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  const [periodId, setPeriodId] = useState<PeriodId>('month');
-  const [custom, setCustom] = useState(() => ({ from: todayPP(), to: todayPP() }));
-  const [branch, setBranch] = useState('');
-  const [supervisor, setSupervisor] = useState('');
-  const [tab, setTab] = useState<TabId>('product');
-  const [data, setData] = useState<PerfReport | null>(null);
+  const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
+  const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
+  const [branch, setBranch] = useState(perfView.branch);
+  const [supervisor, setSupervisor] = useState(perfView.supervisor);
+  const [tab, setTab] = useState<TabId>(perfView.tab);
+  const [data, setData] = useState<PerfReport | null>(() => {
+    const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
+    return perfCache.get(perfKey({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch: perfView.branch, supervisor: perfView.supervisor }))?.r ?? null;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [openBooth, setOpenBooth] = useState<string | null>(null);
-  const [lists, setLists] = useState<{ branches: string[]; supervisors: string[] }>({ branches: [], supervisors: [] });
+  const [lists, setLists] = useState<{ branches: string[]; supervisors: string[] }>(perfView.lists);
+  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, supervisor, tab, lists }); }, [periodId, custom, branch, supervisor, tab, lists]);
 
   const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
 
-  // Smooth loading: the last answer wins (a slower, older answer is ignored), and results seen in the last 2 minutes
-  // show at once when you switch back to them. Refresh always asks the server again.
+  // Smooth loading: the last answer wins (a slower, older answer is ignored). Results already seen show at once, also after
+  // leaving the page and coming back; one older than 2 minutes is then refreshed quietly. Refresh always asks the server again.
   const seq = useRef(0);
-  const cache = useRef(new Map<string, { at: number; r: PerfReport }>());
   const load = useCallback(async (fresh = false) => {
     if (!allowed) return;
     const args = { from: period.from, to: period.to, pfrom: period.pfrom, pto: period.pto, branch, supervisor };
-    const key = JSON.stringify(args);
+    const key = perfKey(args);
     const my = ++seq.current;
     const apply = (r: PerfReport) => {
       setData(r);
       if (!branch && !supervisor) setLists({ branches: uniqueSorted(r.branches || []), supervisors: uniqueSorted(r.supervisors || []) });
     };
-    const hit = cache.current.get(key);
-    if (!fresh && hit && Date.now() - hit.at < CACHE_MS) { apply(hit.r); setError(''); setLoading(false); return; }
-    setLoading(true); setError('');
+    const hit = perfCache.get(key);
+    if (!fresh && hit) {
+      apply(hit.r); setError(''); setLoading(false);
+      if (Date.now() - hit.at < CACHE_MS) return;
+    } else {
+      setLoading(true); setError('');
+    }
     try {
       const r = await fetchPerfReport(args);
-      cache.current.set(key, { at: Date.now(), r });
-      if (cache.current.size > 30) cache.current.delete(cache.current.keys().next().value as string);
+      perfCache.delete(key); perfCache.set(key, { at: Date.now(), r });
+      if (perfCache.size > 30) perfCache.delete(perfCache.keys().next().value as string);
       if (my === seq.current) apply(r);
     } catch (e: any) {
       if (my === seq.current) setError(String(e?.message || e));
