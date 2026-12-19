@@ -22,6 +22,7 @@ import {
 import { usePendingTab } from '../utils/navPending';
 
 import {
+  ChevronDown,
   Building2,
   SendHorizontal,
   LayoutDashboard,
@@ -126,6 +127,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   // (13 Nov 2026) the tapped page is highlighted in the next frame, before the page itself is drawn (see navPending)
   const pendingTab = usePendingTab();
   const navTab = pendingTab ?? activeTab;
+  // Foldable sidebar groups (Stock Inventory): the choice is kept on this device; open by default
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('sidebar.folded') || '{}') || {}; } catch { return {}; }
+  });
+  const toggleFold = (id: string) => setFolded((prev) => {
+    const next = { ...prev, [id]: !prev[id] };
+    try { localStorage.setItem('sidebar.folded', JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
   const navGroups: Array<{
     heading: string;
     items: Array<{
@@ -134,6 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       icon: React.ElementType;
       count?: number;
       highlight?: boolean;
+      foldable?: boolean;
       children?: Array<{ id: string; label: string; icon: React.ElementType; iconColor?: string; count?: number }>;
     }>;
   }> = [
@@ -195,6 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           id: 'inventory_pos',
           label: 'Stock Inventory',
           icon: Boxes,
+          foldable: true,
           children: [
             // the number: units waiting to be pushed (Push Configuring tab); open lost items show on the Material tab
             { id: 'inventory_pos', label: 'POS Terminal', icon: Cpu, count: reviewCounts?.pushPos || undefined },
@@ -310,7 +322,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const childActive = !!item.children?.some((c) => c.id === navTab) ;
-                  const showChildren = !!item.children && (isMobileView || !collapsed);
+                  const isFolded = !!item.foldable && !!folded[item.id];
+                  const showChildren = !!item.children && (isMobileView || !collapsed) && !isFolded;
+                  // folded: the parent row shows the sections' total so a waiting number is not hidden
+                  const rowCount = isFolded ? (item.children || []).reduce((a, c) => a + (c.count || 0), 0) || undefined : item.count;
                   const isActive = showChildren ? false : (navTab === item.id || childActive);
                   const showLabels = isMobileView || !collapsed;
 
@@ -344,7 +359,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       </div>
 
                       {/* Subtle Counter Badge (hidden when count is 0 or completely synced) */}
-                      {!showChildren && item.count !== undefined && item.count > 0 && (
+                      {!showChildren && rowCount !== undefined && rowCount > 0 && (
                         <span
                           className={`font-figure text-[10px] px-2 py-0.5 rounded-full tabular-nums shrink-0 transition-[opacity,transform] duration-150 ease-out ${
                             showLabels ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
@@ -356,7 +371,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                               : 'bg-white/[0.06] text-zinc-300 border border-white/[0.06] group-hover:border-white/15 group-hover:text-white'
                           }`}
                         >
-                          {fmtNum(item.count)}
+                          {fmtNum(rowCount)}
                         </span>
                       )}
                     </>
@@ -364,6 +379,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
 
                   return (
                     <React.Fragment key={item.id}>
+                    <div className="relative">
                     <motion.button
                       whileTap={{ scale: 0.985 }}
                       transition={{ type: 'spring', stiffness: 500, damping: 28 }}
@@ -385,7 +401,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                         prefetchTabChunk(item.id);
                       }}
                       title={!isMobileView && collapsed ? item.label : undefined}
-                      className={`group relative w-full px-2.5 justify-between py-2 rounded-xl flex items-center gap-3 text-left text-[13px] cursor-pointer transition-colors duration-150 ease-out z-10 ${
+                      className={`group relative w-full px-2.5 ${item.foldable && showLabels ? 'pr-10' : ''} justify-between py-2 rounded-xl flex items-center gap-3 text-left text-[13px] cursor-pointer transition-colors duration-150 ease-out z-10 ${
                         isActive
                           ? 'font-medium text-white bg-white/12 border border-white/15 shadow-xs'
                           : 'font-normal text-zinc-300 hover:text-white hover:bg-white/[0.06] hover:border-white/10 border border-transparent'
@@ -393,6 +409,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     >
                       {rowInner}
                     </motion.button>
+                    {item.foldable && showLabels && (
+                      <button
+                        type="button"
+                        onClick={() => toggleFold(item.id)}
+                        aria-expanded={!isFolded}
+                        aria-label={isFolded ? `Show ${item.label} sections` : `Hide ${item.label} sections`}
+                        title={isFolded ? 'Show sections' : 'Hide sections'}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-lg flex items-center justify-center text-[#B0BEC5] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 cursor-pointer"
+                      >
+                        <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isFolded ? '-rotate-90' : ''}`} />
+                      </button>
+                    )}
+                    </div>
                     {showChildren && (
                       <div className="relative ml-[22px] pl-2.5 flex flex-col gap-0.5 border-l border-white/12 whitespace-nowrap overflow-hidden" role="group" aria-label={`${item.label} sections`}>
                         {item.children!.map((c) => {
