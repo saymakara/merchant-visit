@@ -1783,8 +1783,8 @@ const ReviewRow = memo(function ReviewRow({
                   {e.serial}
                 </span>
               ) : (
-                /* (21 Nov 2026) POS Offline Count: the form asks no serial - the terminal is its TID */
-                <span className="font-sans text-slate-500 dark:text-slate-400 italic truncate">{e.tid ? `TID ${e.tid}` : 'No serial'}</span>
+                /* (19 Dec 2026) no serial (e.g. POS operational support): a long dash, as an empty Tag on the KHQR page - TID is no longer used */
+                <span className="font-mono text-[12px] text-slate-300 dark:text-slate-600" title="No serial">—</span>
               )}
             </button>
             {e.serial && (
