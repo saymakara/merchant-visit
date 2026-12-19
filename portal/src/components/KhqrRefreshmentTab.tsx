@@ -6,7 +6,7 @@
  *               inside the market's schedule. Branch = the staff member's branch in the Staff Directory.
  *   Merchant Log: every counted entry. Excel download in the workbook's layout. No bank name in any label or export.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, Building2, CalendarRange, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
@@ -38,14 +38,23 @@ const DEPT = 'Merchant Support Department';
 const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
 const zero: KrpCounts = { replaced: 0, new: 0, good: 0, competitor: 0, issue: 0, declined: 0, visited: 0 };
 
+// (19 Dec 2026) kept while the portal is open (not only while this page is shown): coming back to the page shows the last
+// result at once; one older than 2 minutes is shown too and refreshed quietly. Refresh and every save ask the server again.
+const KRP_CACHE_MS = 2 * 60 * 1000;
+type KrpCached = { at: number; data: KrpData; report: KrpReport; booths: BoothPlan | null; boothErr: string };
+const krpCache = new Map<string, KrpCached>();
+const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'summary', rangeId: 'all', custom: null };
+const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
+
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
 export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
   const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  const [tab, setTab] = useState<TabId>('summary');
-  const [rangeId, setRangeId] = useState<RangeId>('all');
-  const [custom, setCustom] = useState(() => ({ from: todayPP().slice(0, 8) + '01', to: todayPP() }));
+  const [tab, setTab] = useState<TabId>(krpView.tab);
+  const [rangeId, setRangeId] = useState<RangeId>(krpView.rangeId);
+  const [custom, setCustom] = useState(() => krpView.custom || { from: todayPP().slice(0, 8) + '01', to: todayPP() });
+  useEffect(() => { Object.assign(krpView, { tab, rangeId, custom }); }, [tab, rangeId, custom]);
   const [data, setData] = useState<KrpData | null>(null);
   const [report, setReport] = useState<KrpReport | null>(null);
   const [log, setLog] = useState<KrpLogRow[] | null>(null);
@@ -72,16 +81,34 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     return { from: '', to: '' };
   }, [rangeId, custom]);
 
-  const load = useCallback(async () => {
+  // fresh = true (Refresh, Try again, after a save): always ask the server, with the loading signs.
+  // Otherwise a kept result shows at once; one older than 2 minutes is refreshed in the background without loading signs.
+  // The last request wins: an older, slower answer is ignored.
+  const seq = useRef(0);
+  const load = useCallback(async (fresh = false) => {
     if (!allowed) return;
-    setLoading(true); setError(''); setLog(null);
+    const key = krpKey(range);
+    const my = ++seq.current;
+    setLog(null);
+    const hit = krpCache.get(key);
+    if (!fresh && hit) {
+      setData(hit.data); setReport(hit.report); setBooths(hit.booths); setBoothErr(hit.boothErr); setError(''); setLoading(false);
+      if (Date.now() - hit.at < KRP_CACHE_MS) return;
+    } else {
+      if (fresh) krpCache.clear(); // a save can change every date range, so none of the kept results is used again
+      setLoading(true); setError('');
+    }
     try {
       // (Booth Events: its own SQL 18 - the rest of the page works without it)
-      const bp = fetchBoothPlan(range.from, range.to).then((b) => { setBooths(b); setBoothErr(''); }, (e: any) => { setBooths(null); setBoothErr(String(e?.message || e)); });
+      let b: BoothPlan | null = null, be = '';
+      const bp = fetchBoothPlan(range.from, range.to).then((x) => { b = x; }, (e: any) => { be = String(e?.message || e); });
       const [d, r] = await Promise.all([fetchKrpData(), fetchKrpReport(range.from, range.to)]);
-      setData(d); setReport(r);
+      if (my === seq.current) { setData(d); setReport(r); }
       await bp;
-    } catch (e: any) { setError(String(e?.message || e)); } finally { setLoading(false); }
+      krpCache.delete(key); krpCache.set(key, { at: Date.now(), data: d, report: r, booths: b, boothErr: be });
+      if (krpCache.size > 12) krpCache.delete(krpCache.keys().next().value as string);
+      if (my === seq.current) { setBooths(b); setBoothErr(be); }
+    } catch (e: any) { if (my === seq.current) setError(String(e?.message || e)); } finally { if (my === seq.current) setLoading(false); }
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
 
@@ -143,7 +170,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     try {
       await saveKrpMarket(editMarket);
       triggerToast?.(`Market saved: ${editMarket.name}`);
-      setEditMarket(null); await load();
+      setEditMarket(null); await load(true);
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setSaving(false); }
   };
   const doSaveLine = async () => {
@@ -152,13 +179,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     try {
       await saveKrpSchedule({ id: editLine.id, market_id: Number(editLine.market_id), start_date: editLine.start_date || '', end_date: editLine.end_date || '', staff_ids: editLine.staff_ids || [], note: editLine.note || '' });
       triggerToast?.('Schedule saved.');
-      setEditLine(null); await load();
+      setEditLine(null); await load(true);
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setSaving(false); }
   };
   const doRemoveLine = async (l: KrpScheduleLine) => {
     const m = marketById.get(l.market_id);
     if (!window.confirm(`Remove this schedule line?\n\n${m?.name || 'Market'} · ${rangeLong(l.start_date, l.end_date)} · ${l.staff_ids.length} staff\n\nThe staff's entries are kept; they no longer count for this market on these days.`)) return;
-    try { await removeKrpSchedule(l.id); triggerToast?.('Schedule line removed.'); await load(); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
+    try { await removeKrpSchedule(l.id); triggerToast?.('Schedule line removed.'); await load(true); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
   };
 
   const doSaveBooth = async () => {
@@ -167,12 +194,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     try {
       await saveBoothSchedule(editBooth as BoothScheduleInput);
       triggerToast?.(`Booth saved: ${editBooth.name}`);
-      setEditBooth(null); await load();
+      setEditBooth(null); await load(true);
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setSaving(false); }
   };
   const doRemoveBooth = async (b: BoothPlanLine) => {
     if (!window.confirm(`Remove this booth from the plan?\n\n${b.name} · ${b.tag} · ${rangeLong(b.start_date, b.end_date)} · ${b.staff_ids.length} staff\n\nSubmitted Booth Events are kept.`)) return;
-    try { await removeBoothSchedule(b.id); triggerToast?.('Booth removed from the plan.'); await load(); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
+    try { await removeBoothSchedule(b.id); triggerToast?.('Booth removed from the plan.'); await load(true); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
   };
   const boothRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -298,7 +325,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
-            <button type="button" onClick={() => void load()} disabled={loading}
+            <button type="button" onClick={() => void load(true)} disabled={loading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:opacity-60">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />{loading ? 'Loading…' : 'Refresh'}
             </button>
@@ -343,7 +370,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       {error && (
         <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800 p-3.5 flex items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</span>
-          <button type="button" onClick={() => void load()} className="px-3 py-1.5 rounded-lg font-bold bg-rose-700 hover:bg-rose-800 text-white text-xs cursor-pointer">Try again</button>
+          <button type="button" onClick={() => void load(true)} className="px-3 py-1.5 rounded-lg font-bold bg-rose-700 hover:bg-rose-800 text-white text-xs cursor-pointer">Try again</button>
         </div>
       )}
 
