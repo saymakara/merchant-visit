@@ -385,9 +385,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       transition={{ type: 'spring', stiffness: 500, damping: 28 }}
                       type="button"
                       onClick={() => {
+                        // a foldable group (Stock Inventory) folds / unfolds when its row is clicked; its pages are opened below it
+                        if (item.foldable && showLabels) { toggleFold(item.id); return; }
                         onSelectTab(item.id);
                         if (isMobileView) onCloseMobile?.();
                       }}
+                      aria-expanded={item.foldable && showLabels ? !isFolded : undefined}
                       onMouseEnter={() => {
                         prefetchTabChunk(item.id);
                         hoverIntent(item.id);
@@ -410,16 +413,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       {rowInner}
                     </motion.button>
                     {item.foldable && showLabels && (
-                      <button
-                        type="button"
-                        onClick={() => toggleFold(item.id)}
-                        aria-expanded={!isFolded}
-                        aria-label={isFolded ? `Show ${item.label} sections` : `Hide ${item.label} sections`}
-                        title={isFolded ? 'Show sections' : 'Hide sections'}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-lg flex items-center justify-center text-[#B0BEC5] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 cursor-pointer"
+                      <span
+                        aria-hidden
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-lg flex items-center justify-center text-[#B0BEC5] pointer-events-none"
                       >
                         <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isFolded ? '-rotate-90' : ''}`} />
-                      </button>
+                      </span>
                     )}
                     </div>
                     {showChildren && (
