@@ -18,7 +18,7 @@ import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
   saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
   type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
-  type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine,
+  type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
 } from '../services/reportsService';
 import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { addDaysYmd, todayPP } from '../utils/time';
@@ -654,7 +654,7 @@ const ScheduleModal: React.FC<{
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs">Team * <span className={muted}>({picked.size} selected · from the Staff Directory)</span></span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, branch or zone lead" className={`${inset} rounded-lg px-2.5 py-2 text-sm`} />
+          <TeamSearch ids={line.staff_ids || []} staff={data.staff} q={q} setQ={setQ} onRemove={toggle} isLight={isLight} inset={inset} muted={muted} />
           <div className={`max-h-60 overflow-y-auto rounded-lg border ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
             {shown.map((s) => (
               <label key={s.id} className={`flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/5'}`}>
@@ -773,6 +773,26 @@ const BoothPanel: React.FC<{
   );
 };
 
+/** (19 Dec 2026) The team search box: the picked staff show inside it as name tags (× removes one), the search text after them. */
+const TeamSearch: React.FC<{
+  ids: string[]; staff: KrpStaff[]; q: string; setQ: (v: string) => void; onRemove: (id: string) => void; isLight: boolean; inset: string; muted: string;
+}> = ({ ids, staff, q, setQ, onRemove, isLight, inset, muted }) => {
+  const byId = new Map(staff.map((s) => [s.id, s]));
+  return (
+    <div className={`${inset} rounded-lg px-2 py-1.5 flex flex-wrap items-center gap-1.5 min-h-[40px]`}>
+      {ids.map((id) => (
+        <span key={id} className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-xs font-semibold ${isLight ? 'bg-[#E3EEF6] text-[#002F4A]' : 'bg-white/10 text-white'}`}>
+          {byId.get(id)?.name || id}<span className={`font-normal text-[10px] ${muted}`}>{id}</span>
+          <button type="button" onClick={() => onRemove(id)} aria-label={`Remove ${byId.get(id)?.name || id}`}
+            className={`w-4 h-4 inline-flex items-center justify-center rounded-full cursor-pointer ${isLight ? 'hover:bg-[#c9dcea]' : 'hover:bg-white/20'}`}>×</button>
+        </span>
+      ))}
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ids.length ? 'Search to add more' : 'Search name, ID, branch or zone lead'}
+        aria-label="Search staff" className="flex-1 min-w-[160px] bg-transparent outline-none text-sm px-1 py-0.5" />
+    </div>
+  );
+};
+
 const BoothModal: React.FC<{
   booth: Partial<BoothScheduleInput>; setBooth: React.Dispatch<React.SetStateAction<Partial<BoothScheduleInput> | null>>; data: KrpData; saving: boolean;
   onSave: () => void; onClose: () => void; isLight: boolean; inset: string; btn: string; btnPrimary: string; muted: string;
@@ -816,7 +836,7 @@ const BoothModal: React.FC<{
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs">Team * <span className={muted}>({picked.size} selected · from the Staff Directory)</span></span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, branch or zone lead" className={field} />
+          <TeamSearch ids={booth.staff_ids || []} staff={data.staff} q={q} setQ={setQ} onRemove={toggle} isLight={isLight} inset={inset} muted={muted} />
           <div className={`max-h-52 overflow-y-auto rounded-lg border ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
             {shown.map((s) => (
               <label key={s.id} className={`flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/5'}`}>
