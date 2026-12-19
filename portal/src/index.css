@@ -1242,12 +1242,8 @@ html { scroll-behavior: smooth; }
 .fixed.inset-0 > .max-w-2xl { max-width: 64rem !important; }
 .fixed.inset-0 > .max-w-3xl { max-width: 72rem !important; }
 
-/* Silk-smooth tab switching: immediate, 140ms duration, 4px subtle entry, GPU composited */
-.tab-view {
-  /* (29 Oct 2026) 'backwards' (not 'both'): once the entrance ends nothing stays on the page area, so no permanent
-     GPU layer, no blurry text and no pop-ups trapped inside a transformed box */
-  animation: tabViewEnter var(--duration-fast) var(--ease-standard) backwards;
-}
+/* (19 Dec 2026) page switching: no fade. The current page stays sharp while the next one is prepared, and the next
+   page appears at once (the fade-in and the dimming read as "blurred / still loading" on slower office computers) */
 
 @keyframes tabViewEnter {
   from {
@@ -1380,8 +1376,7 @@ section:has(> table):not([class*="max-h-"]):not([class*="overflow-y-auto"])::-we
 
 /* (29 Oct 2026) the menu was tapped and the next screen is being prepared: the current one softens at once so the tap is
    felt, then the new screen rises in */
-.tab-view { transition: opacity 140ms var(--ease-standard); }
-.tab-view.tab-pending { opacity: 0.55; pointer-events: none; }
+.tab-view.tab-pending { pointer-events: none; }   /* (19 Dec 2026) no dimming; clicks still wait for the new page */
 
 /* (29 Oct 2026) sidebar: the highlight fades in place and the left line grows from the middle; nothing slides */
 @keyframes navBarIn { from { transform: scaleY(0.3); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
