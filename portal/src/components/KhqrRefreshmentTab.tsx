@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, Building2, CalendarRange, ClipboardList, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
+  AlertTriangle, Building2, CalendarRange, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
   Search, Store, Trash2, X,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
@@ -31,7 +31,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'schedule', label: 'Schedule', icon: CalendarRange },
   { id: 'booth', label: 'Booth Events', icon: Store },
   { id: 'branch', label: 'By Branch', icon: Building2 },
-  { id: 'log', label: 'Merchant Log', icon: ClipboardList },
+  // (19 Dec 2026) the Merchant Log tab is no longer shown on the page; the Excel download still has the Merchant Log sheet
 ];
 type RangeId = 'all' | 'month' | 'lastmonth' | 'custom';
 const DEPT = 'Merchant Support Department';
@@ -424,13 +424,15 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead><tr>
-                <th className={th}>Market</th><th className={th}>Tag</th><th className={th}>Nearest Branch</th><th className={th}>Status</th><th className={th}>Dates</th>
+                <th className={`${th} text-right`}>No.</th><th className={th}>Market</th><th className={th}>Type</th><th className={th}>Tag</th><th className={th}>Nearest Branch</th><th className={th}>Status</th><th className={th}>Dates</th>
                 <th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Estimate</th><CntHead /><th className={`${th} text-right`}>Coverage</th>{canEdit && <th className={th} />}
               </tr></thead>
               <tbody>
-                {markets.map((m) => (
+                {markets.map((m, i) => (
                   <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
-                    <td className={td}><div className="font-medium">{m.name}</div><div className={`text-[11px] ${muted}`}>{m.name_kh || ''} · {m.market_type}{m.active ? '' : ' · inactive'}</div></td>
+                    <td className={`${td} text-right tabular-nums ${muted}`}>{i + 1}</td>
+                    <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
+                    <td className={`${td} text-xs`}>{m.market_type || '—'}</td>
                     <td className={`${td} font-mono text-xs`}>{m.tag}</td>
                     <td className={td}>{m.branch_name || '—'}{m.branch_code ? <span className={`text-[11px] ${muted}`}> ({m.branch_code})</span> : null}</td>
                     <td className={td}><span className={statusPill(m.status)}>{m.status}</span>{m.zone_lead && <div className={`text-[11px] ${muted}`}>{m.zone_lead}</div>}</td>
