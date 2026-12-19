@@ -27,7 +27,8 @@ export type PerfKey =
   | 'posNew' | 'posRep' | 'posFix' | 'posMnt' | 'posBat' | 'posTrn' | 'posRet' | 'posOff'
   | 'sbNew' | 'sbRep' | 'sbFix' | 'sbMnt' | 'sbRet'
   | 'qrNew' | 'qrRep' | 'giant' | 'qrFix' | 'visits' | 'onb' | 'acc'
-  | 'ccChk' | 'ccOnb' | 'ccDel' | 'booth' | 'vip';
+  | 'ccChk' | 'ccOnb' | 'ccDel' | 'booth' | 'vip'
+  | `mv:${string}`;   // (SQL 26) one Merchant Visit activity, e.g. 'mv:QR Refreshment'
 export type PerfCounts = Partial<Record<PerfKey, number>>;
 
 export interface PerfStaff {
@@ -40,6 +41,7 @@ export interface PerfBooth {
   qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number;
   members: PerfBoothMember[];
 }
+export interface PerfPerson { id: string; name: string; branch: string; zone_lead: string | null }
 export interface PerfReport {
   period: { from: string; to: string; pfrom: string; pto: string };
   staff: PerfStaff[];
@@ -48,14 +50,18 @@ export interface PerfReport {
   branches: string[];
   supervisors: string[];
   booths: PerfBooth[];
+  zone_leads?: string[];   // (SQL 26) the active Team-Leads
+  people?: PerfPerson[];   // (SQL 26) everyone in the report, for the Staff drop-down
 }
 
-export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; supervisor?: string }): Promise<PerfReport> {
+export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; staff?: string }): Promise<PerfReport> {
   return call<PerfReport>('perf_report', { p: args });
 }
 
 /** The lines of the report, by section, as the app's message (Style A). sub: counted inside another line, not in the total. */
-export const PERF_SECTIONS: Array<{ title: string; short: string; lines: Array<{ k: PerfKey; label: string; sub?: boolean }> }> = [
+export type PerfLine = { k: PerfKey; label: string; sub?: boolean };
+/** total: the keys of the section's own figure (default: its lines that are not sub). mv: the Merchant Visit activities come first. */
+export const PERF_SECTIONS: Array<{ title: string; short: string; lines: PerfLine[]; total?: PerfKey[]; mv?: boolean }> = [
   { title: 'POS Terminal Operation', short: 'POS Terminal', lines: [
     { k: 'posNew', label: 'POS Installations' }, { k: 'posRep', label: 'POS Replacements' },
     { k: 'posFix', label: 'POS Issue Fixes (Operational Support)' }, { k: 'posMnt', label: 'POS Maintenance (In-Active)' },
@@ -66,9 +72,11 @@ export const PERF_SECTIONS: Array<{ title: string; short: string; lines: Array<{
     { k: 'sbFix', label: 'Sound Box Issue Fixes (Operational Support)' }, { k: 'sbMnt', label: 'Sound Box Maintenance' },
     { k: 'sbRet', label: 'Return & Terminate' }] },
   { title: 'Static KHQR Operation', short: 'Static KHQR', lines: [
-    { k: 'qrNew', label: 'KHQR New Installation' }, { k: 'qrRep', label: 'KHQR Replacement' },
-    { k: 'giant', label: 'Giant KHQR Reviews', sub: true }, { k: 'qrFix', label: 'KHQR Issue Fixes', sub: true },
-    { k: 'visits', label: 'Merchant Visits (all activities)' }] },
+    { k: 'qrNew', label: 'KHQR New Installation' }, { k: 'qrRep', label: 'KHQR Replacement' }] },
+  // (19 Dec 2026) Merchant Visit: its own section, one line per activity. Onboarding and Account Opening stay under Cross-Sales,
+  // Booth / VIP / Credit Card Delivery in their own sections; the section figure is every Merchant Visit.
+  { title: 'Merchant Visit', short: 'Merchant Visit', total: ['visits'], mv: true, lines: [
+    { k: 'giant', label: 'Giant KHQR Reviews' }, { k: 'qrFix', label: 'KHQR Issue Fixes' }] },
   { title: 'Cross-Sales', short: 'Cross-Sales', lines: [
     { k: 'onb', label: 'New KHQR Onboarding', sub: true }, { k: 'acc', label: 'Account Openings', sub: true }] },
   { title: 'Credit Card', short: 'Credit Card', lines: [
@@ -91,6 +99,16 @@ export const PERF_GROUPS: Array<{ id: string; label: string; keys: PerfKey[] }> 
   { id: 'cc', label: 'Credit Card', keys: ['ccChk', 'ccDel'] },
   { id: 'booth', label: 'Booth / VIP', keys: ['booth', 'vip'] },
 ];
+
+/** The lines of a section; in Merchant Visit, each activity used in either period first (largest first). */
+export function perfSectionLines(sec: (typeof PERF_SECTIONS)[number], cur: PerfCounts, prev: PerfCounts): PerfLine[] {
+  if (!sec.mv) return sec.lines;
+  const keys = [...new Set([...Object.keys(cur), ...Object.keys(prev)])]
+    .filter((k) => k.startsWith('mv:') && ((Number(cur[k as PerfKey]) || 0) + (Number(prev[k as PerfKey]) || 0)) > 0) as PerfKey[];
+  keys.sort((a, b) => (Number(cur[b]) || 0) - (Number(cur[a]) || 0) || (Number(prev[b]) || 0) - (Number(prev[a]) || 0) || a.localeCompare(b));
+  return [...keys.map((k) => ({ k, label: k.slice(3) })), ...sec.lines];
+}
+export const perfSectionKeys = (sec: (typeof PERF_SECTIONS)[number]) => sec.total || sec.lines.filter((l) => !l.sub).map((l) => l.k);
 
 export const sumKeys = (c: PerfCounts | undefined, keys: PerfKey[]) => keys.reduce((a, k) => a + (Number(c?.[k]) || 0), 0);
 export const perfTotal = (c: PerfCounts | undefined) => sumKeys(c, PERF_TOTAL_KEYS);

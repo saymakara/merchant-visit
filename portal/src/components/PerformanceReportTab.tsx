@@ -14,8 +14,8 @@ import {
 import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
 import {
-  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfReport, perfTotal, sumKeys,
-  type PerfBooth, type PerfCounts, type PerfKey, type PerfReport,
+  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
+  type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
 import { todayPP } from '../utils/time';
@@ -50,8 +50,12 @@ const CACHE_MS = 2 * 60 * 1000;
 // (19 Dec 2026) kept while the portal is open (not only while this page is shown): coming back to the page shows the last
 // view at once; a result older than CACHE_MS is shown too and refreshed quietly in the background
 const perfCache = new Map<string, { at: number; r: PerfReport }>();
-const perfView: { periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; supervisor: string; tab: TabId;
-  lists: { branches: string[]; supervisors: string[] } } = { periodId: 'month', custom: null, branch: '', supervisor: '', tab: 'product', lists: { branches: [], supervisors: [] } };
+type PerfLists = { branches: string[]; zoneLeads: string[]; people: PerfPerson[] };
+const perfView: { periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; staff: string; tab: TabId;
+  lists: PerfLists } = { periodId: 'month', custom: null, branch: '', zoneLead: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], people: [] } };
+// (19 Dec 2026) the filters sent to the database: Team-Lead and one staff member (the Supervisor filter is no longer used)
+const perfArgs = (p: { from: string; to: string; pfrom: string; pto: string }, branch: string, zoneLead: string, staff: string) =>
+  ({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch, zone_lead: zoneLead, staff });
 const perfKey = (a: object) => JSON.stringify(a);
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
@@ -62,18 +66,19 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
-  const [supervisor, setSupervisor] = useState(perfView.supervisor);
+  const [zoneLead, setZoneLead] = useState(perfView.zoneLead);
+  const [staff, setStaff] = useState(perfView.staff);
   const [tab, setTab] = useState<TabId>(perfView.tab);
   const [data, setData] = useState<PerfReport | null>(() => {
     const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
-    return perfCache.get(perfKey({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch: perfView.branch, supervisor: perfView.supervisor }))?.r ?? null;
+    return perfCache.get(perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.staff)))?.r ?? null;
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [openBooth, setOpenBooth] = useState<string | null>(null);
-  const [lists, setLists] = useState<{ branches: string[]; supervisors: string[] }>(perfView.lists);
-  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, supervisor, tab, lists }); }, [periodId, custom, branch, supervisor, tab, lists]);
+  const [lists, setLists] = useState<PerfLists>(perfView.lists);
+  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, staff, tab, lists }); }, [periodId, custom, branch, zoneLead, staff, tab, lists]);
 
   const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
 
@@ -82,12 +87,14 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const seq = useRef(0);
   const load = useCallback(async (fresh = false) => {
     if (!allowed) return;
-    const args = { from: period.from, to: period.to, pfrom: period.pfrom, pto: period.pto, branch, supervisor };
+    const args = perfArgs(period, branch, zoneLead, staff);
     const key = perfKey(args);
     const my = ++seq.current;
     const apply = (r: PerfReport) => {
       setData(r);
-      if (!branch && !supervisor) setLists({ branches: uniqueSorted(r.branches || []), supervisors: uniqueSorted(r.supervisors || []) });
+      // (the lists always hold everyone, whatever is chosen)
+      setLists({ branches: uniqueSorted(r.branches || []), zoneLeads: uniqueSorted(r.zone_leads || []),
+        people: [...(r.people || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) });
     };
     const hit = perfCache.get(key);
     if (!fresh && hit) {
@@ -106,7 +113,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [allowed, period, branch, supervisor]);
+  }, [allowed, period, branch, zoneLead, staff]);
   useEffect(() => { void load(); }, [load]);
 
   const totals = useMemo(() => {
@@ -131,9 +138,15 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const q = search.trim().toLowerCase();
     return (data?.staff || [])
       .filter((s) => s.active || perfTotal(s.cur) || perfTotal(s.prev))
-      .filter((s) => !q || `${s.name} ${s.id} ${s.branch} ${s.supervisor || ''}`.toLowerCase().includes(q))
+      .filter((s) => !q || `${s.name} ${s.id} ${s.branch} ${s.zone_lead || ''}`.toLowerCase().includes(q))
       .sort((a, b) => perfTotal(b.cur) - perfTotal(a.cur) || a.name.localeCompare(b.name));
   }, [data, search]);
+
+  // The Staff drop-down: the people of the chosen Team-Lead and branch
+  const staffOptions = useMemo(() => lists.people.filter((p) =>
+    (!branch || branchKey(p.branch || '') === branchKey(branch)) && (!zoneLead || (p.zone_lead || '').toLowerCase() === zoneLead.toLowerCase())),
+  [lists.people, branch, zoneLead]);
+  const staffName = useMemo(() => lists.people.find((p) => p.id === staff)?.name || staff, [lists.people, staff]);
 
   const chart = useMemo(() => {
     if (!data) return [];
@@ -149,7 +162,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const exportExcel = () => {
     if (!data) return;
-    const scope = [branch && `Branch ${branch}`, supervisor && `Supervisor ${supervisor}`].filter(Boolean).join(' · ') || 'All branches';
+    const scope = [zoneLead && `Team-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
     const head = (title: string, _n: number): XRow[] => [
       { s: 14, c: [DEPT] }, { s: 1, c: [title] },
       { s: 8, c: [`${rangeLong(period.from, period.to)} · compared with ${period.vs} · ${scope}`] }, { c: [] },
@@ -158,10 +171,10 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     // Summary
     const sum: XRow[] = [...head('Performance Report', 4), { s: 2, w: 5, c: ['Activity', { t: 'Current', s: 16 }, { t: 'Previous', s: 16 }, { t: 'Change', s: 16 }, { t: 'Change %', s: 16 }] }];
     PERF_SECTIONS.forEach((sec) => {
-      const counted = sec.lines.filter((l) => !l.sub).map((l) => l.k);
+      const counted = perfSectionKeys(sec);
       const sc = sumKeys(totals.cur, counted), sp = sumKeys(totals.prev, counted);
       sum.push({ s: 3, w: 5, c: [sec.title, { n: sc }, { n: sp }, { n: sc - sp }, { t: changeText(sc, sp).text, s: 3 }] });
-      sec.lines.forEach((l) => {
+      perfSectionLines(sec, totals.cur, totals.prev).forEach((l) => {
         const c = totals.cur[l.k] || 0, p = totals.prev[l.k] || 0;
         sum.push({ s: 12, w: 5, c: [`   ${l.label}${l.sub ? ' *' : ''}`, { n: c }, { n: p }, { n: c - p }, { t: changeText(c, p).text, s: 12 }] });
       });
@@ -169,7 +182,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const tc = perfTotal(totals.cur), tp = perfTotal(totals.prev);
     sum.push({ s: 5, w: 5, c: ['Total Activities', { n: tc }, { n: tp }, { n: tc - tp }, { t: changeText(tc, tp).text, s: 5 }] });
     sum.push({ c: [] }, { s: 8, c: ['* Counted inside another line (not added to the total).'] },
-      { s: 8, c: ['Everything submitted counts: Pending, Approved / Confirmed and Rejected. Older copies of edited entries and deleted entries are left out.'] });
+      { s: 8, c: ['Counts Pending, Approved and Rejected entries. Edited copies and deleted entries are excluded.'] });
     sheets.push({ name: 'Summary', rows: sum, widths: [46, 12, 12, 12, 12], fit: true });
     // By Branch
     const gh = PERF_GROUPS.map((g) => ({ t: g.label, s: 16 }));
@@ -181,9 +194,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     br.push({ s: 5, w: 12, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
     sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
     // By Staff
-    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 14, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Supervisor', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
+    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 14, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Team-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
     staffRows.forEach((s, i) => {
-      st.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.supervisor || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
+      st.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.zone_lead || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
     });
     sheets.push({ name: 'By Staff', rows: st, widths: [6, 10, 26, 24, 20, 8, 10, 10, 10, 9, 11, 10, 9, 10], freeze: 5, filter: true, filterRow: 5 });
     // Booth Events
@@ -247,8 +260,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <span>Performance Report</span>
             </h1>
             <p className={`text-sm sm:text-base leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              All field activities from the portal: POS Terminal, Sound Box, KHQR, Merchant Visits, Credit Card and Booth Events,
-              compared with the same days of the previous period.
+              All field activities, compared with the same days of the previous period.
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
@@ -284,16 +296,23 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               </label>
             </div>
           )}
-          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Supervisor
-            <select value={supervisor} onChange={(e) => setSupervisor(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
-              <option value="">All supervisors</option>
-              {lists.supervisors.map((s) => <option key={s} value={s}>{s}</option>)}
+          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Team-Lead
+            <select value={zoneLead} onChange={(e) => { setZoneLead(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
+              <option value="">All Team-Leads</option>
+              {lists.zoneLeads.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           <label className="flex flex-col text-xs gap-1 min-w-[200px]">Branch
-            <select value={branch} onChange={(e) => setBranch(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
+            <select value={branch} onChange={(e) => { setBranch(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
               <option value="">All branches</option>
               {lists.branches.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col text-xs gap-1 min-w-[220px]">Staff
+            <select value={staff} onChange={(e) => setStaff(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
+              <option value="">All staff</option>
+              {staff && !staffOptions.some((p) => p.id === staff) && <option value={staff}>{staffName}</option>}
+              {staffOptions.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
             </select>
           </label>
           <p className={`text-xs md:ml-auto ${muted}`}>
@@ -373,7 +392,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <thead><tr><th className={th}>Activity</th><th className={`${th} text-right`}>Current</th><th className={`${th} text-right`}>Previous</th><th className={`${th} text-right`}>Change</th></tr></thead>
               <tbody>
                 {PERF_SECTIONS.map((sec) => {
-                  const counted = sec.lines.filter((l) => !l.sub).map((l) => l.k);
+                  const counted = perfSectionKeys(sec);
                   return (
                     <React.Fragment key={sec.title}>
                       <tr className={`${rowLine} ${isLight ? 'bg-[#E3EEF6]/60' : 'bg-white/[0.04]'}`}>
@@ -382,7 +401,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                         <td className={`${td} text-right tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
                         <td className={`${td} text-right`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
                       </tr>
-                      {sec.lines.map((l) => (
+                      {perfSectionLines(sec, totals.cur, totals.prev).map((l) => (
                         <tr key={l.k} className={rowLine}>
                           <td className={`${td} pl-7`}>{l.label}{l.sub && <span className={`ml-1.5 text-[11px] ${muted}`}>(included above)</span>}</td>
                           <td className={`${td} text-right tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
@@ -433,7 +452,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="p-3">
               <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 max-w-sm`}>
                 <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or supervisor" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or Team-Lead" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
               </label>
             </div>
             <div className="overflow-x-auto">
@@ -447,7 +466,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                   {staffRows.map((s) => (
                     <tr key={s.id} className={rowLine}>
                       <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
-                      <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.supervisor || '—'}</div></td>
+                      <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.zone_lead || '—'}</div></td>
                       {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
                       <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
                       <td className={`${td} text-right`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
@@ -512,7 +531,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       </div>
       </div>
       <p className={`text-[11px] px-1 ${muted}`}>
-        Everything submitted counts: Pending, Approved / Confirmed and Rejected. Older copies of edited entries and deleted entries are left out.
+        Counts Pending, Approved and Rejected entries. Edited copies and deleted entries are excluded.
       </p>
     </div>
   );
