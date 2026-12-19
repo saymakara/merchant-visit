@@ -26,6 +26,8 @@ export interface MvStaff {
   updatedAt: string;
   /** (3 Dec 2026) Telegram handle without "@" ('' = none), for @mentions; set in Staff Directory › Merchant Visit Staff */
   telegram: string;
+  /** (18 Dec 2026) Admin switch: can export the Performance Report of the whole branch in the Merchant Visit app */
+  branchReport: boolean;
 }
 
 export interface MvStaffSyncState {
@@ -80,6 +82,7 @@ const mapStaff = (r: any): MvStaff => ({
   firstSeen: String(r.first_seen || ''),
   updatedAt: String(r.updated_at || ''),
   telegram: String(r.telegram || '').trim().replace(/^@+/, ''),
+  branchReport: r.branch_report === true,
 });
 const mapState = (s: any): MvStaffSyncState => ({
   requestedAt: s?.requested_at || null,
@@ -190,6 +193,27 @@ export async function setMvStaffTelegram(staffId: string, telegram: string): Pro
   const saved = String((data as any)?.telegram || '');
   if (cache) {
     store({ ...cache, staff: cache.staff.map((x) => (x.staffId === staffId ? { ...x, telegram: saved } : x)) });
+  }
+  emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
+  return saved;
+}
+
+/**
+ * (18 Dec 2026) Branch report on / off (Admin / Super Admin): the staff member can export the Performance Report of
+ * their whole branch in the Merchant Visit app (the app picks it up within 5 minutes).
+ */
+export async function setMvStaffBranchReport(staffId: string, on: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc('mv_staff_set_branch_report', { p: { staff_id: staffId, on } });
+  if (error) {
+    if (/mv_staff_set_branch_report|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run the SQL of 18 Dec 2026 (20261218_16_add_dual_ccy_branch_report.sql) first.');
+    }
+    throw new Error(error.message);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const saved = (data as any)?.branch_report === true;
+  if (cache) {
+    store({ ...cache, staff: cache.staff.map((x) => (x.staffId === staffId ? { ...x, branchReport: saved } : x)) });
   }
   emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
   return saved;
