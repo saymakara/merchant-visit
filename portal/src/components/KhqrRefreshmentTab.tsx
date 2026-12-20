@@ -740,17 +740,23 @@ const BoothPanel: React.FC<{
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead><tr>
-            <th className={th}>Booth</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
+            <th className={th}>Booth</th><th className={th}>Owner</th><th className={th}>Location</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
             <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={th}>Target</th>
             <th className={`${th} text-right`}>Visits</th>{canEdit && <th className={th} />}
           </tr></thead>
           <tbody>
             {rows.slice(pg.start, pg.drawEnd).map((b) => {
             const pr = boothProgress(b), isOpen = open === b.id;
+            const loc = [b.location, b.khan].filter(Boolean).join(', ');
             return (
               <React.Fragment key={b.id}>
                 <tr className={`${rowLine} cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/[0.03]'}`} onClick={() => setOpen(isOpen ? null : b.id)} aria-expanded={isOpen}>
-                  <td className={td}><div className="font-medium">{b.name}</div><div className={`text-[11px] ${muted}`}>{b.tag} · {boothOwnerLabel(b)}{b.location ? ` · ${b.location}` : ''}</div></td>
+                  <td className={td}>
+                    <span className="font-medium">{b.name}</span>
+                    {b.tag && <span className={`ml-1.5 font-mono text-xs ${muted}`}>({b.tag})</span>}
+                  </td>
+                  <td className={td}>{boothOwnerLabel(b) || '—'}</td>
+                  <td className={td}>{loc || '—'}</td>
                   <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
                   <td className={td}>
                     <span className={boothPill(b.status)}>{b.status}</span>
@@ -782,7 +788,7 @@ const BoothPanel: React.FC<{
                 </tr>
                 {isOpen && (
                   <tr className={isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}>
-                    <td colSpan={canEdit ? 9 : 8} className="px-4 py-3">
+                    <td colSpan={canEdit ? 11 : 10} className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5 mb-3">
                         {b.days.map((d) => (
                           <span key={d.day} className={`${boothPill(d.status)} gap-1`}>{dayLong(d.day)} · {d.status}{d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}</span>
@@ -810,7 +816,7 @@ const BoothPanel: React.FC<{
               </React.Fragment>
             );
           })}
-            {!rows.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={canEdit ? 11 : 10} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
           </tbody>
         </table>
       </div>
