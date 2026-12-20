@@ -524,7 +524,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead><tr>
-                <th className={th}>Booth</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
+                <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
                 <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
                 <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
               </tr></thead>
@@ -536,8 +536,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       <tr className={`${rowLine} cursor-pointer`} onClick={() => setOpenBooth(open ? null : id)} aria-expanded={open}>
                         <td className={td}>
                           <div className="flex items-center gap-1.5 font-medium">{open ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <ChevronRight className="w-4 h-4" aria-hidden="true" />}{b.name}</div>
-                          <div className={`text-[11px] pl-5 ${muted}`}>Tag {b.tag} · {b.owner}</div>
+                          {b.owner && <div className={`text-[11px] pl-5 ${muted}`}>{b.owner}</div>}
                         </td>
+                        <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
                         <td className={td}>{dayLong(b.day)}</td>
                         <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
                         <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
@@ -550,6 +551,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       {open && b.members.map((m) => (
                         <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
                           <td className={`${td} pl-9`}><div>{m.name}</div><div className={`text-[11px] ${muted}`}>{m.id} · {m.branch}</div></td>
+                          <td className={td} />
                           <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
                           <td className={td} />
                           <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
@@ -563,7 +565,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                     </React.Fragment>
                   );
                 })}
-                {!booths.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : (data?.booths || []).length ? 'No booth matches this search or date.' : 'No booth events in this period.'}</td></tr>}
+                {!booths.length && <tr><td colSpan={10} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : (data?.booths || []).length ? 'No booth matches this search or date.' : 'No booth events in this period.'}</td></tr>}
               </tbody>
             </table>
             <p className={`px-4 py-3 text-[11px] ${muted}`}>A booth is its Booth Tag and date; its team is everyone who submitted that Booth Event. KHQR and visits count within each member's operation hours (a visit with the booth's Tag counts all day).</p>
