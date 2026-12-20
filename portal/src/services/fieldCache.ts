@@ -1,70 +1,91 @@
 import { isSupabaseConfigured } from '../lib/supabase';
-import { fetchAllPendingFieldEvents, fetchReviewedFieldEvents, type FieldEvent } from './supabaseService';
+import { fetchAllPendingFieldEvents, type FieldEvent } from './supabaseService';
 import { clearFresh, isFresh, markFresh } from '../utils/freshness';
 import { registerPortalCacheInvalidator } from '../utils/portalSync';
 import { clearOnUserChange } from '../utils/userScopedCache';
 
 /**
- * (29 Oct 2026) Phone App Review (POS Terminal and Sound Box): instant opening.
- * The records are kept in memory (this browser tab only, never on disk) and shown at once when the screen opens; the
- * fresh list replaces them quietly. The same records are fetched in the background right after sign-in. The memory is
- * emptied when the signed-in user changes.
+ * (29 Oct 2026; scoped per device type 20 Dec 2026 to cut Supabase egress)
+ * Phone App Review (POS Terminal and Sound Box): keeps each device queue in memory
+ * (this browser tab only, never on disk) for instant re-opening without fetching the
+ * other device type's queue or reviewed rows until needed.
  */
-let events: FieldEvent[] | null = null;
-let pendingComplete = false;
-let reviewedComplete = false;
+export type FieldCacheKey = 'POS Terminal' | 'Sound Box' | 'ALL';
+interface FieldCacheBucket {
+  events: FieldEvent[] | null;
+  pendingComplete: boolean;
+  reviewedComplete: boolean;
+}
 
-export const clearFieldCache = () => { events = null; pendingComplete = false; reviewedComplete = false; };
-registerPortalCacheInvalidator(['field'], () => { clearFresh('field'); });
-export const getCachedFieldEvents = () => events;
-export const isFieldCacheComplete = () => pendingComplete;
-export const isFieldReviewedReady = () => reviewedComplete;
-export const setCachedFieldEvents = (list: FieldEvent[], complete = pendingComplete, reviewed = reviewedComplete) => {
-  events = list;
-  pendingComplete = complete;
-  reviewedComplete = reviewed;
+const buckets = new Map<FieldCacheKey, FieldCacheBucket>();
+const keyOf = (dt?: 'POS Terminal' | 'Sound Box'): FieldCacheKey => dt || 'ALL';
+const bucketOf = (dt?: 'POS Terminal' | 'Sound Box'): FieldCacheBucket => {
+  const k = keyOf(dt);
+  let b = buckets.get(k);
+  if (!b) {
+    b = { events: null, pendingComplete: false, reviewedComplete: false };
+    buckets.set(k, b);
+  }
+  return b;
+};
+
+export const fieldFreshKey = (dt?: 'POS Terminal' | 'Sound Box') => `field:${keyOf(dt)}`;
+export const clearFieldCache = () => { buckets.clear(); };
+registerPortalCacheInvalidator(['field'], () => {
+  clearFresh('field');
+  clearFresh('field:POS Terminal');
+  clearFresh('field:Sound Box');
+  clearFresh('field:ALL');
+});
+
+export const getCachedFieldEvents = (dt?: 'POS Terminal' | 'Sound Box') => bucketOf(dt).events;
+export const isFieldCacheComplete = (dt?: 'POS Terminal' | 'Sound Box') => bucketOf(dt).pendingComplete;
+export const isFieldReviewedReady = (dt?: 'POS Terminal' | 'Sound Box') => bucketOf(dt).reviewedComplete;
+export const setCachedFieldEvents = (
+  list: FieldEvent[],
+  complete?: boolean,
+  reviewed?: boolean,
+  dt?: 'POS Terminal' | 'Sound Box'
+) => {
+  const b = bucketOf(dt);
+  b.events = list;
+  if (complete !== undefined) b.pendingComplete = complete;
+  if (reviewed !== undefined) b.reviewedComplete = reviewed;
 };
 
 clearOnUserChange(clearFieldCache);
 
-let inflight: Promise<void> | null = null;
-/** (25 Nov 2026) The background read still on its way (null when none): the screen waits for it instead of reading again. */
-export const fieldPrefetchRunning = (): Promise<void> | null => inflight;
-const firstPageListeners = new Set<(list: FieldEvent[]) => void>();
-/** (25 Nov 2026) Called once the first page of waiting records of the background read is here (the screen shows it at once). */
-export const onFieldFirstPage = (fn: (list: FieldEvent[]) => void) => { firstPageListeners.add(fn); return () => { firstPageListeners.delete(fn); }; };
-export function prefetchFieldEvents(): Promise<void> {
+const inflightByKey = new Map<FieldCacheKey, Promise<void>>();
+export const fieldPrefetchRunning = (dt?: 'POS Terminal' | 'Sound Box'): Promise<void> | null =>
+  inflightByKey.get(keyOf(dt)) || null;
+
+const firstPageListeners = new Set<(list: FieldEvent[], key: FieldCacheKey) => void>();
+export const onFieldFirstPage = (fn: (list: FieldEvent[], key: FieldCacheKey) => void) => {
+  firstPageListeners.add(fn);
+  return () => { firstPageListeners.delete(fn); };
+};
+
+export function prefetchFieldEvents(dt?: 'POS Terminal' | 'Sound Box'): Promise<void> {
   if (!isSupabaseConfigured) return Promise.resolve();
-  if (events && pendingComplete && reviewedComplete && isFresh('field', 300_000)) return Promise.resolve();
-  if (inflight) return inflight;
-  inflight = (async () => {
-    const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
-      if (!events) {
-        events = firstPage;
-        pendingComplete = false;
+  const k = keyOf(dt);
+  const b = bucketOf(dt);
+  if (b.events && b.pendingComplete && isFresh(fieldFreshKey(dt), 900_000)) return Promise.resolve();
+  const existing = inflightByKey.get(k);
+  if (existing) return existing;
+  const run = (async () => {
+    const pending = await fetchAllPendingFieldEvents((firstPage) => {
+      if (!b.events) {
+        b.events = firstPage;
+        b.pendingComplete = false;
       }
-      firstPageListeners.forEach((fn) => { try { fn(firstPage); } catch { /* a screen that is gone */ } });
-    });
-    const reviewedReq = fetchReviewedFieldEvents(1000, 0);
-    const pending = await pendingReq;
+      firstPageListeners.forEach((fn) => { try { fn(firstPage, k); } catch { /* unmounted */ } });
+    }, dt);
     if (pending) {
-      events = [...pending, ...(events || []).filter((e) => e.status !== 'PENDING')];
-      pendingComplete = true;                     // complete PENDING set across all pages
-      markFresh('field');
+      b.events = [...pending, ...(b.events || []).filter((e) => e.status !== 'PENDING')];
+      b.pendingComplete = true;
+      markFresh(fieldFreshKey(dt));
     }
-    const reviewed = await reviewedReq;
-    if (pending || reviewed) {
-      const keepPending = pending ?? (events || []).filter((e) => e.status === 'PENDING');
-      const keepReviewed = reviewed ?? (events || []).filter((e) => e.status !== 'PENDING');
-      events = [...keepPending, ...keepReviewed];
-      if (pending) {
-        pendingComplete = true;
-        markFresh('field');
-      }
-      if (reviewed) {
-        reviewedComplete = true;
-      }
-    }
-  })().catch(() => {}).finally(() => { inflight = null; });
-  return inflight;
+  })().catch(() => {}).finally(() => { inflightByKey.delete(k); });
+  inflightByKey.set(k, run);
+  return run;
 }

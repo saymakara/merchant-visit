@@ -1846,7 +1846,20 @@ function mapFieldEvent(r: any): FieldEvent {
     longitude: r.longitude,
     remarks: r.remarks,
     payload: r.payload !== undefined ? (r.payload || {})
-      : { __slim: true, entry: r.p_rt != null ? { request_type: r.p_rt } : {}, ...(r.p_unit != null ? { unit: r.p_unit } : {}), ...(r.p_top_rt != null ? { request_type: r.p_top_rt } : {}) },
+      : (() => {
+          const u: Record<string, unknown> = r.p_unit && typeof r.p_unit === 'object' ? { ...r.p_unit } : {};
+          if (r.p_si != null) u.serial_input = r.p_si;
+          if (r.p_mi != null) u.mid_input = r.p_mi;
+          if (r.p_osi != null) u.old_serial_input = r.p_osi;
+          if (r.p_obi != null) u.old_battery_input = r.p_obi;
+          if (r.p_nbi != null) u.new_battery_input = r.p_nbi;
+          return {
+            __slim: true,
+            entry: r.p_rt != null ? { request_type: r.p_rt } : {},
+            ...(Object.keys(u).length ? { unit: u } : {}),
+            ...(r.p_top_rt != null ? { request_type: r.p_top_rt } : {}),
+          };
+        })(),
     issues: Array.isArray(r.issues) ? r.issues : [],
     status: r.status,
     reviewedByName: r.reviewed_by_name,
@@ -1891,7 +1904,8 @@ const FIELD_EVENT_FULL_COLUMNS =
  */
 const FIELD_EVENT_COLUMNS =
   'id,source_record_id,unit_no,revision,kind,device_type,serial,old_serial,old_battery,new_battery,mid,tid,terminal_name,outlet_name,branch_text,branch_id,staff_id,staff_name,recorded_at,latitude,longitude,remarks,issues,status,reviewed_by_name,reviewed_at,review_note,applied,received_at,' +
-  'p_rt:payload->entry->>request_type,p_unit:payload->unit,p_top_rt:payload->>request_type';
+  'p_rt:payload->entry->>request_type,p_top_rt:payload->>request_type,' +
+  'p_si:payload->unit->>serial_input,p_mi:payload->unit->>mid_input,p_osi:payload->unit->>old_serial_input,p_obi:payload->unit->>old_battery_input,p_nbi:payload->unit->>new_battery_input';
 /** The whole record (its full app entry included), or null. */
 export async function fetchFieldEventFull(id: number): Promise<FieldEvent | null> {
   try {
@@ -1931,14 +1945,19 @@ export async function fetchPendingFieldEvents(limit = 1000, offset = 0): Promise
  * Fetches every PENDING record across 1,000-row pages so >1,000 waiting items are never truncated.
  * Calls `onFirstPage` immediately once page 1 arrives, then fetches any remaining pages in parallel.
  */
-export async function fetchAllPendingFieldEvents(onFirstPage?: (rows: FieldEvent[]) => void): Promise<FieldEvent[] | null> {
+export async function fetchAllPendingFieldEvents(
+  onFirstPage?: (rows: FieldEvent[]) => void,
+  deviceType?: 'POS Terminal' | 'Sound Box'
+): Promise<FieldEvent[] | null> {
   const out: FieldEvent[] = [];
   const seenIds = new Set<number>();
   try {
-    const first = await supabase
+    let q0 = supabase
       .from('field_events')
       .select(FIELD_EVENT_COLUMNS, { count: 'exact' })
-      .eq('status', 'PENDING')
+      .eq('status', 'PENDING');
+    if (deviceType) q0 = q0.eq('device_type', deviceType);
+    const first = await q0
       .order('received_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(1000)
@@ -1967,16 +1986,18 @@ export async function fetchAllPendingFieldEvents(onFirstPage?: (rows: FieldEvent
       for (let i = 0; i < offsets.length; i += CONCURRENCY) {
         const chunk = offsets.slice(i, i + CONCURRENCY);
         const pages = await Promise.all(
-          chunk.map((off) =>
-            supabase
+          chunk.map((off) => {
+            let qp = supabase
               .from('field_events')
               .select(FIELD_EVENT_COLUMNS)
-              .eq('status', 'PENDING')
+              .eq('status', 'PENDING');
+            if (deviceType) qp = qp.eq('device_type', deviceType);
+            return qp
               .order('received_at', { ascending: false })
               .order('id', { ascending: false })
               .limit(1000)
-              .range(off, off + 999)
-          )
+              .range(off, off + 999);
+          })
         );
         for (const res of pages) {
           if (res.error) throw res.error;
@@ -1993,10 +2014,12 @@ export async function fetchAllPendingFieldEvents(onFirstPage?: (rows: FieldEvent
     }
 
     for (let offset = 1000; offset < 100000; offset += 1000) {
-      const { data, error } = await supabase
+      let qn = supabase
         .from('field_events')
         .select(FIELD_EVENT_COLUMNS)
-        .eq('status', 'PENDING')
+        .eq('status', 'PENDING');
+      if (deviceType) qn = qn.eq('device_type', deviceType);
+      const { data, error } = await qn
         .order('received_at', { ascending: false })
         .order('id', { ascending: false })
         .limit(1000)
@@ -2039,7 +2062,8 @@ export async function fetchAllFieldEvents(status: 'ALL' | FieldEventStatus = 'AL
 export async function fetchFieldEventsByDateRange(
   fromYmd?: string,
   toYmd?: string,
-  status: 'ALL' | FieldEventStatus = 'ALL'
+  status: 'ALL' | FieldEventStatus = 'ALL',
+  deviceType?: 'POS Terminal' | 'Sound Box'
 ): Promise<FieldEvent[] | null> {
   const out: FieldEvent[] = [];
   const seenIds = new Set<number>();
@@ -2049,6 +2073,7 @@ export async function fetchFieldEventsByDateRange(
     for (let offset = 0; offset < 50000; offset += 1000) {
       let q: any = supabase.from('field_events').select(FIELD_EVENT_COLUMNS);
       if (status !== 'ALL') q = q.eq('status', status);
+      if (deviceType) q = q.eq('device_type', deviceType);
       if (fromIso) q = q.gte('received_at', fromIso);
       if (toIso) q = q.lte('received_at', toIso);
       const { data, error } = await q
@@ -2076,14 +2101,20 @@ export async function fetchFieldEventsByDateRange(
   }
 }
 
-export async function fetchReviewedFieldEvents(limit = 1000, offset = 0): Promise<FieldEvent[] | null> {
+export async function fetchReviewedFieldEvents(
+  limit = 1000,
+  offset = 0,
+  deviceType?: 'POS Terminal' | 'Sound Box'
+): Promise<FieldEvent[] | null> {
   const safeLimit = Math.max(1, Math.min(limit, 1000));
   const safeOffset = Math.max(0, offset);
   try {
-    const { data, error } = await supabase
+    let q = supabase
       .from('field_events')
       .select(FIELD_EVENT_COLUMNS)
-      .neq('status', 'PENDING')
+      .neq('status', 'PENDING');
+    if (deviceType) q = q.eq('device_type', deviceType);
+    const { data, error } = await q
       .order('received_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(safeLimit)
@@ -2126,9 +2157,11 @@ export async function fetchPendingFieldEventGroups(): Promise<Array<Record<strin
 
 /** (26 Nov 2026) The number of waiting records on the server (all of them, any area) - a cheap check that the list on the
  *  screen is complete. null when it could not be read. */
-export async function countAllPendingFieldEvents(): Promise<number | null> {
+export async function countAllPendingFieldEvents(deviceType?: 'POS Terminal' | 'Sound Box'): Promise<number | null> {
   try {
-    const { count, error } = await supabase.from('field_events').select('id', { count: 'exact', head: true }).eq('status', 'PENDING');
+    let q = supabase.from('field_events').select('id', { count: 'exact', head: true }).eq('status', 'PENDING');
+    if (deviceType) q = q.eq('device_type', deviceType);
+    const { count, error } = await q;
     if (error) throw error;
     return typeof count === 'number' ? count : null;
   } catch { return null; }

@@ -712,12 +712,18 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     const off = onTabReturn(ask, { minGapMs: 180_000 });         // back to the tab: fresh again, at most every 3 minutes
     return () => { alive = false; off(); };
   }, [writeCachedSidebarCounts]);
-  const applyPendingByType = useCallback((c: { pos: number; sb: number }) => {
-    writeCachedSidebarCounts({ pos: c.pos, sb: c.sb });
+  const applyPendingByType = useCallback((c: { pos?: number; sb?: number }) => {
     setPendingFieldSettled(true);
-    setPendingByType((prev) => (prev.pos === c.pos && prev.sb === c.sb ? prev : c));
-    const nextTotal = c.pos + c.sb;
-    setPendingFieldCount((prev) => (prev === nextTotal ? prev : nextTotal));
+    setPendingByType((prev) => {
+      const next = {
+        pos: c.pos !== undefined ? c.pos : prev.pos,
+        sb: c.sb !== undefined ? c.sb : prev.sb,
+      };
+      if (prev.pos === next.pos && prev.sb === next.sb) return prev;
+      writeCachedSidebarCounts(next);
+      setPendingFieldCount(next.pos + next.sb);
+      return next;
+    });
   }, [writeCachedSidebarCounts]);
   const phoneReviewScopeRef = React.useRef<'PHNOM_PENH' | 'ALL'>(appSettings.phoneReviewScope || 'PHNOM_PENH');
   phoneReviewScopeRef.current = appSettings.phoneReviewScope || 'PHNOM_PENH';

@@ -32,7 +32,7 @@ import {
 } from '../services/supabaseService';
 import { deletePhoneRecords, fetchFieldEventFull, isSlimFieldEvent, countAllPendingFieldEvents } from '../services/supabaseService';
 import { DeleteRecordsDialog, SelectBox } from './DeleteRecordsDialog';
-import { fieldPrefetchRunning, onFieldFirstPage, getCachedFieldEvents, isFieldCacheComplete, isFieldReviewedReady, setCachedFieldEvents } from '../services/fieldCache';
+import { fieldFreshKey, fieldPrefetchRunning, onFieldFirstPage, getCachedFieldEvents, isFieldCacheComplete, isFieldReviewedReady, setCachedFieldEvents } from '../services/fieldCache';
 import { onPortalSync } from '../utils/portalSync';
 import { FieldScope, normalizeFieldDeviceType, buildPhnomPenhScopeSets, isFieldEventInScope } from '../utils/fieldScope';
 import { ExportCsvButton } from './ExportCsvButton';
@@ -191,7 +191,7 @@ interface Props {
   /** Settings: the staff shown (Phnom Penh) */
   scope?: FieldScope;
   /** (28 Oct 2026) the waiting count of each device type (badges of the Phone App Review sub-menus) */
-  onPendingCountChange?: (counts: { pos: number; sb: number }) => void;
+  onPendingCountChange?: (counts: { pos?: number; sb?: number }) => void;
   /** (28 Oct 2026) Phone App Review sub-menu: show one device type only (POS Terminal or Sound Box) */
   deviceType?: 'POS Terminal' | 'Sound Box';
 }
@@ -357,23 +357,24 @@ export const FieldReviewTab: React.FC<Props> = ({
   const selectable = useCallback((e: FieldEvent) => (isAdmin && e.status === 'PENDING') || (isSuper && e.status !== 'APPROVED'), [isAdmin, isSuper]);
   const [delOpen, setDelOpen] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
-  const initialSnapshot = useMemo(() => {
-    const mem = getCachedFieldEvents();                              // fetched in the background after sign-in: no parsing, no waiting
-    if (mem) return { events: mem, complete: isFieldCacheComplete() };
+  const storageKey = deviceType ? `${CACHE_KEY}_${deviceType === 'Sound Box' ? 'sb' : 'pos'}` : CACHE_KEY;
+  const readSnapshot = useCallback((dt?: 'POS Terminal' | 'Sound Box') => {
+    const mem = getCachedFieldEvents(dt);
+    if (mem) return { events: mem, complete: isFieldCacheComplete(dt), reviewed: isFieldReviewedReady(dt) };
     try {
-      const raw = sessionStorage.getItem(CACHE_KEY);
-      if (!raw) return { events: null as FieldEvent[] | null, complete: false };
+      const sk = dt ? `${CACHE_KEY}_${dt === 'Sound Box' ? 'sb' : 'pos'}` : CACHE_KEY;
+      const raw = sessionStorage.getItem(sk);
+      if (!raw) return { events: null as FieldEvent[] | null, complete: false, reviewed: false };
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return { events: parsed as FieldEvent[], complete: parsed.length < 1000 };
-      if (parsed && Array.isArray(parsed.events)) return { events: parsed.events as FieldEvent[], complete: Boolean(parsed.complete) };
+      if (Array.isArray(parsed)) return { events: parsed as FieldEvent[], complete: parsed.length < 1000, reviewed: false };
+      if (parsed && Array.isArray(parsed.events)) return { events: parsed.events as FieldEvent[], complete: Boolean(parsed.complete), reviewed: false };
     } catch { /* storage blocked or corrupt */ }
-    return { events: null as FieldEvent[] | null, complete: false };
+    return { events: null as FieldEvent[] | null, complete: false, reviewed: false };
   }, []);
+  const initialSnapshot = useMemo(() => readSnapshot(deviceType), [readSnapshot, deviceType]);
   const [events, setEvents] = useState<FieldEvent[] | null>(initialSnapshot.events);
   const [pendingReady, setPendingReady] = useState<boolean>(initialSnapshot.complete);
-  const [reviewedReady, setReviewedReady] = useState<boolean>(
-    () => isFieldReviewedReady() || Boolean(initialSnapshot.events?.some((e) => e.status !== 'PENDING'))
-  );
+  const [reviewedReady, setReviewedReady] = useState<boolean>(initialSnapshot.reviewed);
   const [reviewedLoading, setReviewedLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState<Filter>('PENDING');
@@ -401,19 +402,32 @@ export const FieldReviewTab: React.FC<Props> = ({
   const [bulkReport, setBulkReport] = useState<string[]>([]);
   const [regions, setRegions] = useState<Record<string, string>>(() => getCachedBranchRegions() || {});
   const [regionsReady, setRegionsReady] = useState<boolean>(() => Boolean(getCachedBranchRegions()));
-  // the sub-menu decides the device type; the list already loaded is kept (no reload when switching)
+  // the sub-menu decides the device type; swap immediately to that device type's cached queue
+  const prevDeviceTypeRef = useRef(deviceType);
   useEffect(() => {
     setTypeFilter(deviceType || 'ALL');
     setSelected(new Set());
     setOpen(null);
     setRecordTypeFilter('ALL');
-  }, [deviceType]);
+    if (prevDeviceTypeRef.current !== deviceType) {
+      prevDeviceTypeRef.current = deviceType;
+      const snap = readSnapshot(deviceType);
+      setEvents(snap.events);
+      setPendingReady(snap.complete);
+      setReviewedReady(snap.reviewed);
+      reviewedCapHitRef.current = false;
+      oldestReviewedYmdRef.current = '';
+      fetchedDateRangesRef.current.clear();
+    }
+  }, [deviceType, readSnapshot]);
 
   useEffect(() => {
     fetchBranchRegions().then((g) => startTransition(() => { setRegions(g); setRegionsReady(true); }));
   }, []);
 
-  useEffect(() => { if (events) setCachedFieldEvents(events, pendingReady, reviewedReady); }, [events, pendingReady, reviewedReady]);   // the next opening starts from the latest list
+  useEffect(() => {
+    if (events) setCachedFieldEvents(events, pendingReady, reviewedReady, deviceType);
+  }, [events, pendingReady, reviewedReady, deviceType]);   // the next opening starts from the latest list
 
   // Cache recent snapshot so tab switches and refreshes paint quickly without freezing main thread on huge JSON writes
   useEffect(() => {
@@ -423,7 +437,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         const pendingOnly = events.filter((e) => e.status === 'PENDING');
         const reviewedCap = events.filter((e) => e.status !== 'PENDING').slice(0, 100);
         sessionStorage.setItem(
-          CACHE_KEY,
+          storageKey,
           JSON.stringify({ complete: pendingOnly.length <= 200, events: [...pendingOnly.slice(0, 200), ...reviewedCap] })
         );
       } catch {
@@ -431,33 +445,16 @@ export const FieldReviewTab: React.FC<Props> = ({
       }
     }, 1200);
   return () => window.clearTimeout(t);
-  }, [events, pendingReady]);
+  }, [events, pendingReady, storageKey]);
 
-  const load = useCallback(async () => {
-    setLoadError('');
+  const reviewedInflightRef = useRef<Promise<void> | null>(null);
+  const loadReviewed = useCallback(async (force = false) => {
+    if (!force && (isFieldReviewedReady(deviceType) || reviewedInflightRef.current)) return;
     setReviewedLoading(true);
-    try {
-      // Both lists are requested at the same time; page 1 of Waiting paints at once if >1,000 rows exist,
-      // and all remaining Waiting pages finish before pendingReady enables sidebar count sync.
-      const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
-        startTransition(() => {
-          setEvents((prev) => (prev && prev.length ? prev : [...firstPage]));
-        });
-      });
-      const reviewedReq = fetchReviewedFieldEvents(1000, 0);
-      const pending = await pendingReq;
-      if (pending) {
-        startTransition(() => {
-          setEvents((prev) => [...pending, ...(prev || []).filter((e) => e.status !== 'PENDING')]);
-          setPendingReady(true);
-        });
-      }
-      const reviewed = await reviewedReq;
-      if (!pending && !reviewed) {
-        setLoadError('The records could not be loaded. Please check the connection and tap Refresh.');
-        return;
-      }
-      if (reviewed) {
+    const run = (async () => {
+      try {
+        const reviewed = await fetchReviewedFieldEvents(1000, 0, deviceType);
+        if (!reviewed) return;
         reviewedCapHitRef.current = reviewed.length >= 1000;
         let oldest = '';
         for (const ev of reviewed) {
@@ -469,51 +466,85 @@ export const FieldReviewTab: React.FC<Props> = ({
         }
         oldestReviewedYmdRef.current = oldest;
         fetchedDateRangesRef.current.clear();
+        startTransition(() => {
+          setEvents((prev) => {
+            const keepPending = (prev || []).filter((e) => e.status === 'PENDING');
+            return [...keepPending, ...reviewed];
+          });
+          setReviewedReady(true);
+        });
+      } finally {
+        setReviewedLoading(false);
+        reviewedInflightRef.current = null;
+      }
+    })();
+    reviewedInflightRef.current = run;
+    return run;
+  }, [deviceType]);
+
+  const load = useCallback(async (includeReviewed = false) => {
+    setLoadError('');
+    try {
+      // Load ONLY PENDING records for the active deviceType (~60-75% less Supabase egress).
+      // Reviewed records load lazily when the user opens Approved / Rejected / All or a date filter.
+      const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
+        startTransition(() => {
+          setEvents((prev) => (prev && prev.length ? prev : [...firstPage]));
+        });
+      }, deviceType);
+      const pending = await pendingReq;
+      if (!pending) {
+        setLoadError('The records could not be loaded. Please check the connection and tap Refresh.');
+        return;
       }
       startTransition(() => {
-        setEvents((prev) => {
-          const keepPending = pending ?? (prev || []).filter((e) => e.status === 'PENDING');
-          const keepReviewed = reviewed ?? (prev || []).filter((e) => e.status !== 'PENDING');
-          return [...keepPending, ...keepReviewed];
-        });
-        if (pending) setPendingReady(true);
-        setReviewedReady(true);
+        setEvents((prev) => [...pending, ...(prev || []).filter((e) => e.status !== 'PENDING')]);
+        setPendingReady(true);
       });
-      if (pending) markFresh('field');
+      markFresh(fieldFreshKey(deviceType));
+      if (includeReviewed) {
+        await loadReviewed(true);
+      }
     } catch {
       setLoadError('The records could not be loaded. Please check the connection and tap Refresh.');
-    } finally {
-      setReviewedLoading(false);
     }
-  }, []);
+  }, [deviceType, loadReviewed]);
+
+  // Lazy-load reviewed rows ONLY when the user switches to Approved / Rejected / All or picks a date filter
+  useEffect(() => {
+    if (reviewedReady) return;
+    if (filter !== 'PENDING' || Boolean(dateFrom || dateTo)) {
+      void loadReviewed(false);
+    }
+  }, [filter, dateFrom, dateTo, reviewedReady, loadReviewed]);
 
   useEffect(() => {
-    // Only reuse cached records if all PENDING + reviewed pages finished within the freshness window (realtime keeps them current)
-    const cacheReady = () => Boolean(getCachedFieldEvents() && isFieldCacheComplete() && isFieldReviewedReady() && isFresh('field', 300000));
-    const running = fieldPrefetchRunning();
+    // Reuse cached pending records for up to 15 minutes (Realtime pushes live inserts/updates/deletes row-by-row)
+    const cacheReady = () => Boolean(getCachedFieldEvents(deviceType) && isFieldCacheComplete(deviceType) && isFresh(fieldFreshKey(deviceType), 900_000));
+    const running = fieldPrefetchRunning(deviceType);
+    const activeKey = deviceType || 'ALL';
     let alive = true;
     if (cacheReady()) {
-      setReviewedReady(true);
+      setPendingReady(true);
+      if (isFieldReviewedReady(deviceType)) setReviewedReady(true);
     } else if (running) {
-      // (25 Nov 2026) the same records are already on their way (fetched when the menu entry was pointed at): wait for
-      // them instead of asking the database a second time; their first page is shown as soon as it is here
-      const offFirst = onFieldFirstPage((firstPage) => {
-        if (alive) startTransition(() => { setEvents((prev) => (prev && prev.length ? prev : [...firstPage])); });
+      const offFirst = onFieldFirstPage((firstPage, k) => {
+        if (alive && k === activeKey) startTransition(() => { setEvents((prev) => (prev && prev.length ? prev : [...firstPage])); });
       });
       void running.then(() => {
         offFirst();
         if (!alive) return;
-        const mem = getCachedFieldEvents();
+        const mem = getCachedFieldEvents(deviceType);
         if (mem && cacheReady()) {
           startTransition(() => {
             setEvents((prev) => (prev && prev.length > mem.length ? prev : [...mem]));
             setPendingReady(true);
-            setReviewedReady(true);
+            if (isFieldReviewedReady(deviceType)) setReviewedReady(true);
           });
-        } else void load();
+        } else void load(false);
       });
     } else {
-      void load();
+      void load(false);
     }
     // (29 Oct 2026, speed review) live changes are collected and applied together once per frame: a burst of phone records
     // (or a bulk approval) is one screen update, not one per record
@@ -538,12 +569,9 @@ export const FieldReviewTab: React.FC<Props> = ({
         return added.length ? [...added.reverse(), ...next] : next;
       });
     };
-    // (26 Nov 2026, less data) While the record feed is live, every new / changed / deleted record arrives here one by one
-    // and is applied to the list - the whole list (thousands of records, several MB) is no longer read again after every
-    // change. It is read again only when the feed was down (changes may have been missed), and a cheap check every
-    // 5 minutes (the number of waiting records on the server) catches anything the feed missed.
     let feedLive = false, feedWasLive = false;
     const unsub = subscribeToFieldEvents((e) => {
+      if (deviceType && devType(e) !== deviceType) return;
       queued.set(e.id, e);
       if (frame === null) frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(flushQueued) : (window.setTimeout(flushQueued, 16) as unknown as number);
     }, {
@@ -552,7 +580,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         startTransition(() => { setEvents((prev) => (prev && prev.some((x) => x.id === id) ? prev.filter((x) => x.id !== id) : prev)); });
       },
       onStatus: (on) => {
-        if (on && !feedLive && feedWasLive) void load();                 // back after a break: catch up once
+        if (on && !feedLive && feedWasLive) void load(false);                 // back after a break: catch up once
         feedLive = on;
         if (on) feedWasLive = true;
       },
@@ -562,16 +590,16 @@ export const FieldReviewTab: React.FC<Props> = ({
       if (feedLive) return;                                             // the feed brings the change itself
       window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(() => {
-        void load();
+        void load(false);
       }, 650);
     });
     const check = window.setInterval(() => {
       if (document.hidden || !feedLive) return;
-      void countAllPendingFieldEvents().then((n) => {
+      void countAllPendingFieldEvents(deviceType).then((n) => {
         const list = eventsRef.current;
-        if (n === null || !alive || !list || !isFieldCacheComplete()) return;
+        if (n === null || !alive || !list || !isFieldCacheComplete(deviceType)) return;
         const mine = list.reduce((a, x) => a + (x.status === 'PENDING' ? 1 : 0), 0);
-        if (mine !== n) void load();                                    // something was missed: read the list again
+        if (mine !== n) void load(false);                                    // something was missed: read pending list again
       });
     }, 300_000);
   return () => {
@@ -583,7 +611,7 @@ export const FieldReviewTab: React.FC<Props> = ({
       if (frame !== null) { try { cancelAnimationFrame(frame); } catch { /* not a frame */ } }
       queued.clear();
     };
-  }, [load]);
+  }, [load, deviceType]);
 
   const deviceBySerial = useKeptMemo('field.bySerial', () => {
     const m = new Map<string, Device>();
@@ -707,7 +735,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     if (fetchedDateRangesRef.current.has(key)) return;
     let alive = true;
     setDateLoading(true);
-    fetchFieldEventsByDateRange(effRange.from || undefined, effRange.to || undefined, 'ALL')
+    fetchFieldEventsByDateRange(effRange.from || undefined, effRange.to || undefined, 'ALL', deviceType)
       .then((rows) => {
         if (!alive) return;
         fetchedDateRangesRef.current.add(key);
@@ -727,7 +755,7 @@ export const FieldReviewTab: React.FC<Props> = ({
   return () => {
       alive = false;
     };
-  }, [hasDateFilter, effRange.from, effRange.to]);
+  }, [hasDateFilter, effRange.from, effRange.to, reviewedReady, deviceType]);
 
   const dateScoped = useMemo(() => {
     if (!hasDateFilter) return scoped;
@@ -783,9 +811,11 @@ export const FieldReviewTab: React.FC<Props> = ({
   }, [scoped]);
   useEffect(() => {
     if (events && pendingReady && regionsReady && onPendingCountChange) {
-      onPendingCountChange(pendingByType);
+      if (deviceType === 'Sound Box') onPendingCountChange({ sb: pendingByType.sb });
+      else if (deviceType === 'POS Terminal') onPendingCountChange({ pos: pendingByType.pos });
+      else onPendingCountChange(pendingByType);
     }
-  }, [events, pendingReady, regionsReady, pendingByType, onPendingCountChange]);
+  }, [events, pendingReady, regionsReady, pendingByType, onPendingCountChange, deviceType]);
 
   const availableKinds = useMemo(() => {
     const defaultKinds: ViewKind[] =
@@ -1187,7 +1217,7 @@ export const FieldReviewTab: React.FC<Props> = ({
             <ExportCsvButton onExport={exportCsv} toast={triggerToast} title="Save the records that match the filters as a CSV file" />
             <button
               type="button"
-              onClick={load}
+              onClick={() => void load(reviewedReady || filter !== 'PENDING')}
               aria-label="Refresh"
               title="Refresh Merchant App Review records"
               className="group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl active:scale-[0.985] transition-all font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90"
@@ -1326,7 +1356,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                           : CAPSULE_COUNT_INACTIVE_CLS
                       }`}
                     >
-                      {counts[f].toLocaleString()}
+                      {f !== 'PENDING' && !reviewedReady ? (reviewedLoading ? '…' : '—') : counts[f].toLocaleString()}
                     </span>
                   </span>
                 </button>
