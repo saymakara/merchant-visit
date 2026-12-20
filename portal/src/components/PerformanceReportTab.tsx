@@ -6,7 +6,7 @@
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
   Store, TrendingDown, TrendingUp, Users,
@@ -77,6 +77,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [openBooth, setOpenBooth] = useState<string | null>(null);
+  const [boothQ, setBoothQ] = useState('');        // (20 Dec 2026) Booth Events: search booth, Tag, owner or staff
+  const [boothDay, setBoothDay] = useState('');    // (20 Dec 2026) Booth Events: one date ('' = all dates)
   const [lists, setLists] = useState<PerfLists>(perfView.lists);
   useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, staff, tab, lists }); }, [periodId, custom, branch, zoneLead, staff, tab, lists]);
 
@@ -156,9 +158,24 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const pdays: string[] = [];
     for (let d = period.pfrom; d <= period.pto; d = addDay(d)) pdays.push(d);
     return days.map((d, i) => ({
-      day: dayLong(d).slice(0, 6), Current: tot(data.daily, d), Previous: pdays[i] ? tot(data.pdaily, pdays[i]) : null,
+      day: dayLong(d).slice(0, 2), full: dayLong(d), Current: tot(data.daily, d), Previous: pdays[i] ? tot(data.pdaily, pdays[i]) : null,
     }));
   }, [data, period]);
+
+  // (20 Dec 2026) Booth Events: the dates in this period, and the booths after the search and the date filter
+  const boothDays = useMemo(() => Array.from(new Set((data?.booths || []).map((b) => b.day))).sort().reverse(), [data]);
+  const booths = useMemo(() => {
+    const q = boothQ.trim().toLowerCase();
+    return (data?.booths || []).filter((b) => (!boothDay || b.day === boothDay) && (!q ||
+      [b.name, b.tag, b.owner, ...b.members.flatMap((m) => [m.name, m.id, m.branch])].some((v) => String(v || '').toLowerCase().includes(q))));
+  }, [data, boothQ, boothDay]);
+  // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
+  const chartMax = useMemo(() => Math.max(1, ...chart.map((c) => c.Current || 0)), [chart]);
+  const barShade = (n: number) => {
+    const t = Math.min(1, Math.max(0, n / chartMax));
+    const lo = isLight ? [147, 197, 230] : [30, 64, 96], hi = isLight ? [11, 61, 92] : [92, 200, 255];
+    return `rgb(${lo.map((v, i) => Math.round(v + (hi[i] - v) * t)).join(',')})`;
+  };
 
   const exportExcel = () => {
     if (!data) return;
@@ -362,11 +379,21 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             {(w) => (
               <ComposedChart width={w} height={260} data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
+                <defs>
+                  {chart.map((c, i) => (
+                    <linearGradient key={i} id={`perfBar${i}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={barShade(c.Current || 0)} stopOpacity={1} />
+                      <stop offset="100%" stopColor={barShade(c.Current || 0)} stopOpacity={0.55} />
+                    </linearGradient>
+                  ))}
+                </defs>
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
+                <Tooltip labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Current" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="Current" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={28}>
+                  {chart.map((_c, i) => <Cell key={i} fill={`url(#perfBar${i})`} />)}
+                </Bar>
                 <Line dataKey="Previous" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={false} connectNulls />
               </ComposedChart>
             )}
@@ -480,6 +507,21 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         )}
 
         {tab === 'booth' && (
+          <div className="flex flex-col">
+          <div className="p-3 flex flex-wrap items-center gap-2">
+            <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 w-full sm:max-w-sm`}>
+              <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
+              <input value={boothQ} onChange={(e) => setBoothQ(e.target.value)} placeholder="Search booth, Tag, owner or staff" className="bg-transparent outline-none text-sm w-full" aria-label="Search booth events" />
+            </label>
+            <select value={boothDay} onChange={(e) => setBoothDay(e.target.value)} className={`${inset} rounded-lg px-3 py-2 text-sm`} aria-label="Booth date">
+              <option value="">All dates</option>
+              {boothDays.map((d) => <option key={d} value={d}>{dayLong(d)}</option>)}
+            </select>
+            {(boothQ || boothDay) && (
+              <button type="button" onClick={() => { setBoothQ(''); setBoothDay(''); }} className={`text-sm px-2 py-2 ${muted} hover:underline`}>Clear</button>
+            )}
+            <span className={`text-xs ${muted} sm:ml-auto`}>{booths.length} of {(data?.booths || []).length} booths</span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead><tr>
@@ -488,7 +530,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                 <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
               </tr></thead>
               <tbody>
-                {(data?.booths || []).map((b: PerfBooth) => {
+                {booths.map((b: PerfBooth) => {
                   const id = `${b.tag}|${b.day}`, open = openBooth === id;
                   return (
                     <React.Fragment key={id}>
@@ -522,10 +564,11 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                     </React.Fragment>
                   );
                 })}
-                {!(data?.booths || []).length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No booth events in this period.'}</td></tr>}
+                {!booths.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : (data?.booths || []).length ? 'No booth matches this search or date.' : 'No booth events in this period.'}</td></tr>}
               </tbody>
             </table>
             <p className={`px-4 py-3 text-[11px] ${muted}`}>A booth is its Booth Tag and date; its team is everyone who submitted that Booth Event. KHQR and visits count within each member's operation hours (a visit with the booth's Tag counts all day).</p>
+          </div>
           </div>
         )}
       </div>
