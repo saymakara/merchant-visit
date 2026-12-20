@@ -43,8 +43,8 @@ const zero: KrpCounts = { replaced: 0, new: 0, good: 0, competitor: 0, issue: 0,
 const KRP_CACHE_MS = 2 * 60 * 1000;
 type KrpCached = { at: number; data: KrpData; report: KrpReport; booths: BoothPlan | null; boothErr: string };
 const krpCache = new Map<string, KrpCached>();
-// (20 Dec 2026) the page always opens on Markets; only the date range is remembered.
-const krpView: { rangeId: RangeId; custom: { from: string; to: string } | null } = { rangeId: 'all', custom: null };
+// (20 Dec 2026) first open lands on Markets; after that the last tab and date range are remembered while the portal is open.
+const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'markets', rangeId: 'all', custom: null };
 const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
@@ -52,10 +52,10 @@ interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string
 export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
   const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  const [tab, setTab] = useState<TabId>('markets');
+  const [tab, setTab] = useState<TabId>(krpView.tab);
   const [rangeId, setRangeId] = useState<RangeId>(krpView.rangeId);
   const [custom, setCustom] = useState(() => krpView.custom || { from: todayPP().slice(0, 8) + '01', to: todayPP() });
-  useEffect(() => { Object.assign(krpView, { rangeId, custom }); }, [rangeId, custom]);
+  useEffect(() => { Object.assign(krpView, { tab, rangeId, custom }); }, [tab, rangeId, custom]);
   const [data, setData] = useState<KrpData | null>(null);
   const [report, setReport] = useState<KrpReport | null>(null);
   const [log, setLog] = useState<KrpLogRow[] | null>(null);
