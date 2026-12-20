@@ -170,10 +170,16 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       [b.name, b.tag, b.owner, ...b.members.flatMap((m) => [m.name, m.id, m.branch])].some((v) => String(v || '').toLowerCase().includes(q))));
   }, [data, boothQ, boothDay]);
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
-  const chartMax = useMemo(() => Math.max(1, ...chart.map((c) => c.Current || 0)), [chart]);
+  // Shade from the lowest normal working day (pale) to the highest day (strong blue).
+  const [chartMin, chartMax] = useMemo(() => {
+    const all = chart.map((c) => c.Current || 0), top = Math.max(0, ...all);
+    // Near-empty days (under a quarter of the top day) stay pale and don't stretch the scale.
+    const v = all.filter((n) => n >= top / 4 && n > 0);
+    return v.length ? [Math.min(...v), top] : [0, 1];
+  }, [chart]);
   const barShade = (n: number) => {
-    const t = Math.min(1, Math.max(0, n / chartMax));
-    const lo = isLight ? [147, 197, 230] : [30, 64, 96], hi = isLight ? [11, 61, 92] : [92, 200, 255];
+    const t = chartMax > chartMin ? Math.min(1, Math.max(0, (n - chartMin) / (chartMax - chartMin))) : 1;
+    const lo = isLight ? [171, 205, 234] : [44, 78, 110], hi = isLight ? [3, 74, 140] : [92, 200, 255];
     return `rgb(${lo.map((v, i) => Math.round(v + (hi[i] - v) * t)).join(',')})`;
   };
 
@@ -379,20 +385,12 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             {(w) => (
               <ComposedChart width={w} height={260} data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
-                <defs>
-                  {chart.map((c, i) => (
-                    <linearGradient key={i} id={`perfBar${i}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={barShade(c.Current || 0)} stopOpacity={1} />
-                      <stop offset="100%" stopColor={barShade(c.Current || 0)} stopOpacity={0.55} />
-                    </linearGradient>
-                  ))}
-                </defs>
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
                 <Tooltip labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Current" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={28}>
-                  {chart.map((_c, i) => <Cell key={i} fill={`url(#perfBar${i})`} />)}
+                <Bar dataKey="Current" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28}>
+                  {chart.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
                 </Bar>
                 <Line dataKey="Previous" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={false} connectNulls />
               </ComposedChart>
