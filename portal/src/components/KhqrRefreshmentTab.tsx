@@ -498,11 +498,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
           <div className="flex flex-col">
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead><tr><th className={th}>Market</th><th className={th}>Dates</th><th className={th}>Status</th><th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
+                <thead><tr><th className={th}>Market</th><th className={th}>Tag</th><th className={th}>Dates</th><th className={th}>Status</th><th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
                 <tbody>
                   {scheduleRows.slice(schedulePg.start, schedulePg.drawEnd).map(({ l, m }) => (
                     <tr key={l.id} className={`${rowLine} align-top`}>
-                      <td className={td}><div className="font-medium">{m?.name || `Market ${l.market_id}`}</div><div className={`text-[11px] font-mono ${muted}`}>{m?.tag}</div></td>
+                      <td className={`${td} font-medium`}>{m?.name || `Market ${l.market_id}`}</td>
+                      <td className={`${td} font-mono text-xs`}>{m?.tag || '—'}</td>
                       <td className={`${td} text-xs`}>{rangeLong(l.start_date, l.end_date)}</td>
                       <td className={td}><span className={statusPill(l.status)}>{l.status}</span></td>
                       <td className="px-3 py-2 text-sm">
@@ -522,7 +523,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       )}
                     </tr>
                   ))}
-                  {!scheduleRows.length && <tr><td colSpan={6} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
+                  {!scheduleRows.length && <tr><td colSpan={canEdit ? 7 : 6} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -740,9 +741,9 @@ const BoothPanel: React.FC<{
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead><tr>
-            <th className={th}>Booth</th><th className={th}>Owner</th><th className={th}>Location</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
-            <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={th}>Target</th>
-            <th className={`${th} text-right`}>Visits</th>{canEdit && <th className={th} />}
+            <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Owner</th><th className={th}>Location</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-center`}>Team</th>
+            <th className={`${th} text-center`}>KHQR New</th><th className={`${th} text-center`}>Replaced</th><th className={`${th} text-center`}>Visits</th>
+            <th className={`${th} text-center`}>Target</th>{canEdit && <th className={th} />}
           </tr></thead>
           <tbody>
             {rows.slice(pg.start, pg.drawEnd).map((b) => {
@@ -751,10 +752,8 @@ const BoothPanel: React.FC<{
             return (
               <React.Fragment key={b.id}>
                 <tr className={`${rowLine} cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/[0.03]'}`} onClick={() => setOpen(isOpen ? null : b.id)} aria-expanded={isOpen}>
-                  <td className={td}>
-                    <span className="font-medium">{b.name}</span>
-                    {b.tag && <span className={`ml-1.5 font-mono text-xs ${muted}`}>({b.tag})</span>}
-                  </td>
+                  <td className={`${td} font-medium`}>{b.name}</td>
+                  <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
                   <td className={td}>{boothOwnerLabel(b) || '—'}</td>
                   <td className={td}>{loc || '—'}</td>
                   <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
@@ -765,12 +764,13 @@ const BoothPanel: React.FC<{
                         d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-rose-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />)}
                     </div>
                   </td>
-                  <td className={`${td} text-right tabular-nums`}>{b.staff_ids.length}</td>
-                  <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
-                  <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
-                  <td className="px-3 py-2 text-sm min-w-[150px]">
+                  <td className={`${td} text-center tabular-nums`}>{b.staff_ids.length}</td>
+                  <td className={`${td} text-center tabular-nums`}>{b.qr_new}</td>
+                  <td className={`${td} text-center tabular-nums`}>{b.qr_rep}</td>
+                  <td className={`${td} text-center tabular-nums`}>{b.visits}</td>
+                  <td className="px-3 py-2 text-sm text-center min-w-[150px]">
                     {pr == null ? <span className={muted}>—</span> : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-center gap-2">
                         <div className={`h-2 flex-1 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}>
                           <div className={`h-full rounded-full ${pr >= 1 ? 'bg-emerald-500' : 'bg-[#0B3D5C] dark:bg-[#5cc8ff]'}`} style={{ width: `${Math.min(100, pr * 100)}%` }} />
                         </div>
@@ -778,7 +778,6 @@ const BoothPanel: React.FC<{
                       </div>
                     )}
                   </td>
-                  <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
                   {canEdit && (
                     <td className={`${td} text-right`} onClick={(e) => e.stopPropagation()}>
                       <button type="button" aria-label={`Edit ${b.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => onEdit(b)}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
@@ -788,7 +787,7 @@ const BoothPanel: React.FC<{
                 </tr>
                 {isOpen && (
                   <tr className={isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}>
-                    <td colSpan={canEdit ? 11 : 10} className="px-4 py-3">
+                    <td colSpan={canEdit ? 12 : 11} className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5 mb-3">
                         {b.days.map((d) => (
                           <span key={d.day} className={`${boothPill(d.status)} gap-1`}>{dayLong(d.day)} · {d.status}{d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}</span>
@@ -816,7 +815,7 @@ const BoothPanel: React.FC<{
               </React.Fragment>
             );
           })}
-            {!rows.length && <tr><td colSpan={canEdit ? 11 : 10} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={canEdit ? 12 : 11} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
           </tbody>
         </table>
       </div>
