@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, Building2, CalendarRange, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
+  AlertTriangle, Building2, CalendarRange, Check, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
   Search, Store, Trash2, X,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
@@ -652,7 +652,8 @@ const ScheduleModal: React.FC<{
   const picked = new Set(line.staff_ids || []);
   const staff = data.staff.filter((s) => s.active || picked.has(s.id));
   const shown = staff.filter((s) => !q.trim() || `${s.name} ${s.id} ${s.branch || ''} ${s.zone_lead || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const marketsShown = data.markets.filter((m) => (m.active || m.id === line.market_id) && (!mq.trim() || `${m.name} ${m.tag}`.toLowerCase().includes(mq.trim().toLowerCase())));
+  const selectedMarket = data.markets.find((m) => m.id === line.market_id);
+  const marketsShown = data.markets.filter((m) => (m.active || m.id === line.market_id) && (!mq.trim() || `${m.name} ${m.name_kh || ''} ${m.tag}`.toLowerCase().includes(mq.trim().toLowerCase())));
   const toggle = (id: string) => setLine((l) => {
     const s = new Set(l?.staff_ids || []);
     if (s.has(id)) s.delete(id); else s.add(id);
@@ -661,12 +662,36 @@ const ScheduleModal: React.FC<{
   return (
     <Modal title={line.id ? 'Edit Schedule' : 'Add Schedule'} onClose={onClose} isLight={isLight}>
       <div className="flex flex-col gap-3">
-        <label className="flex flex-col text-xs gap-1">Market *
-          <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="Type to find a market" className={`${inset} rounded-lg px-2.5 py-2 text-sm`} />
-          <select size={5} value={line.market_id ? String(line.market_id) : ''} onChange={(e) => setLine((l) => ({ ...l, market_id: Number(e.target.value) }))} className={`${inset} rounded-lg px-2 py-1 text-sm`}>
-            {marketsShown.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.tag}</option>)}
-          </select>
-        </label>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs">
+            Market * {selectedMarket && <span className={muted}>({selectedMarket.name} · {selectedMarket.tag})</span>}
+          </span>
+          <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="Type to find a market" aria-label="Search market" className={`${inset} rounded-lg px-2.5 py-2 text-sm`} />
+          <div role="listbox" aria-label="Market" className={`max-h-40 overflow-y-auto rounded-lg border ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            {marketsShown.map((m) => {
+              const active = line.market_id === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => setLine((l) => ({ ...l, market_id: m.id }))}
+                  className={`w-full text-left flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer transition-colors ${
+                    active
+                      ? isLight ? 'bg-[#E3EEF6] text-[#002F4A] font-semibold' : 'bg-white/15 text-white font-semibold'
+                      : isLight ? 'hover:bg-slate-50' : 'hover:bg-white/5'
+                  }`}
+                >
+                  <Check className={`w-3.5 h-3.5 shrink-0 ${active ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
+                  <span className="flex-1 truncate">{m.name}</span>
+                  <span className={`text-[11px] font-mono shrink-0 ${muted}`}>{m.tag}</span>
+                </button>
+              );
+            })}
+            {!marketsShown.length && <p className={`px-3 py-4 text-sm ${muted}`}>No markets found.</p>}
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col text-xs gap-1">Start date *<input type="date" value={line.start_date || ''} onChange={(e) => setLine((l) => ({ ...l, start_date: e.target.value }))} className={`${inset} rounded-lg px-2.5 py-2 text-sm`} /></label>
           <label className="flex flex-col text-xs gap-1">End date *<input type="date" value={line.end_date || ''} min={line.start_date} onChange={(e) => setLine((l) => ({ ...l, end_date: e.target.value }))} className={`${inset} rounded-lg px-2.5 py-2 text-sm`} /></label>
