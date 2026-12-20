@@ -76,7 +76,7 @@ export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamL
       {KPI_LEVEL_LABEL[level]}
     </span>
     {teamLead && (
-      <span title={`Team lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
+      <span title={`Team lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.map((b) => (b === 'OP_HALL' ? '100 Operational Hall' : b)).join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
         className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${teamLead.active ? 'bg-[#002F4A]/5 text-[#002F4A] border-[#002F4A]/20' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
         Team lead · {teamLead.branchIds.length} {teamLead.branchIds.length === 1 ? 'Branch' : 'Branches'}
       </span>
@@ -115,7 +115,12 @@ export const MvKpiRoleDialog: React.FC<{
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const sortedBranches = useMemo(
-    () => branches.filter((b) => String(b.id) !== '100').sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
+    () => [
+      { id: 'OP_HALL', code: '100', name: 'Operational Hall', staff: [] as string[] },
+      ...branches
+        .filter((b) => String(b.id) !== '100' && String(b.id) !== 'OP_HALL')
+        .sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
+    ],
     [branches]
   );
   useEffect(() => {
@@ -231,7 +236,7 @@ export const MvKpiRoleDialog: React.FC<{
                     <button key={bid} type="button" aria-pressed={on}
                       onClick={() => setF({ ...f, tlBranches: on ? f.tlBranches.filter((x) => x !== bid) : [...f.tlBranches, bid] })}
                       className={`px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition ${on ? 'bg-[#002F4A] border-[#002F4A] text-white font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'}`}>
-                      {bid} · {b.name}
+                      {b.code || bid} · {b.name}
                     </button>
                   );
                 })}
