@@ -37,6 +37,7 @@ import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS, ACCORDION_EXPAND_VARIANTS } from '.
 import {
   PillMotion,
   CAPSULE_TRACK_CLS,
+  CAPSULE_TRACK_COMPACT_CLS,
   CAPSULE_PILL_CLS,
   CAPSULE_BTN_ACTIVE_CLS,
   CAPSULE_BTN_INACTIVE_CLS,
@@ -4563,25 +4564,26 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const branchTabCount = statusFilteredBranches.length;
   const matrixDayCount = matrixDays.length;
   const matrixTabItems = useMemo<InstantTabItem<MatrixTabKey>[]>(() => {
-    const tab = (id: MatrixTabKey, Icon: typeof Users, onCls: string, label: string, badge: React.ReactNode): InstantTabItem<MatrixTabKey> => ({
+    const tab = (id: MatrixTabKey, Icon: typeof Users, onCls: string, label: string, badge: React.ReactNode, title?: string): InstantTabItem<MatrixTabKey> => ({
       id,
+      title,
       render: (active) => (
         <>
-          <Icon className={`w-3.5 h-3.5 relative z-10 transition-colors ${onCls}`} aria-hidden />
+          <Icon className={`w-3 h-3 relative z-10 transition-colors ${onCls}`} aria-hidden />
           <span className="relative z-10">{label}</span>
-          <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
+          <span className={`relative z-10 text-[9.5px] px-1 py-0 rounded-full font-figure tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
             {badge}
           </span>
         </>
       ),
     });
     return [
-      tab('staff', Users, 'text-sky-600', 'KPI by Staff', staffTabCount),
-      tab('branch', Building2, 'text-emerald-600', 'KPI by Branch', branchTabCount),
-      tab('staff_monthly', Users, 'text-teal-600', 'Staff Monthly KPI', monthlyMatrixYear),
-      tab('branch_monthly', Building2, 'text-cyan-600', 'Branch Monthly KPI', monthlyMatrixYear),
-      tab('staff_daily', Calendar, 'text-amber-500', isTaskMode ? 'Staff Daily Tasks' : 'Staff Daily Points', `1–${matrixDayCount}d`),
-      tab('branch_daily', Calendar, 'text-indigo-600', isTaskMode ? 'Branch Daily Tasks' : 'Branch Daily Points', `1–${matrixDayCount}d`),
+      tab('staff', Users, 'text-sky-600', 'Staff', staffTabCount, 'KPI by Staff'),
+      tab('branch', Building2, 'text-emerald-600', 'Branch', branchTabCount, 'KPI by Branch'),
+      tab('staff_monthly', Users, 'text-teal-600', 'Staff Monthly', monthlyMatrixYear, 'Staff Monthly KPI'),
+      tab('branch_monthly', Building2, 'text-cyan-600', 'Branch Monthly', monthlyMatrixYear, 'Branch Monthly KPI'),
+      tab('staff_daily', Calendar, 'text-amber-500', 'Staff Daily', `1–${matrixDayCount}d`, isTaskMode ? 'Staff Daily Tasks' : 'Staff Daily Points'),
+      tab('branch_daily', Calendar, 'text-indigo-600', 'Branch Daily', `1–${matrixDayCount}d`, isTaskMode ? 'Branch Daily Tasks' : 'Branch Daily Points'),
     ];
   }, [staffTabCount, branchTabCount, monthlyMatrixYear, matrixDayCount, isTaskMode]);
   // All / Phnom Penh / Special Shift
@@ -7090,7 +7092,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         >
 
           {/* Section 7 Header Bar */}
-          <div className="px-5 py-3.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#002F4A] text-white flex items-center justify-center shrink-0 shadow-2xs">
                 <BarChart3 className="w-4 h-4" />
@@ -7108,8 +7110,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   onChange={handleTableModeChange}
                   items={matrixTabItems}
                   ariaLabel="Matrix mode"
-                  trackCls={`${CAPSULE_TRACK_CLS} text-[11px] shrink-0 whitespace-nowrap`}
-                  btnCls="group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors"
+                  trackCls={`${CAPSULE_TRACK_COMPACT_CLS} text-[10.5px] shrink-0 whitespace-nowrap`}
+                  btnCls="group relative inline-flex items-center gap-1 px-2 py-1 rounded-full cursor-pointer transition-colors"
                   layoutId="kpi-table-mode-pill"
                   transition={SPRING}
                 />
