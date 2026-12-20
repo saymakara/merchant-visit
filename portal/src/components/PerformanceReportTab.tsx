@@ -459,13 +459,14 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
+                  <th className={`${th} text-right`}>No.</th><th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
                   {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
                   <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
                 </tr></thead>
                 <tbody>
-                  {byBranch.slice(branchPg.start, branchPg.drawEnd).map((b) => (
+                  {byBranch.slice(branchPg.start, branchPg.drawEnd).map((b, i) => (
                     <tr key={b.branch} className={rowLine}>
+                      <td className={`${td} text-right tabular-nums ${muted}`}>{branchPg.start + i + 1}</td>
                       <td className={`${td} font-medium`}>{b.branch}</td>
                       <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
                       {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
@@ -473,7 +474,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
                     </tr>
                   ))}
-                  {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
+                  {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -492,13 +493,14 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={th}>Staff</th><th className={th}>Branch</th>
+                  <th className={`${th} text-right`}>No.</th><th className={th}>Staff</th><th className={th}>Branch</th>
                   {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
                   <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
                 </tr></thead>
                 <tbody>
-                  {staffRows.slice(staffPg.start, staffPg.drawEnd).map((s) => (
+                  {staffRows.slice(staffPg.start, staffPg.drawEnd).map((s, i) => (
                     <tr key={s.id} className={rowLine}>
+                      <td className={`${td} text-right tabular-nums ${muted}`}>{staffPg.start + i + 1}</td>
                       <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
                       <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.zone_lead || '—'}</div></td>
                       {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
@@ -506,7 +508,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       <td className={`${td} text-right`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
                     </tr>
                   ))}
-                  {!staffRows.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No staff found.'}</td></tr>}
+                  {!staffRows.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No staff found.'}</td></tr>}
                 </tbody>
               </table>
             </div>

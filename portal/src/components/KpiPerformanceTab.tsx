@@ -6932,7 +6932,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           style={{ '--silk-i': view === 'all' ? 7 : 4 } as React.CSSProperties}
           aria-label="Overall Performance by Period"
         >
-          <div className="px-5 py-3.5 border-b border-slate-200/90 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#002F4A] border border-sky-100 flex items-center justify-center shrink-0 shadow-2xs">
                 <Calendar className="w-4 h-4" />
@@ -7062,7 +7062,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           </div>
           </div>
           {granularity === 'daily' && timelineSeries.length > 10 && (
-            <div className="px-5 py-2.5 border-t border-slate-200/80 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="px-5 py-2.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-500 font-medium">
                 Showing <strong className="text-slate-800">{timelineExpanded ? Math.min(30, timelineSeries.length) : Math.min(10, timelineSeries.length)}</strong> of{' '}
                 <strong className="text-slate-800">{Math.min(30, timelineSeries.length)}</strong> days
@@ -7090,7 +7090,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         >
 
           {/* Section 7 Header Bar */}
-          <div className="px-5 py-3.5 border-b border-slate-200/90 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#002F4A] text-white flex items-center justify-center shrink-0 shadow-2xs">
                 <BarChart3 className="w-4 h-4" />
@@ -7148,7 +7148,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           </div>
 
           {/* Sub-bar with Date picker / Work days badge or Target info */}
-          <div className="px-5 py-2.5 bg-slate-50/40 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="px-5 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5 text-xs">
             {(tableMode === 'branch' && branchSubView === 'daily') || (tableMode === 'staff' && staffSubView === 'daily') ? (
               <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0 justify-between">
                 <div className="inline-flex items-center gap-0.5 bg-slate-100 rounded-lg p-0.5 border border-slate-200/90 shadow-2xs">
