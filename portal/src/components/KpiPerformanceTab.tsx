@@ -5732,10 +5732,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               <button
                 type="button"
                 onClick={() => setShowSubCategories((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs border shadow-2xs cursor-pointer bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200/90 transition"
+                title={showSubCategories ? 'Hide sub-category tasks' : `Show ${subCategoryBreakdown.length} sub-category tasks (${activeSubCategoryCount} active)`}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-medium text-[11px] border shadow-2xs cursor-pointer bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/90 transition"
               >
-                <span>{showSubCategories ? 'Hide sub-category tasks' : `Show ${subCategoryBreakdown.length} sub-category tasks (${activeSubCategoryCount} active)`}</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showSubCategories ? 'rotate-180' : ''}`} />
+                <span>{showSubCategories ? 'Hide sub-tasks' : `Sub-tasks (${activeSubCategoryCount}/${subCategoryBreakdown.length})`}</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${showSubCategories ? 'rotate-180' : ''}`} />
               </button>
             </div>
           </div>
@@ -7396,7 +7397,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       <option value="ALL">All Zone Leads ({teamLeads.length})</option>
                       {teamLeads.map((tl) => (
                         <option key={tl.staffId} value={tl.staffId}>
-                          {tl.staffName || tl.staffId} ({tl.branchIds.length} br)
+                          {tl.staffName || tl.staffId} ({tl.branchIds.length} {tl.branchIds.length === 1 ? 'Branch' : 'Branches'})
                         </option>
                       ))}
                     </InstantSelect>
