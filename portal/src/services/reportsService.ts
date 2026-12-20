@@ -127,9 +127,10 @@ export interface KrpMarket {
   updated_at?: string; updated_by?: string | null;
 }
 export type KrpStatus = 'Scheduled' | 'In Progress' | 'Completed';
+export interface KrpScheduleDay { day: string; submitted: number; status: BoothStatus }
 export interface KrpScheduleLine {
   id: number; market_id: number; start_date: string; end_date: string; staff_ids: string[]; note: string | null;
-  status: KrpStatus; updated_at?: string; updated_by?: string | null;
+  status: KrpStatus; days?: KrpScheduleDay[]; updated_at?: string; updated_by?: string | null;
 }
 export interface KrpStaff { id: string; name: string; branch: string | null; supervisor: string | null; active: boolean; zone_lead: string | null }
 export interface KrpData { today: string; can_edit: boolean; markets: KrpMarket[]; schedule: KrpScheduleLine[]; staff: KrpStaff[] }

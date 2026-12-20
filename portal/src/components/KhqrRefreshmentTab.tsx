@@ -505,7 +505,34 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       <td className={`${td} font-medium`}>{m?.name || `Market ${l.market_id}`}</td>
                       <td className={`${td} font-mono text-xs`}>{m?.tag || '—'}</td>
                       <td className={`${td} text-xs`}>{rangeLong(l.start_date, l.end_date)}</td>
-                      <td className={td}><span className={statusPill(l.status)}>{l.status}</span></td>
+                      <td className={td}>
+                        <span className={statusPill(l.status)}>{l.status}</span>
+                        {(() => {
+                          const days = l.days && l.days.length
+                            ? l.days
+                            : (() => {
+                                const out: Array<{ day: string; submitted: number; status: BoothStatus }> = [];
+                                const today = data?.today || todayPP();
+                                for (let d = l.start_date, n = 0; d && l.end_date && d <= l.end_date && n < 93; d = addDaysYmd(d, 1), n++) {
+                                  out.push({ day: d, submitted: 0, status: d > today ? 'Scheduled' : d === today ? 'In Progress' : 'Missed' });
+                                }
+                                return out;
+                              })();
+                          return days.length > 0 ? (
+                            <div className="flex flex-wrap gap-0.5 mt-1 max-w-[180px]" aria-label="Days">
+                              {days.map((d) => (
+                                <span
+                                  key={d.day}
+                                  title={`${dayLong(d.day)} · ${d.status}${d.submitted ? ` · ${d.submitted} ${d.submitted === 1 ? 'entry' : 'entries'}` : ''}`}
+                                  className={`w-2.5 h-2.5 rounded-sm ${
+                                    d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-rose-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          ) : null;
+                        })()}
+                      </td>
                       <td className="px-3 py-2 text-sm">
                         <div className="flex flex-wrap gap-1 max-w-[520px]">
                           {l.staff_ids.map((id) => {
