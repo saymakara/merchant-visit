@@ -412,16 +412,19 @@ const fmtInt = (n: number) => NF_INT.format(n);
  * (3 Dec 2026) Search: digits only = a Staff ID or a branch code (matches from the start: "105" finds branch 105 and
  * Staff IDs starting 105); anything else = name, ID, branch or position containing the text.
  */
+const OP_HALL_BRANCH_ID = 'OP_HALL';
+const isOperationalHallName = (s?: string | null): boolean => /^operational\s+hall$/i.test(String(s || '').trim());
+
 const isCodeQuery = (q: string) => /^\d+$/.test(q);
 function matchStaffQuery(q: string, s: { staffId?: string; staffName?: string; branchId?: string; branchName?: string; position?: string }): boolean {
   if (!q) return true;
-  if (isCodeQuery(q)) return String(s.staffId || '').startsWith(q) || String(s.branchId || '').startsWith(q);
-  return `${s.staffId || ''} ${s.staffName || ''} ${s.branchId || ''} ${s.branchName || ''} ${s.position || ''}`.toLowerCase().includes(q);
+  if (isCodeQuery(q)) return String(s.staffId || '').startsWith(q) || String(fmtBranchCode(s.branchId)).startsWith(q);
+  return `${s.staffId || ''} ${s.staffName || ''} ${fmtBranchCode(s.branchId)} ${s.branchName || ''} ${s.position || ''}`.toLowerCase().includes(q);
 }
 function matchBranchQuery(q: string, branchId: string, branchName: string): boolean {
   if (!q) return true;
-  if (isCodeQuery(q)) return String(branchId || '').startsWith(q);
-  return `${branchId} ${branchName}`.toLowerCase().includes(q);
+  if (isCodeQuery(q)) return String(fmtBranchCode(branchId)).startsWith(q);
+  return `${fmtBranchCode(branchId)} ${branchName}`.toLowerCase().includes(q);
 }
 
 function cleanBranchName(name: string, _stripSuffix = false): string {
@@ -431,6 +434,7 @@ function cleanBranchName(name: string, _stripSuffix = false): string {
   if (!base || base.toLowerCase() === 'unassigned') return 'Unassigned';
   if (/^head\s*office(\s+branch)?$/i.test(base)) return 'Head Office'; // (3 Dec 2026) Head Office is not a branch
   if (/^special\s+shift$/i.test(base)) return 'Special Shift'; // (3 Dec 2026) nor is Special Shift (code 100)
+  if (isOperationalHallName(base)) return 'Operational Hall'; // (20 Dec 2026) Operational Hall stays separate from Head Office (code 100)
   if (/^Branch\s+\d+/i.test(base) || /\bbranch$/i.test(base)) {
     return base;
   }
@@ -439,9 +443,10 @@ function cleanBranchName(name: string, _stripSuffix = false): string {
 
 function fmtBranchLabel(branchId: string, branchName: string, _short = false): string {
   const clean = cleanBranchName(branchName);
-  if (!branchId || branchId === 'UNASSIGNED') return clean;
-  if (clean.endsWith(`(${branchId})`)) return clean;
-  return `${clean} (${branchId})`;
+  const code = fmtBranchCode(branchId);
+  if (!code || code === '—') return clean;
+  if (clean.endsWith(`(${code})`)) return clean;
+  return `${clean} (${code})`;
 }
 
 /**
@@ -456,12 +461,14 @@ function splitBranchText(text?: string | null): { code: string; name: string } {
 
 /** the small line under a branch name: its code; a unit with no code (e.g. Regional Support): "No branch code" */
 function branchCodeLine(id?: string | null, name?: string | null): string {
+  if (id === OP_HALL_BRANCH_ID) return '100';
   if (id && id !== 'UNASSIGNED' && id.toLowerCase() !== 'unassigned') return id;
   const n = String(name || '').trim();
   return n && n.toLowerCase() !== 'unassigned' ? 'No branch code' : 'Unassigned';
 }
 
 function fmtBranchCode(id?: string | null): string {
+  if (id === OP_HALL_BRANCH_ID) return '100';
   if (!id || id === 'UNASSIGNED' || id.toLowerCase() === 'unassigned') return '—';
   return id;
 }
@@ -1609,6 +1616,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const branchNameMap = useMemo(() => {
     const m = new Map<string, string>();
     m.set('100', 'Head Office');
+    m.set(OP_HALL_BRANCH_ID, 'Operational Hall');
     branches.forEach((b) => m.set(String(b.id), cleanBranchName(b.name)));
     return m;
   }, [branches]);
@@ -1635,7 +1643,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (!active) return;
       const empId = String(empIdRaw || '').trim();
       const name = String(nameRaw || '').trim();
-      const branchId = String(branchIdRaw || '').trim();
+      const rawBranchId = String(branchIdRaw || '').trim();
+      const branchId = (!rawBranchId || rawBranchId === '100') && isOperationalHallName(branchNameRaw)
+        ? OP_HALL_BRANCH_ID
+        : rawBranchId;
       if (!empId && !name) return;
 
       const isManagement = isStaffManagementExempt(empId, name, exemptSet);
@@ -2541,10 +2552,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       lead,
       branchSet,
       memberSet,
-      matchesBranch: (branchId: string) => branchSet.has(String(branchId || '').trim()),
-      matchesStaff: (staffId: string, branchId: string) =>
-        branchSet.has(String(branchId || '').trim()) ||
-        memberSet.has(String(staffId || '').trim().toLowerCase()),
+      matchesBranch: (branchId: string) => {
+        const id = String(branchId || '').trim();
+        return branchSet.has(id) || (id === OP_HALL_BRANCH_ID && branchSet.has('100'));
+      },
+      matchesStaff: (staffId: string, branchId: string) => {
+        const id = String(branchId || '').trim();
+        return (
+          branchSet.has(id) ||
+          (id === OP_HALL_BRANCH_ID && branchSet.has('100')) ||
+          memberSet.has(String(staffId || '').trim().toLowerCase())
+        );
+      },
     };
   }, [zoneLeadFilter, teamLeads]);
 
@@ -3538,7 +3557,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const rows = sortedDailyBranchRows.map((r, i) => [
       i + 1,
       r.branchName,
-      r.branchId,
+      fmtBranchCode(r.branchId),
       ...r.days.map((d) => d.count),
       r.monthTotalTasks,
       r.dailyAvg,
@@ -3729,7 +3748,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       r.position || '—',
       r.isManagement ? 'Management' : 'Field Officer',
       cleanBranchName(r.branchName),
-      r.branchId,
+      fmtBranchCode(r.branchId),
       ...r.days.map((d) => d.count),
       r.monthTotalTasks,
       r.dailyAvg,
@@ -4483,14 +4502,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const rows = sortedMonthlyRows.map((r, i) =>
       isBr
         ? [
-            i + 1, cleanBranchName(r.name), r.branchId, r.staffCount,
+            i + 1, cleanBranchName(r.name), fmtBranchCode(r.branchId), r.staffCount,
             ...r.cells.map((c) => c.val),
             r.total, r.avgPerMonth, r.targetPerMonth, `${r.targetPct}%`, r.rating,
           ]
         : [
             i + 1, r.name, r.id, r.subLabel || 'MS Officer',
             r.isManagement ? 'Management' : 'Field Officer',
-            cleanBranchName(r.branchName), r.branchId,
+            cleanBranchName(r.branchName), fmtBranchCode(r.branchId),
             ...r.cells.map((c) => c.val),
             r.total, r.avgPerMonth,
             r.isManagement ? '—' : r.targetPerMonth,
@@ -4729,7 +4748,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       statusFilteredBranches.map((b, i) => {
         const tm = activeTaskMeta ? getTaskMetric(b.raw, activeTaskMeta.code, ruleMap) : null;
         return [
-          i + 1, cleanBranchName(b.branchName), b.branchId, b.staffCount,
+          i + 1, cleanBranchName(b.branchName), fmtBranchCode(b.branchId), b.staffCount,
           ...(tm ? [tm.count, tm.points] : []),
           b.posTasks, b.posPoints, b.sbTasks, b.sbPoints,
           b.khqrTasks, b.khqrMaterials, b.khqrPoints, b.ccTasks, b.ccPoints, b.mvTasks, b.mvPoints, b.boothTasks, b.boothPoints, b.totalTasks, b.ptsPerStaff, b.totalPoints, `${b.targetPct}%`, b.rating,
@@ -4752,7 +4771,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       statusFilteredStaff.map((s, i) => {
         const tm = activeTaskMeta ? getTaskMetric(s, activeTaskMeta.code, ruleMap) : null;
         return [
-          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
+          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), fmtBranchCode(s.branchId),
           ...(tm ? [tm.count, tm.points] : []),
           s.posInstall, s.posReplace, s.posBattery, Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0, s.posPoints,
           s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint, s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
@@ -5308,6 +5327,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               >
                 <option value="">All branches</option>
                 <option value="100">Head Office (100)</option>
+                {regionView !== 'SS' && <option value={OP_HALL_BRANCH_ID}>Operational Hall (100)</option>}
                 {sortedBranches.filter((b) => String(b.id) !== '100').map((b) => (
                   <option key={b.id} value={b.id}>{fmtBranchLabel(String(b.id), b.name)}</option>
                 ))}
@@ -7693,7 +7713,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                       </td>
                                       <td
                                         className="sticky left-[320px] bg-white group-hover:bg-slate-50 z-10 px-1.5 py-2 text-center font-mono text-xs text-slate-600 shadow-[2px_0_5px_rgba(15,23,42,0.06)] border-r border-slate-200/70 font-normal w-[56px] min-w-[56px]"
-                                        title={`${row.branchId} - ${cleanBranchName(row.branchName)}`}
+                                        title={`${fmtBranchCode(row.branchId)} - ${cleanBranchName(row.branchName)}`}
                                       >
                                         {fmtBranchCode(row.branchId)}
                                       </td>
@@ -8435,7 +8455,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           </td>
                           <td
                             className="sticky left-[320px] bg-white group-hover:bg-slate-50 z-10 px-2 py-2 text-center font-mono text-xs text-slate-600 shadow-[2px_0_4px_rgba(0,0,0,0.06)] border-r border-slate-200/70 font-normal w-[56px] min-w-[56px] max-w-[56px]"
-                            title={`${row.branchId} - ${cleanBranchName(row.branchName)}`}
+                            title={`${fmtBranchCode(row.branchId)} - ${cleanBranchName(row.branchName)}`}
                           >
                             {fmtBranchCode(row.branchId)}
                           </td>
@@ -8450,15 +8470,15 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             let tooltip = '';
                             if (isHol) {
                               tooltip = hasTasks
-                                ? `🎉 ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                ? `🎉 ${row.staffName} (ID: ${row.staffId}) · Branch ${fmtBranchCode(row.branchId)}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
                                 : `🎉 0 tasks · 🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday)`;
                             } else if (isWk) {
                               tooltip = hasTasks
-                                ? `⚠️ ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                ? `⚠️ ${row.staffName} (ID: ${row.staffId}) · Branch ${fmtBranchCode(row.branchId)}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
                                 : `Weekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)`;
                             } else {
                               tooltip = d.raw
-                                ? `${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit}\nPOS: ${d.raw.posTasks} · SB: ${d.raw.sbTasks} · KHQR: ${d.raw.khqrTasks} · CC: ${d.raw.ccTasks}${mvBoothNote(d.raw)}`
+                                ? `${row.staffName} (ID: ${row.staffId}) · Branch ${fmtBranchCode(row.branchId)}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit}\nPOS: ${d.raw.posTasks} · SB: ${d.raw.sbTasks} · KHQR: ${d.raw.khqrTasks} · CC: ${d.raw.ccTasks}${mvBoothNote(d.raw)}`
                                 : `${row.staffName} · ${d.isoDay} (${dayMeta?.dayOfWeek}): 0 tasks`;
                             }
 
