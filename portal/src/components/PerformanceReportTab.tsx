@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
+import { Pager } from './Pager';
 import {
   PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
   type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
 import { todayPP } from '../utils/time';
+import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
 type TabId = 'product' | 'branch' | 'staff' | 'booth';
@@ -169,6 +171,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     return (data?.booths || []).filter((b) => (!boothDay || b.day === boothDay) && (!q ||
       [b.name, b.tag, b.owner, ...b.members.flatMap((m) => [m.name, m.id, m.branch])].some((v) => String(v || '').toLowerCase().includes(q))));
   }, [data, boothQ, boothDay]);
+  const branchPg = usePager(byBranch.length, [period.from, period.to, branch, zoneLead, staff], tab);
+  const staffPg = usePager(staffRows.length, [period.from, period.to, branch, zoneLead, staff, search], tab);
+  const boothPg = usePager(booths.length, [period.from, period.to, branch, zoneLead, staff, boothQ, boothDay], tab);
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
   // Shade from the lowest normal working day (pale) to the highest day (strong blue).
   const [chartMin, chartMax] = useMemo(() => {
@@ -450,26 +455,29 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         )}
 
         {tab === 'branch' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead><tr>
-                <th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
-                {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
-                <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
-              </tr></thead>
-              <tbody>
-                {byBranch.map((b) => (
-                  <tr key={b.branch} className={rowLine}>
-                    <td className={`${td} font-medium`}>{b.branch}</td>
-                    <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                    {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
-                    <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
-                    <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
-                  </tr>
-                ))}
-                {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
-              </tbody>
-            </table>
+          <div className="flex flex-col">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr>
+                  <th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
+                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                </tr></thead>
+                <tbody>
+                  {byBranch.slice(branchPg.start, branchPg.drawEnd).map((b) => (
+                    <tr key={b.branch} className={rowLine}>
+                      <td className={`${td} font-medium`}>{b.branch}</td>
+                      <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
+                      <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
+                    </tr>
+                  ))}
+                  {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 4} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pager pg={branchPg} label="branches" />
           </div>
         )}
 
@@ -489,7 +497,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                   <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
                 </tr></thead>
                 <tbody>
-                  {staffRows.map((s) => (
+                  {staffRows.slice(staffPg.start, staffPg.drawEnd).map((s) => (
                     <tr key={s.id} className={rowLine}>
                       <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
                       <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.zone_lead || '—'}</div></td>
@@ -502,80 +510,82 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                 </tbody>
               </table>
             </div>
+            <Pager pg={staffPg} label="staff" />
           </div>
         )}
 
         {tab === 'booth' && (
           <div className="flex flex-col">
-          <div className="p-3 flex flex-wrap items-center gap-2">
-            <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 w-full sm:max-w-sm`}>
-              <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
-              <input value={boothQ} onChange={(e) => setBoothQ(e.target.value)} placeholder="Search booth, Tag, owner or staff" className="bg-transparent outline-none text-sm w-full" aria-label="Search booth events" />
-            </label>
-            <select value={boothDay} onChange={(e) => setBoothDay(e.target.value)} className={`${inset} rounded-lg px-3 py-2 text-sm`} aria-label="Booth date">
-              <option value="">All dates</option>
-              {boothDays.map((d) => <option key={d} value={d}>{dayLong(d)}</option>)}
-            </select>
-            {(boothQ || boothDay) && (
-              <button type="button" onClick={() => { setBoothQ(''); setBoothDay(''); }} className={`text-sm px-2 py-2 ${muted} hover:underline`}>Clear</button>
-            )}
-            <span className={`text-xs ${muted} sm:ml-auto`}>{booths.length} of {(data?.booths || []).length} booths</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead><tr>
-                <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
-                <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
-                <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
-              </tr></thead>
-              <tbody>
-                {booths.map((b: PerfBooth) => {
-                  const id = `${b.tag}|${b.day}`, open = openBooth === id;
-                  return (
-                    <React.Fragment key={id}>
-                      <tr className={`${rowLine} cursor-pointer`} onClick={() => setOpenBooth(open ? null : id)} aria-expanded={open}>
-                        <td className={td}>
-                          <div className="flex items-center gap-1.5 font-medium">{open ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <ChevronRight className="w-4 h-4" aria-hidden="true" />}{b.name}</div>
-                          {b.owner && <div className={`text-[11px] pl-5 ${muted}`}>{b.owner}</div>}
-                        </td>
-                        <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
-                        <td className={td}>{dayLong(b.day)}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
-                        <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
-                        <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits}</td>
-                      </tr>
-                      {open && b.members.map((m) => (
-                        <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
-                          <td className={`${td} pl-9`}><div>{m.name}</div><div className={`text-[11px] ${muted}`}>{m.id} · {m.branch}</div></td>
-                          <td className={td} />
-                          <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
-                          <td className={td} />
-                          <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
-                          <td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
-                          <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
-                          <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
-                          <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
-                          <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits}</td>
+            <div className="p-3 flex flex-wrap items-center gap-2">
+              <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 w-full sm:max-w-sm`}>
+                <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
+                <input value={boothQ} onChange={(e) => setBoothQ(e.target.value)} placeholder="Search booth, Tag, owner or staff" className="bg-transparent outline-none text-sm w-full" aria-label="Search booth events" />
+              </label>
+              <select value={boothDay} onChange={(e) => setBoothDay(e.target.value)} className={`${inset} rounded-lg px-3 py-2 text-sm`} aria-label="Booth date">
+                <option value="">All dates</option>
+                {boothDays.map((d) => <option key={d} value={d}>{dayLong(d)}</option>)}
+              </select>
+              {(boothQ || boothDay) && (
+                <button type="button" onClick={() => { setBoothQ(''); setBoothDay(''); }} className={`text-sm px-2 py-2 ${muted} hover:underline`}>Clear</button>
+              )}
+              <span className={`text-xs ${muted} sm:ml-auto`}>{booths.length} of {(data?.booths || []).length} booths</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr>
+                  <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
+                  <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
+                  <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
+                </tr></thead>
+                <tbody>
+                  {booths.slice(boothPg.start, boothPg.drawEnd).map((b: PerfBooth) => {
+                    const id = `${b.tag}|${b.day}`, open = openBooth === id;
+                    return (
+                      <React.Fragment key={id}>
+                        <tr className={`${rowLine} cursor-pointer`} onClick={() => setOpenBooth(open ? null : id)} aria-expanded={open}>
+                          <td className={td}>
+                            <div className="flex items-center gap-1.5 font-medium">{open ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <ChevronRight className="w-4 h-4" aria-hidden="true" />}{b.name}</div>
+                            {b.owner && <div className={`text-[11px] pl-5 ${muted}`}>{b.owner}</div>}
+                          </td>
+                          <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
+                          <td className={td}>{dayLong(b.day)}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
+                          <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
+                          <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits}</td>
                         </tr>
-                      ))}
-                    </React.Fragment>
-                  );
-                })}
-                {!booths.length && <tr><td colSpan={10} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : (data?.booths || []).length ? 'No booth matches this search or date.' : 'No booth events in this period.'}</td></tr>}
-              </tbody>
-            </table>
-            <p className={`px-4 py-3 text-[11px] ${muted}`}>A booth is its Booth Tag and date; its team is everyone who submitted that Booth Event. KHQR and visits count within each member's operation hours (a visit with the booth's Tag counts all day).</p>
-          </div>
+                        {open && b.members.map((m) => (
+                          <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
+                            <td className={`${td} pl-9`}><div>{m.name}</div><div className={`text-[11px] ${muted}`}>{m.id} · {m.branch}</div></td>
+                            <td className={td} />
+                            <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
+                            <td className={td} />
+                            <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits}</td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
+                  {!booths.length && <tr><td colSpan={10} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : (data?.booths || []).length ? 'No booth matches this search or date.' : 'No booth events in this period.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <p className={`px-4 py-2.5 text-[11px] ${muted}`}>Grouped by Tag &amp; date. Counts KHQR and visits during operation hours (tagged visits all day).</p>
+            <Pager pg={boothPg} label="booths" />
           </div>
         )}
       </div>
       </div>
       <p className={`text-[11px] px-1 ${muted}`}>
-        Counts Pending, Approved and Rejected entries. Edited copies and deleted entries are excluded.
+        All statuses counted; old edits and deletions excluded.
       </p>
     </div>
   );

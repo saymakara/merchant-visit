@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
+import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
   saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
@@ -22,6 +23,7 @@ import {
 } from '../services/reportsService';
 import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { addDaysYmd, todayPP } from '../utils/time';
+import { usePager, type Pager as PagerState } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
 type TabId = 'summary' | 'markets' | 'schedule' | 'booth' | 'branch' | 'log';
@@ -208,6 +210,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       (!q || `${b.name} ${b.tag} ${b.location || ''} ${boothOwnerLabel(b)} ${b.staff_ids.map((id) => staffById.get(id)?.name || id).join(' ')}`.toLowerCase().includes(q))
       && (!zone || b.staff_ids.some((id) => staffById.get(id)?.zone_lead === zone)));
   }, [booths, search, zone, staffById]);
+
+  const marketsPg = usePager(markets.length, [range.from, range.to, search, zone, status], tab);
+  const schedulePg = usePager(scheduleRows.length, [range.from, range.to, search, zone, status], tab);
+  const boothPg = usePager(boothRows.length, [range.from, range.to, search, zone], tab);
+  const branchPg = usePager(branches.length, [range.from, range.to, zone], tab);
+  const logPg = usePager(logRows.length, [range.from, range.to, search, logOutcome], tab);
 
   // ---------------------------------------------------------------- Excel
   const exportExcel = async () => {
@@ -449,92 +457,101 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         )}
 
         {tab === 'markets' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead><tr>
-                <th className={`${th} text-right`}>No.</th><th className={th}>Market</th><th className={th}>Type</th><th className={th}>Tag</th><th className={th}>Nearest Branch</th><th className={th}>Status</th><th className={th}>Dates</th>
-                <th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Estimate</th><CntHead /><th className={`${th} text-right`}>Coverage</th>{canEdit && <th className={th} />}
-              </tr></thead>
-              <tbody>
-                {markets.map((m, i) => (
-                  <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
-                    <td className={`${td} text-right tabular-nums ${muted}`}>{i + 1}</td>
-                    <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
-                    <td className={`${td} text-xs`}>{m.market_type || '—'}</td>
-                    <td className={`${td} font-mono text-xs`}>{m.tag}</td>
-                    <td className={td}>{m.branch_name || '—'}{m.branch_code ? <span className={`text-[11px] ${muted}`}> ({m.branch_code})</span> : null}</td>
-                    <td className={td}><span className={statusPill(m.status)}>{m.status}</span>{m.zone_lead && <div className={`text-[11px] ${muted}`}>{m.zone_lead}</div>}</td>
-                    <td className={`${td} text-xs`}>{m.start ? rangeLong(m.start, m.end || m.start) : '—'}</td>
-                    <td className={`${td} text-right tabular-nums`}>{m.staff}</td>
-                    <td className={`${td} text-right tabular-nums`}>{m.estimate ?? '—'}</td>
-                    <Cnt c={m} />
-                    <td className={`${td} text-right tabular-nums font-semibold`}>{pct(krpCoverage(m, m.estimate))}</td>
-                    {canEdit && (
-                      <td className={td}>
-                        <button type="button" aria-label={`Edit ${m.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
-                          onClick={() => setEditMarket({ ...(data?.markets.find((x) => x.id === m.id) || m) })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-                {!markets.length && <tr><td colSpan={16} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No markets found.'}</td></tr>}
-              </tbody>
-            </table>
+          <div className="flex flex-col">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr>
+                  <th className={`${th} text-right`}>No.</th><th className={th}>Market</th><th className={th}>Type</th><th className={th}>Tag</th><th className={th}>Nearest Branch</th><th className={th}>Status</th><th className={th}>Dates</th>
+                  <th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Estimate</th><CntHead /><th className={`${th} text-right`}>Coverage</th>{canEdit && <th className={th} />}
+                </tr></thead>
+                <tbody>
+                  {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
+                    <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
+                      <td className={`${td} text-right tabular-nums ${muted}`}>{marketsPg.start + i + 1}</td>
+                      <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
+                      <td className={`${td} text-xs`}>{m.market_type || '—'}</td>
+                      <td className={`${td} font-mono text-xs`}>{m.tag}</td>
+                      <td className={td}>{m.branch_name || '—'}{m.branch_code ? <span className={`text-[11px] ${muted}`}> ({m.branch_code})</span> : null}</td>
+                      <td className={td}><span className={statusPill(m.status)}>{m.status}</span>{m.zone_lead && <div className={`text-[11px] ${muted}`}>{m.zone_lead}</div>}</td>
+                      <td className={`${td} text-xs`}>{m.start ? rangeLong(m.start, m.end || m.start) : '—'}</td>
+                      <td className={`${td} text-right tabular-nums`}>{m.staff}</td>
+                      <td className={`${td} text-right tabular-nums`}>{m.estimate ?? '—'}</td>
+                      <Cnt c={m} />
+                      <td className={`${td} text-right tabular-nums font-semibold`}>{pct(krpCoverage(m, m.estimate))}</td>
+                      {canEdit && (
+                        <td className={td}>
+                          <button type="button" aria-label={`Edit ${m.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                            onClick={() => setEditMarket({ ...(data?.markets.find((x) => x.id === m.id) || m) })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {!markets.length && <tr><td colSpan={16} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No markets found.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pager pg={marketsPg} label="markets" />
           </div>
         )}
 
         {tab === 'schedule' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead><tr><th className={th}>Market</th><th className={th}>Dates</th><th className={th}>Status</th><th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
-              <tbody>
-                {scheduleRows.map(({ l, m }) => (
-                  <tr key={l.id} className={`${rowLine} align-top`}>
-                    <td className={td}><div className="font-medium">{m?.name || `Market ${l.market_id}`}</div><div className={`text-[11px] font-mono ${muted}`}>{m?.tag}</div></td>
-                    <td className={`${td} text-xs`}>{rangeLong(l.start_date, l.end_date)}</td>
-                    <td className={td}><span className={statusPill(l.status)}>{l.status}</span></td>
-                    <td className="px-3 py-2 text-sm">
-                      <div className="flex flex-wrap gap-1 max-w-[520px]">
-                        {l.staff_ids.map((id) => {
-                          const s = staffById.get(id);
-                          return <span key={id} className={`px-2 py-0.5 rounded-full text-[11px] ${isLight ? 'bg-slate-100' : 'bg-white/10'}`} title={`${id} · ${s?.branch || ''} · ${s?.zone_lead || ''}`}>{s?.name || id}</span>;
-                        })}
-                      </div>
-                    </td>
-                    <td className={`px-3 py-2 text-xs ${muted} max-w-[220px]`}>{l.note || ''}</td>
-                    {canEdit && (
-                      <td className={`${td} text-right`}>
-                        <button type="button" aria-label="Edit schedule line" className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => setEditLine({ ...l })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
-                        <button type="button" aria-label="Remove schedule line" className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 cursor-pointer" onClick={() => void doRemoveLine(l)}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
+          <div className="flex flex-col">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr><th className={th}>Market</th><th className={th}>Dates</th><th className={th}>Status</th><th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
+                <tbody>
+                  {scheduleRows.slice(schedulePg.start, schedulePg.drawEnd).map(({ l, m }) => (
+                    <tr key={l.id} className={`${rowLine} align-top`}>
+                      <td className={td}><div className="font-medium">{m?.name || `Market ${l.market_id}`}</div><div className={`text-[11px] font-mono ${muted}`}>{m?.tag}</div></td>
+                      <td className={`${td} text-xs`}>{rangeLong(l.start_date, l.end_date)}</td>
+                      <td className={td}><span className={statusPill(l.status)}>{l.status}</span></td>
+                      <td className="px-3 py-2 text-sm">
+                        <div className="flex flex-wrap gap-1 max-w-[520px]">
+                          {l.staff_ids.map((id) => {
+                            const s = staffById.get(id);
+                            return <span key={id} className={`px-2 py-0.5 rounded-full text-[11px] ${isLight ? 'bg-slate-100' : 'bg-white/10'}`} title={`${id} · ${s?.branch || ''} · ${s?.zone_lead || ''}`}>{s?.name || id}</span>;
+                          })}
+                        </div>
                       </td>
-                    )}
-                  </tr>
-                ))}
-                {!scheduleRows.length && <tr><td colSpan={6} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
-              </tbody>
-            </table>
+                      <td className={`px-3 py-2 text-xs ${muted} max-w-[220px]`}>{l.note || ''}</td>
+                      {canEdit && (
+                        <td className={`${td} text-right`}>
+                          <button type="button" aria-label="Edit schedule line" className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => setEditLine({ ...l })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+                          <button type="button" aria-label="Remove schedule line" className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 cursor-pointer" onClick={() => void doRemoveLine(l)}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {!scheduleRows.length && <tr><td colSpan={6} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pager pg={schedulePg} label="schedules" />
           </div>
         )}
 
         {tab === 'branch' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead><tr><th className={th}>Branch (Staff Directory)</th><th className={th}>Zone Lead</th><th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Markets</th><CntHead /></tr></thead>
-              <tbody>
-                {branches.map((b) => (
-                  <tr key={b.branch} className={rowLine}>
-                    <td className={`${td} font-medium`}>{b.branch}</td><td className={td}>{b.zone_lead || '—'}</td>
-                    <td className={`${td} text-right tabular-nums`}>{b.staff}</td><td className={`${td} text-right tabular-nums`}>{b.markets}</td><Cnt c={b} />
-                  </tr>
-                ))}
-                {!branches.length && <tr><td colSpan={11} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results yet.'}</td></tr>}
-              </tbody>
-            </table>
+          <div className="flex flex-col">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead><tr><th className={th}>Branch (Staff Directory)</th><th className={th}>Zone Lead</th><th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Markets</th><CntHead /></tr></thead>
+                <tbody>
+                  {branches.slice(branchPg.start, branchPg.drawEnd).map((b) => (
+                    <tr key={b.branch} className={rowLine}>
+                      <td className={`${td} font-medium`}>{b.branch}</td><td className={td}>{b.zone_lead || '—'}</td>
+                      <td className={`${td} text-right tabular-nums`}>{b.staff}</td><td className={`${td} text-right tabular-nums`}>{b.markets}</td><Cnt c={b} />
+                    </tr>
+                  ))}
+                  {!branches.length && <tr><td colSpan={11} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results yet.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pager pg={branchPg} label="branches" />
           </div>
         )}
 
         {tab === 'booth' && (
-          <BoothPanel rows={boothRows} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight}
+          <BoothPanel rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight}
             th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', note: b.note || '' })}
             onRemove={(b) => void doRemoveBooth(b)} />
         )}
@@ -545,13 +562,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <select value={logOutcome} onChange={(e) => setLogOutcome(e.target.value)} className={`${inset} rounded-lg px-2.5 py-2 text-sm`} aria-label="Outcome">
                 <option value="">All outcomes</option>{KRP_OUTCOMES.map((o) => <option key={o.k} value={o.k}>{o.label}</option>)}
               </select>
-              <span className={`text-xs ${muted}`}>{logLoading ? 'Loading…' : `${logRows.length.toLocaleString()} entries${logRows.length > 300 ? ' · first 300 shown, all in Excel' : ''}`}</span>
+              <span className={`text-xs ${muted}`}>{logLoading ? 'Loading…' : `${logRows.length.toLocaleString()} entries`}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr><th className={th}>Date</th><th className={th}>Market</th><th className={th}>Field By</th><th className={th}>Branch</th><th className={th}>Merchant</th><th className={th}>MID</th><th className={th}>Outcome</th><th className={th}>Remark</th></tr></thead>
                 <tbody>
-                  {logRows.slice(0, 300).map((r) => (
+                  {logRows.slice(logPg.start, logPg.drawEnd).map((r) => (
                     <tr key={r.record_id} className={rowLine}>
                       <td className={`${td} text-xs`}>{dayLong(r.day)}<div className={`text-[11px] ${muted}`}>{r.record_id}</div></td>
                       <td className={td}>{r.market}</td>
@@ -567,6 +584,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                 </tbody>
               </table>
             </div>
+            <Pager pg={logPg} label="entries" />
           </div>
         )}
       </div>
@@ -686,22 +704,23 @@ const boothPill = (st: BoothStatus) => `inline-flex px-2 py-0.5 rounded-full tex
 
 /** (18 Dec 2026) Booth Events: the booths planned in the portal against what each team submitted (Performance Report rules). */
 const BoothPanel: React.FC<{
-  rows: BoothPlanLine[]; plan: BoothPlan | null; error: string; loading: boolean; staffById: Map<string, { name: string; branch: string | null; zone_lead: string | null }>;
+  rows: BoothPlanLine[]; pg: PagerState; plan: BoothPlan | null; error: string; loading: boolean; staffById: Map<string, { name: string; branch: string | null; zone_lead: string | null }>;
   isLight: boolean; th: string; td: string; rowLine: string; muted: string; onEdit: (b: BoothPlanLine) => void; onRemove: (b: BoothPlanLine) => void;
-}> = ({ rows, plan, error, loading, staffById, isLight, th, td, rowLine, muted, onEdit, onRemove }) => {
+}> = ({ rows, pg, plan, error, loading, staffById, isLight, th, td, rowLine, muted, onEdit, onRemove }) => {
   const [open, setOpen] = useState<number | null>(null);
   const canEdit = !!plan?.can_edit;
   if (error) return <p className="p-6 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2"><AlertTriangle className="w-4 h-4" aria-hidden="true" />{error}</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left">
-        <thead><tr>
-          <th className={th}>Booth</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
-          <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={th}>Target</th>
-          <th className={`${th} text-right`}>Visits</th>{canEdit && <th className={th} />}
-        </tr></thead>
-        <tbody>
-          {rows.map((b) => {
+    <div className="flex flex-col">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead><tr>
+            <th className={th}>Booth</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-right`}>Team</th>
+            <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={th}>Target</th>
+            <th className={`${th} text-right`}>Visits</th>{canEdit && <th className={th} />}
+          </tr></thead>
+          <tbody>
+            {rows.slice(pg.start, pg.drawEnd).map((b) => {
             const pr = boothProgress(b), isOpen = open === b.id;
             return (
               <React.Fragment key={b.id}>
@@ -766,10 +785,12 @@ const BoothPanel: React.FC<{
               </React.Fragment>
             );
           })}
-          {!rows.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
-        </tbody>
-      </table>
+            {!rows.length && <tr><td colSpan={9} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
       <p className={`text-[11px] px-3 py-2 ${muted}`}>Results count the team's Booth Event entries only, within the booth's hours. Tap a booth for days and team.</p>
+      <Pager pg={pg} label="booths" />
     </div>
   );
 };
