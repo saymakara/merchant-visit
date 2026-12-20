@@ -6,7 +6,7 @@
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
   Store, TrendingDown, TrendingUp, Users,
@@ -158,7 +158,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const pdays: string[] = [];
     for (let d = period.pfrom; d <= period.pto; d = addDay(d)) pdays.push(d);
     return days.map((d, i) => ({
-      day: dayLong(d).slice(0, 2), full: dayLong(d), Current: tot(data.daily, d), Previous: pdays[i] ? tot(data.pdaily, pdays[i]) : null,
+      day: dayLong(d).slice(0, 2), full: dayLong(d), Current: tot(data.daily, d), Previous: pdays[i] ? -tot(data.pdaily, pdays[i]) : null,   // (20 Dec 2026) mirror chart: previous drawn below the line
     }));
   }, [data, period]);
 
@@ -378,21 +378,22 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       <div className={`${card} rounded-2xl overflow-hidden`}>
         <div className={`${cardHeader} px-4 py-3 flex items-center gap-2`}>
           <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
-          <span className={`text-sm ${navy}`}>Daily activities · current period (bars) vs previous period (line)</span>
+          <span className={`text-sm ${navy}`}>Daily activities · current period (above) vs previous period (below)</span>
         </div>
         <div className="p-3">
           <MeasuredChart height={260}>
             {(w) => (
-              <ComposedChart width={w} height={260} data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+              <ComposedChart width={w} height={260} data={chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
-                <Tooltip labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Current" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28}>
+                <YAxis allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
+                <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
+                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28}>
                   {chart.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
                 </Bar>
-                <Line dataKey="Previous" type="monotone" stroke="#f59e0b" strokeWidth={2} dot={false} connectNulls />
+                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} />
               </ComposedChart>
             )}
           </MeasuredChart>
