@@ -1474,13 +1474,6 @@ const CcBoardCard = memo(function CcBoardCard({
             </div>
           </div>
 
-          {!expanded && colId === 'WAITING_DOCS' && (
-            <div className="mt-2 px-2 py-1 rounded-lg bg-sky-50/80 border border-sky-200/70 text-[10.5px] text-sky-800 flex items-center justify-between gap-1.5">
-              <span className="truncate">Well received {fmt(e.docSince)}</span>
-              {e.docFollowups > 0 && <span className="font-semibold shrink-0">{e.docFollowups}×</span>}
-            </div>
-          )}
-
           <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
             <span className="truncate" title={`${e.staffName || e.staffId}${e.branchText ? ` · ${e.branchText}` : ''}`}>
               {e.staffName || e.staffId || '—'}
