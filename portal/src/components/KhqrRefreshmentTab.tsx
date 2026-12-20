@@ -26,11 +26,11 @@ import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
 type TabId = 'summary' | 'markets' | 'schedule' | 'booth' | 'branch' | 'log';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
-  { id: 'summary', label: 'Summary', icon: LayoutGrid },
   { id: 'markets', label: 'Markets', icon: MapPinned },
   { id: 'schedule', label: 'Schedule', icon: CalendarRange },
   { id: 'booth', label: 'Booth Events', icon: Store },
   { id: 'branch', label: 'By Branch', icon: Building2 },
+  { id: 'summary', label: 'Summary', icon: LayoutGrid },   // (20 Dec 2026) last tab
   // (19 Dec 2026) the Merchant Log tab is no longer shown on the page; the Excel download still has the Merchant Log sheet
 ];
 type RangeId = 'all' | 'month' | 'lastmonth' | 'custom';
