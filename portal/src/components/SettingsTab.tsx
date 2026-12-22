@@ -54,7 +54,6 @@ import {
   BatteryCharging,
   ShieldCheck,
   Building2,
-  Database,
   Lock,
   Save,
   RotateCcw,
@@ -97,7 +96,6 @@ export type SettingsSubTab =
   | 'sla'
   | 'customFields'
   | 'data'
-  | 'security'
   | 'health';
 
 interface SettingsTabProps {
@@ -543,17 +541,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         };
       case 'data':
         return {
-          icon: <Database className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
-          title: 'Data Backup & Export',
-          subtitle: 'Snapshots, Export & Reset Controls',
-          desc: 'Manage full system backups, export audit records, and securely administer database restore points.',
-        };
-      case 'security':
-        return {
           icon: <Lock className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
-          title: 'Security, Branding & Telegram',
-          subtitle: 'Access Controls & Bot Notifications',
-          desc: 'Configure notification channels, Telegram bot alerts, audit log policies, and institutional access security.',
+          title: 'Security, Telegram & Data Backup',
+          subtitle: 'Access, Notifications, Export & Reset',
+          desc: 'Configure session security, branding and Telegram alerts, export backups, and manage reset controls.',
         };
       case 'health':
         return {
@@ -647,8 +638,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               accent: 'text-teal-600 dark:text-teal-400',
               badge: `${currentCustomFields.filter((f) => f.enabled).length} Active`,
             },
-            { id: 'data' as const, label: 'Data Backup, Export & Reset', icon: Database, accent: 'text-blue-600 dark:text-blue-400' },
-            { id: 'security' as const, label: 'Security, Branding & Telegram', icon: Lock, accent: 'text-rose-600 dark:text-rose-400' },
+            { id: 'data' as const, label: 'Security, Telegram & Data Backup', icon: Lock, accent: 'text-blue-600 dark:text-blue-400' },
             { id: 'health' as const, label: 'System Health', icon: Activity, accent: 'text-emerald-600 dark:text-emerald-400' },
           ]).map(({ id, label, icon: Icon, accent, badge }) => {
             const isActive = activeSubTab === id;
@@ -2004,148 +1994,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         )}
 
-        {/* SUBTAB 4: Data Backup, Export & Reset */}
+        {/* SUBTAB 4: Security, Telegram & Data Backup (23 Dec 2026: two tabs in one; backup and reset stay at the bottom) */}
         {activeSubTab === 'data' && (
-          <div className="space-y-6">
-            {isAdminLike && <KhqrRetentionSection isSuperAdmin={role === 'SUPER_ADMIN'} toast={(msg) => onToast?.(msg)} />}   {/* (21 Nov 2026) KHQR data kept */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center">
-                  <Download className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-zinc-900">
-                    Backup &amp; Snapshot Export
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Export full application state, historical merchants, serial ledger &amp; audit trails
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Generates a JSON snapshot containing all live POS Terminals, Sound Boxes, 15-digit MIDs, 24-month battery records, historical merchant return logs, and IAM branch staff.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                {role === 'SUPER_ADMIN' ? (
-                  <button
-                    type="button"
-                    onClick={onExportBackup}
-                    className="px-4 py-2.5 rounded-xl bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] text-xs font-semibold tracking-wide shadow-xs flex items-center gap-2 transition cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download Complete JSON Backup</span>
-                  </button>
-                ) : (
-                  <div
-                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 text-xs font-semibold flex items-center gap-2 border border-slate-200 dark:border-slate-700 cursor-not-allowed select-none opacity-60"
-                    title="Export restricted to Super Admin only"
-                  >
-                    <Lock className="w-4 h-4 text-amber-500" />
-                    <span>Download Complete JSON Backup (Super Admin Only)</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-                  <Zap className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-zinc-900">
-                    Browser Cache &amp; Instant Loading Acceleration
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Local IndexedDB &amp; Service Worker accelerate startup load time from seconds to ~10ms
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Hydration Engine</span>
-                  <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    IndexedDB Stale-While-Revalidate
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Asset Caching</span>
-                  <span className="text-xs font-bold text-slate-700">
-                    Service Worker (Cache-First)
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Startup Latency</span>
-                  <span className="text-xs font-mono font-bold text-cyan-600">
-                    &lt; 25ms (Instant UI)
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center">
-                  <RotateCcw className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-zinc-900">
-                    System Restore &amp; Factory Reset
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    {sharedDatabase
-                      ? 'The stock is kept in the shared database. Files cannot overwrite it; clearing affects this browser only.'
-                      : 'Restore from a backup file or clear the data kept in this browser (local preview).'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {!sharedDatabase && <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    Restore From JSON Backup File
-                  </label>
-                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <Upload className="w-4 h-4 text-zinc-700" />
-                    <span>Select Backup File (.json)</span>
-                    <input
-                      type="file"
-                      accept=".json"
-                      onChange={handleFileImport}
-                      className="hidden"
-                    />
-                  </label>
-                </div>}
-
-                <div className="pt-2 border-t border-slate-100">
-                  <div className="text-xs font-bold text-rose-700 mb-1">
-                    {sharedDatabase ? 'Clear This Browser' : 'Clear Local Preview Data'}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mb-2">
-                    {sharedDatabase
-                      ? 'Removes the settings and copies kept in this browser and reloads from the server. Nothing on the server is changed.'
-                      : 'Removes everything this browser keeps for the preview (devices, requests, history, settings) and loads the sample data again.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsResetConfirmOpen(true)}
-                    className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-semibold tracking-wide transition cursor-pointer"
-                  >
-                    {sharedDatabase ? 'Clear This Browser' : 'Clear Local Data'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        )}
-
-        {/* SUBTAB 4: Security, Branding & Telegram Multi-Group Routing */}
-        {activeSubTab === 'security' && (
           <div className="space-y-6 w-full max-w-7xl">
             {/* Top Card: Security, Session & Institution Branding */}
             <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
@@ -2580,6 +2430,144 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
           </div>
+        )}
+        {activeSubTab === 'data' && (
+          <div className="space-y-6 w-full max-w-7xl">
+            {isAdminLike && <KhqrRetentionSection isSuperAdmin={role === 'SUPER_ADMIN'} toast={(msg) => onToast?.(msg)} />}   {/* (21 Nov 2026) KHQR data kept */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
+              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center">
+                  <Download className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-zinc-900">
+                    Backup &amp; Snapshot Export
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Export full application state, historical merchants, serial ledger &amp; audit trails
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Generates a JSON snapshot containing all live POS Terminals, Sound Boxes, 15-digit MIDs, 24-month battery records, historical merchant return logs, and IAM branch staff.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                {role === 'SUPER_ADMIN' ? (
+                  <button
+                    type="button"
+                    onClick={onExportBackup}
+                    className="px-4 py-2.5 rounded-xl bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] text-xs font-semibold tracking-wide shadow-xs flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download Complete JSON Backup</span>
+                  </button>
+                ) : (
+                  <div
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 text-xs font-semibold flex items-center gap-2 border border-slate-200 dark:border-slate-700 cursor-not-allowed select-none opacity-60"
+                    title="Export restricted to Super Admin only"
+                  >
+                    <Lock className="w-4 h-4 text-amber-500" />
+                    <span>Download Complete JSON Backup (Super Admin Only)</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
+              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-zinc-900">
+                    Browser Cache &amp; Instant Loading Acceleration
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Local IndexedDB &amp; Service Worker accelerate startup load time from seconds to ~10ms
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Hydration Engine</span>
+                  <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    IndexedDB Stale-While-Revalidate
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Asset Caching</span>
+                  <span className="text-xs font-bold text-slate-700">
+                    Service Worker (Cache-First)
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Startup Latency</span>
+                  <span className="text-xs font-mono font-bold text-cyan-600">
+                    &lt; 25ms (Instant UI)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
+              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center">
+                  <RotateCcw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-zinc-900">
+                    System Restore &amp; Factory Reset
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {sharedDatabase
+                      ? 'The stock is kept in the shared database. Files cannot overwrite it; clearing affects this browser only.'
+                      : 'Restore from a backup file or clear the data kept in this browser (local preview).'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {!sharedDatabase && <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                    Restore From JSON Backup File
+                  </label>
+                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <Upload className="w-4 h-4 text-zinc-700" />
+                    <span>Select Backup File (.json)</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={handleFileImport}
+                      className="hidden"
+                    />
+                  </label>
+                </div>}
+
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="text-xs font-bold text-rose-700 mb-1">
+                    {sharedDatabase ? 'Clear This Browser' : 'Clear Local Preview Data'}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mb-2">
+                    {sharedDatabase
+                      ? 'Removes the settings and copies kept in this browser and reloads from the server. Nothing on the server is changed.'
+                      : 'Removes everything this browser keeps for the preview (devices, requests, history, settings) and loads the sample data again.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsResetConfirmOpen(true)}
+                    className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-semibold tracking-wide transition cursor-pointer"
+                  >
+                    {sharedDatabase ? 'Clear This Browser' : 'Clear Local Data'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
         )}
       </div>
 
