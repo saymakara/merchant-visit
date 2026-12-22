@@ -474,7 +474,7 @@ export function buildDailyContiguousSeries(
     // range.to is an exclusive midnight (+07:00) boundary; subtract 1 calendar day
     endIso = addDaysYmd(ppYmdOf(range.to), -1);
   } else if (period === 'MONTH') {
-    // Show the full calendar month (01 .. last day of month), matching Daily Volume & Staff
+    // Show the full calendar month (01 .. last day of month), matching Daily Volume
     const [sy, sm] = startIso.split('-').map(Number);
     const lastDay = new Date(Date.UTC(sy, sm, 0));
     endIso = lastDay.toISOString().split('T')[0];

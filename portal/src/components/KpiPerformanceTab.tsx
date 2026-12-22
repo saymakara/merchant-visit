@@ -4228,7 +4228,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       style={{ '--silk-i': 5 } as React.CSSProperties}
       aria-label="Executive KPI Charts"
     >
-      {/* Chart 1 (8 cols — exact same size as Dashboard Daily Volume & Staff) */}
+      {/* Chart 1 (8 cols — exact same size as Dashboard Daily Volume) */}
       <div
         data-testid="kpi-velocity-chart-card"
         className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col justify-between"

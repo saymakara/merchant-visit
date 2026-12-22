@@ -351,10 +351,10 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const td = 'px-3 py-2 text-sm whitespace-nowrap';
   const rowLine = isLight ? 'border-t border-slate-100' : 'border-t border-white/5';
   const chip = (on: boolean) => `px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${on
-    ? 'bg-[#002F4A] text-white border-[#002F4A] dark:bg-[#5cc8ff] dark:text-[#002F4A] dark:border-[#5cc8ff]'
+    ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
     : isLight ? 'bg-white text-slate-600 border-slate-200 hover:border-slate-300' : 'bg-white/5 text-slate-300 border-white/10 hover:border-white/20'}`;
   const btn = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border shadow-2xs cursor-pointer disabled:opacity-50';
-  const btnPrimary = `${btn} bg-[#002F4A] text-white border-[#002F4A] hover:bg-[#013b5c] dark:bg-[#5cc8ff] dark:text-[#002F4A] dark:border-[#5cc8ff]`;
+  const btnPrimary = `${btn} bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da] hover:bg-[#d5eae6] hover:text-[#144741] hover:border-[#9fd0c7]`;
   const statusPill = (s: string) => `inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
     s === 'Completed' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
       : s === 'In Progress' ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300'

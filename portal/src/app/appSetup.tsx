@@ -176,7 +176,6 @@ export const VALID_SETTINGS_SUB_TABS = new Set<SettingsSubTab>([
   'sla',
   'customFields',
   'data',
-  'security',
   'health',
 ]);
 

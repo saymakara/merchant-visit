@@ -58,6 +58,10 @@ export function fetchPerfReport(args: { from: string; to: string; pfrom: string;
   return call<PerfReport>('perf_report', { p: args });
 }
 
+/** (23 Dec 2026, SQL 41) Total Activities by hour of submission (Phnom Penh time), for the people and dates of an open report. */
+export interface PerfHours { cur: Array<{ h: number; n: number }>; prev: Array<{ h: number; n: number }> }
+export const fetchPerfHours = (r: PerfReport) => call<PerfHours>('perf_hours', { p: { ...r.period, staff_ids: r.staff.map((s) => s.id) } });
+
 /** The lines of the report, by section, as the app's message (Style A). sub: counted inside another line, not in the total. */
 export type PerfLine = { k: PerfKey; label: string; sub?: boolean };
 /** total: the keys of the section's own figure (default: its lines that are not sub). mv: the Merchant Visit activities come first. */
