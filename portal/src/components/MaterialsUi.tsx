@@ -25,7 +25,7 @@ const STATUS_TONE: Record<SerialStatus, string> = {
   IN_TRANSIT: 'bg-indigo-50 text-indigo-800 border-indigo-100',
   BRANCH_RESERVE: 'bg-sky-50 text-sky-800 border-sky-200/90 font-semibold',
   AT_MERCHANT: 'bg-emerald-50 text-emerald-800 border-emerald-200/90 font-semibold',
-  LOST: 'bg-rose-50 text-rose-700 border-rose-100',
+  LOST: 'bg-amber-50 text-amber-800 border-amber-200',
   FAULTY: 'bg-amber-50 text-amber-800 border-amber-100',
   WRITTEN_OFF: 'bg-slate-100 text-slate-600 border-slate-200',
 };
