@@ -919,6 +919,9 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
                 code: b.code,
                 name: b.id === '100' ? 'Head Office' : b.name,
                 region: b.region,
+                mapLink: b.mapLink,
+                lat: b.lat,
+                lng: b.lng,
               }));
             });
           }
@@ -1230,6 +1233,9 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
                   code: b.code,
                   name: b.id === '100' ? 'Head Office' : b.name,
                   region: b.region,
+                  mapLink: b.mapLink,
+                  lat: b.lat,
+                  lng: b.lng,
                 }));
               });
             });
@@ -4262,7 +4268,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     editingTarget: Branch | null,
     rawCode: string,
     rawName: string,
-    rawStaff: string
+    rawStaff: string,
+    map?: { mapLink: string; lat: number | null; lng: number | null }
   ): Promise<boolean> => {
     const code = rawCode.trim();
     const name = rawName.trim();
@@ -4282,7 +4289,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     }
     if (isSupabaseConfigured) {
       // (22 Oct 2026, review) saved on the server first, so every admin sees the same branches
-      const err = await saveBranchOnServer({ id: editingTarget ? editingTarget.id : code, name });
+      const err = await saveBranchOnServer({ id: editingTarget ? editingTarget.id : code, name, map });
       if (err) { triggerToast(`Branch Code ${code} was not saved: ${err}`); return false; }
     }
 
@@ -4290,7 +4297,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
       setBranches((prev) =>
         prev.map((b) =>
           b.code === editingTarget.code
-            ? { ...b, name, staff: staffArr.length ? staffArr : b.staff }
+            ? { ...b, name, staff: staffArr.length ? staffArr : b.staff, ...(map ? { mapLink: map.mapLink, lat: map.lat, lng: map.lng } : {}) }
             : b
         )
       );
@@ -5361,7 +5368,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                         setBranchStaffInput(b.staff.join(', '));
                         setIsNewBranchModalOpen(true);
                       }}
-                      onSaveBranch={(b, updates) => saveBranchRecord(b, b.code, updates.name, updates.staff)}
+                      onSaveBranch={(b, updates) => saveBranchRecord(b, b.code, updates.name, updates.staff, updates.map)}
                       onSelectDevice={(sn) => setEditingDeviceSerial(sn)}
                     />
                   )}

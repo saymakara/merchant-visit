@@ -3432,26 +3432,27 @@ export async function deleteStaffAccount(p: {
 export async function fetchBranchesFromSupabase(
   limit = 500,
   offset = 0
-): Promise<{ id: string; code: string; name: string; region: string }[] | null> {
+): Promise<{ id: string; code: string; name: string; region: string; mapLink?: string; lat?: number | null; lng?: number | null }[] | null> {
   if (!isSupabaseConfigured) return null;
   if (limit === 500 && offset === 0 && hasEarly('branches')) { const e = await takeEarly<any>('branches'); if (e) return e; }   // (25 Nov 2026) started at sign-in
   const safeLimit = Math.max(1, Math.min(limit, 1000));
   const safeOffset = Math.max(0, offset);
   try {
-    const { data, error } = await supabase
-      .from('branches')
-      .select('id,code,name,region,active')
-      .order('id')
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
+    const read = (cols: string) => supabase.from('branches').select(cols).order('id').limit(safeLimit).range(safeOffset, safeOffset + safeLimit - 1);
+    // (SQL 34) map link + location; before SQL 34 is applied the columns are missing: read without them
+    let { data, error } = await read('id,code,name,region,active,map_link,lat,lng');
+    if (error && isMissingColumn(error)) ({ data, error } = await read('id,code,name,region,active'));
     if (error) throw error;
-    return (data || [])
+    return ((data || []) as any[])
       .filter((b: any) => b.active !== false)
       .map((b: any) => ({
         id: String(b.id),
         code: String(b.code || b.id),
         name: String(b.name || ''),
         region: String(b.region || ''),
+        mapLink: typeof b.map_link === 'string' ? b.map_link : '',
+        lat: typeof b.lat === 'number' ? b.lat : null,
+        lng: typeof b.lng === 'number' ? b.lng : null,
       }));
   } catch (err) {
     await reportCaughtError('fetchBranchesFromSupabase', err, { showPopup: false });
@@ -3459,12 +3460,19 @@ export async function fetchBranchesFromSupabase(
   }
 }
 
-export async function saveBranchOnServer(b: { id: string; name: string }): Promise<string> {
+/** (SQL 34) A missing column (the database change not applied yet). */
+function isMissingColumn(e: any): boolean {
+  const code = String(e?.code || ''), msg = String(e?.message || '');
+  return code === '42703' || code === 'PGRST204' || /column .* does not exist|Could not find the '.*' column/i.test(msg);
+}
+
+export async function saveBranchOnServer(b: { id: string; name: string; map?: { mapLink: string; lat: number | null; lng: number | null } }): Promise<string> {
   if (!isSupabaseConfigured) return '';
   try {
-    const { error } = await supabase
-      .from('branches')
-      .upsert({ id: b.id, code: b.id, name: b.name, active: true, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+    const base = { id: b.id, code: b.id, name: b.name, active: true, updated_at: new Date().toISOString() };
+    const row = b.map ? { ...base, map_link: b.map.mapLink || null, lat: b.map.lat, lng: b.map.lng } : base;
+    const { error } = await supabase.from('branches').upsert(row, { onConflict: 'id' });
+    if (error && b.map && isMissingColumn(error)) throw new Error('Branch map fields are not set up in the database yet (SQL 34).');
     if (error) throw error;
     emitPortalSync(['branches', 'kpi'], { broadcast: true });
     return '';
