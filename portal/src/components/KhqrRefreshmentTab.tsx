@@ -405,7 +405,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <span>KHQR Refreshment Plan</span>
             </h1>
             <p className={`text-sm sm:text-base leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              Plan market teams and track KHQR coverage.
+              Plan market teams and booth events, assign staff by date, and track KHQR coverage and merchant visits across all branches.
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
@@ -1028,7 +1028,6 @@ const BoothPanel: React.FC<{
           </tbody>
         </table>
       </div>
-      <p className={`text-[11px] px-3 py-2 ${muted}`}>Results count the team's Booth Event entries only, within the booth's hours. Tap a booth for days and team. Line colour: blue on track, amber a day was missed, green complete.</p>
       <Pager pg={pg} label="booths" />
     </div>
   );

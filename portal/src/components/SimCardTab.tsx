@@ -12,10 +12,10 @@ import { ClearFiltersButton } from './ClearFiltersButton';
 import {
   MaterialSerial, SERIAL_STATUS_LABEL, SerialStatus, cleanMaterialError,
   fetchSerialStatusCounts, fetchSerialsPage, isMaterialsMissing, placeName,
-  adminSimUpdate,
+  adminSimUpdate, fetchLost, type LostItem,
 } from '../services/materialsService';
-import { MaterialsSetupNotice, StatusPill, fmtDay } from './MaterialsUi';
-import { AdjustDialog, LostMaterialsSection, StockInDialog } from './MaterialStockPanel';
+import { MaterialsSetupNotice, StatusPill, btnRow, fmtDay } from './MaterialsUi';
+import { AdjustDialog, StockInDialog, useLostActions } from './MaterialStockPanel';
 import { ManageSimModal } from './ManageSimModal';
 import { getCachedDeviceBySerialMap } from './RightDrawerShell';
 import { WHILE_TAP_BUTTON, SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
@@ -45,6 +45,7 @@ const PRIMARY_SIM_STEPS: { status: SerialStatus; label: string }[] = [
   { status: 'HQ_STOCK', label: 'Available In Stock' },
   { status: 'BRANCH_RESERVE', label: 'Branch Reserve' },
   { status: 'AT_MERCHANT', label: 'Bundled (Serial & MID)' },
+  { status: 'LOST', label: 'Lost' },
 ];
 const SIM_STATUS_DISPLAY: Record<SerialStatus, string> = {
   HQ_STOCK: 'Available In Stock',
@@ -115,7 +116,7 @@ const SimCardTabComponent: React.FC<{
   const deviceMap = useMemo(() => getCachedDeviceBySerialMap(devices), [devices]);
 
   const getHardwareInfo = useCallback((s: MaterialSerial): {
-    type: 'POS' | 'SOUND_BOX' | 'UNASSIGNED';
+    type: 'POS' | 'SOUND_BOX' | 'UNASSIGNED' | 'NONE';
     label: string;
     serial: string;
   } => {
@@ -143,6 +144,7 @@ const SimCardTabComponent: React.FC<{
         serial: '',
       };
     }
+    if (s.status === 'LOST' || s.status === 'WRITTEN_OFF' || s.status === 'FAULTY') return { type: 'NONE', label: '', serial: '' };   // not available
     return {
       type: 'UNASSIGNED',
       label: 'Available Pool',
@@ -162,7 +164,7 @@ const SimCardTabComponent: React.FC<{
   }, [scopedRows, hardwareFilter, getHardwareInfo]);
 
   const typeCounts = useMemo(() => {
-    const c = { ALL: scopedRows?.length ?? 0, POS: 0, SOUND_BOX: 0, UNASSIGNED: 0 };
+    const c = { ALL: scopedRows?.length ?? 0, POS: 0, SOUND_BOX: 0, UNASSIGNED: 0, NONE: 0 };
     if (!scopedRows) return c;
     for (let i = 0; i < scopedRows.length; i++) {
       const t = getHardwareInfo(scopedRows[i]).type;
@@ -198,6 +200,20 @@ const SimCardTabComponent: React.FC<{
 
   useEffect(() => { load(countsKey > 0); }, [load, countsKey]);
   const changed = () => { setCountsKey((k) => k + 1); onLostChanged?.(); };
+
+  // (23 Dec 2026) one table: the loss report of a lost / written-off SIM shows in its own row (the newest report per number)
+  const [lost, setLost] = useState<Map<string, LostItem>>(() => new Map());
+  useEffect(() => {
+    let alive = true;
+    fetchLost(SIM_CODES, '', countsKey > 0).then((list) => {
+      if (!alive) return;
+      const m = new Map<string, LostItem>();
+      list.forEach((l) => { const o = l.serial ? m.get(l.serial) : undefined; if (l.serial && (!o || l.id > o.id)) m.set(l.serial, l); });
+      setLost(m);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [countsKey]);
+  const lostActs = useLostActions(branches, triggerToast, changed);
 
   useEffect(() => {
     let timer = 0;
@@ -245,7 +261,7 @@ const SimCardTabComponent: React.FC<{
       note: payload.note,
     });
     } catch (e) {
-      throw new Error(cleanMaterialError(e));   // shown in the panel; nothing was saved
+      throw new Error(cleanMaterialError(e).replace('Recover it in Lost Materials first', 'Tap Recovered in its row first'));   // shown in the panel; nothing was saved
     }
 
     if (onUpdateDevice && payload.deviceSerial) {
@@ -403,7 +419,7 @@ const SimCardTabComponent: React.FC<{
             </button>
             {PRIMARY_SIM_STEPS.map((item) => {
               const active = status === item.status;
-              const dotCls = item.status === 'AT_MERCHANT' ? 'bg-emerald-500' : item.status === 'BRANCH_RESERVE' ? 'bg-amber-500' : 'bg-sky-500';
+              const dotCls = item.status === 'AT_MERCHANT' ? 'bg-emerald-500' : item.status === 'BRANCH_RESERVE' ? 'bg-amber-500' : item.status === 'LOST' ? 'bg-rose-500' : 'bg-sky-500';
               return (
                 <button
                   key={item.status}
@@ -592,6 +608,8 @@ const SimCardTabComponent: React.FC<{
               {displayedRows.map((s, i) => {
                 const dev = s.deviceSerial ? deviceMap.get(s.deviceSerial.toUpperCase()) : undefined;
                 const hw = getHardwareInfo(s);
+                const rep = lost.get(s.serial);
+                const loss = rep && ((s.status === 'LOST' && rep.status === 'OPEN') || (s.status === 'WRITTEN_OFF' && rep.status === 'WRITTEN_OFF')) ? rep : null;
 
                 const merchantName = s.merchantName || dev?.merchantName || '';
                 const mid = s.mid || dev?.mid || '';
@@ -618,6 +636,13 @@ const SimCardTabComponent: React.FC<{
                           </span>
                         )}
                       </div>
+                      {loss && (
+                        <div className="mt-1 max-w-[270px] whitespace-normal text-[11px] leading-snug text-slate-500">
+                          <span className="block">Reported {fmtDay(loss.createdAt)}{loss.reportedBy ? ` · ${loss.reportedBy}` : ''}</span>
+                          {loss.remark && <span className="block text-slate-600">{loss.remark}</span>}
+                          {loss.resolution && <span className="block">Closed: {loss.resolution}</span>}
+                        </div>
+                      )}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {hw.type === 'SOUND_BOX' ? (
@@ -630,6 +655,8 @@ const SimCardTabComponent: React.FC<{
                           <Cpu className="w-3.5 h-3.5 text-[#184e77] shrink-0" aria-hidden />
                           <span>POS Terminal</span>
                         </span>
+                      ) : hw.type === 'NONE' ? (
+                        <EmptyDash />
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                           <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden />
@@ -686,6 +713,13 @@ const SimCardTabComponent: React.FC<{
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                      {isAdmin && loss?.status === 'OPEN' && (
+                        <span className="inline-flex gap-1.5 mr-1.5">
+                          {!loss.blocked && !s.blocked && <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.run(loss, 'BLOCKED')}>Blocked with carrier</button>}
+                          <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.ask(loss, 'RECOVER')}>Recovered</button>
+                          <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.ask(loss, 'WRITE_OFF')}>Write off</button>
+                        </span>
+                      )}
                       <motion.button
                         whileTap={WHILE_TAP_BUTTON}
                         type="button"
@@ -729,8 +763,7 @@ const SimCardTabComponent: React.FC<{
         triggerToast={triggerToast}
       />
 
-      <LostMaterialsSection codes={SIM_CODES} title="Lost Materials · SIM Card" branches={branches} isAdmin={isAdmin}
-        triggerToast={triggerToast} onChanged={changed} />
+      {lostActs.dialog}
 
       {/* Adjust Dialog */}
       <AdjustDialog

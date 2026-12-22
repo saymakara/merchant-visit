@@ -1996,7 +1996,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {/* SUBTAB 4: Security, Telegram & Data Backup (23 Dec 2026: two tabs in one; backup and reset stay at the bottom) */}
         {activeSubTab === 'data' && (
-          <div className="space-y-6 w-full max-w-7xl">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+          <div className="space-y-5 min-w-0">
             {/* Top Card: Security, Session & Institution Branding */}
             <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
               <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
@@ -2008,14 +2009,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     Security, Session &amp; Institution Branding
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Session lock timers, review scope, and institutional identity
+                    Institution name and automatic screen lock
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1.5">
                     Institution Branding Title
                   </label>
                   <input
@@ -2029,7 +2030,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1.5">
                     Session Auto-Lock Timeout
                   </label>
                   <select
@@ -2052,18 +2053,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* Telegram Bot Alert Config & Default Group */}
-            <div className="max-w-2xl">
-              <div className="surface-card p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between gap-5">
-                <div className="space-y-5">
-                  <div className="flex items-center gap-3 pb-3.5 border-b border-slate-100">
-                    <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+            <div>
+              <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between gap-4">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                    <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
                       <Send className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-[14px] font-bold text-slate-900 leading-tight">
+                      <h3 className="text-sm font-extrabold text-zinc-900">
                         Telegram Bot
                       </h3>
-                      <p className="text-[12px] text-slate-500 mt-0.5">
+                      <p className="text-[11px] text-slate-500">
                         Bot credentials and default alert group
                       </p>
                     </div>
@@ -2184,7 +2185,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                               onToast(`Connected to "${picked.title}" (${picked.id}) and sent a confirmation message to Telegram!`);
                             }
                           }}
-                          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#1d5c55] hover:bg-[#164943] text-white cursor-pointer transition disabled:opacity-40 whitespace-nowrap shadow-2xs"
+                          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition disabled:opacity-40 whitespace-nowrap shadow-2xs"
                         >
                           {tgDetecting ? 'Detecting…' : 'Detect Group'}
                         </button>
@@ -2429,12 +2430,45 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
               </div>
             </div>
+            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
+              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-zinc-900">
+                    Browser Cache &amp; Instant Loading Acceleration
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Keeps a copy in this browser so pages open faster
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Hydration Engine</span>
+                  <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    IndexedDB Stale-While-Revalidate
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Asset Caching</span>
+                  <span className="text-xs font-bold text-slate-700">
+                    Service Worker (Cache-First)
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Startup Latency</span>
+                  <span className="text-xs font-mono font-bold text-cyan-600">
+                    &lt; 25ms (Instant UI)
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-        )}
-        {activeSubTab === 'data' && (
-          <div className="space-y-6 w-full max-w-7xl">
+          <div className="space-y-5 min-w-0">
             {isAdminLike && <KhqrRetentionSection isSuperAdmin={role === 'SUPER_ADMIN'} toast={(msg) => onToast?.(msg)} />}   {/* (21 Nov 2026) KHQR data kept */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
               <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
                 <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center">
@@ -2445,7 +2479,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     Backup &amp; Snapshot Export
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Export full application state, historical merchants, serial ledger &amp; audit trails
+                    Devices, merchants, serial ledger and audit trail in one JSON file
                   </p>
                 </div>
               </div>
@@ -2473,43 +2507,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     <span>Download Complete JSON Backup (Super Admin Only)</span>
                   </div>
                 )}
-              </div>
-            </div>
-
-            <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
-              <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-                  <Zap className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-zinc-900">
-                    Browser Cache &amp; Instant Loading Acceleration
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Local IndexedDB &amp; Service Worker accelerate startup load time from seconds to ~10ms
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Hydration Engine</span>
-                  <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    IndexedDB Stale-While-Revalidate
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Asset Caching</span>
-                  <span className="text-xs font-bold text-slate-700">
-                    Service Worker (Cache-First)
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Startup Latency</span>
-                  <span className="text-xs font-mono font-bold text-cyan-600">
-                    &lt; 25ms (Instant UI)
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -2567,7 +2564,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
           </div>
-        </div>
+          </div>
         )}
       </div>
 
