@@ -87,15 +87,15 @@ const DeleteDialogBody: React.FC<Props> = ({ count, what, sample, note, noPost, 
 };
 
 /** A small bar above a list: "N selected · Clear · Delete permanently". */
-export const SelectionBar: React.FC<{ count: number; onClear: () => void; onDelete: () => void; label?: string }> = ({ count, onClear, onDelete, label }) => (
+export const SelectionBar: React.FC<{ count: number; onClear: () => void; onDelete: () => void; label?: string; action?: string; busy?: boolean }> = ({ count, onClear, onDelete, label, action, busy }) => (
   <section className="sticky top-2 z-10 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-sm px-4 py-2.5 flex flex-wrap items-center gap-3"
     aria-label="Selected records">
     <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-xs font-mono">{count.toLocaleString()} Selected</span>
     {label && <span className="text-xs text-slate-500">{label}</span>}
     <button type="button" onClick={onClear} className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer">Clear selection</button>
-    <button type="button" onClick={onDelete}
-      className="ml-auto px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer">
-      <Trash2 className="w-3.5 h-3.5" /> Delete {count.toLocaleString()} permanently
+    <button type="button" onClick={onDelete} disabled={busy}
+      className="ml-auto px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+      <Trash2 className="w-3.5 h-3.5" /> {action || `Delete ${count.toLocaleString()} permanently`}
     </button>
   </section>
 );
