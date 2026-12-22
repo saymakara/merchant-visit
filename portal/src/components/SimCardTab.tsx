@@ -532,14 +532,14 @@ const SimCardTabComponent: React.FC<{
         className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col"
         aria-label="SIM Cards Table"
       >
-        <div className="navy-header-bar px-4 sm:px-5 py-3 flex items-center justify-between text-white border-b border-white/10 shrink-0">
+        <div className="bg-white px-4 sm:px-5 py-3 flex items-center justify-between text-[#002F4A] border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-1 rounded-lg bg-white/10 text-white">
-              <CreditCard className="w-4 h-4 text-[#5cc8ff]" />
+            <div className="p-1 rounded-lg bg-slate-100 border border-slate-200">
+              <CreditCard className="w-4 h-4 text-[#155484]" />
             </div>
-            <h2 className="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+            <h2 className="text-sm font-bold tracking-tight text-[#002F4A] flex items-center gap-2">
               <span>SIM Cards Inventory</span>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/15 text-white">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600">
                 {(filteredRows?.length ?? rows?.length ?? 0).toLocaleString()} cards
               </span>
             </h2>
@@ -549,7 +549,7 @@ const SimCardTabComponent: React.FC<{
               <button
                 type="button"
                 onClick={() => setDlg('IN')}
-                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-[#002F4A] transition flex items-center gap-1.5 cursor-pointer"
               >
                 <PackagePlus className="w-3.5 h-3.5" />
                 <span>Add SIMs</span>
