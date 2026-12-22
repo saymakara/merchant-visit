@@ -94,7 +94,6 @@ export type SettingsSubTab =
   | 'policy'
   | 'kpi'
   | 'brand_logo'
-  | 'hardware'
   | 'sla'
   | 'customFields'
   | 'data'
@@ -528,13 +527,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           subtitle: 'Institutional Targets & Scoring Matrix',
           desc: 'Configure point weights, operational SLA targets, monthly goals, and role-based performance evaluation parameters.',
         };
-      case 'hardware':
-        return {
-          icon: <Layers className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
-          title: 'Serial Standards & Allocation',
-          subtitle: 'Hardware Prefixes & Model Formats',
-          desc: 'Manage hardware serial prefixes, validation patterns, and model stock allocation rules across warehouses.',
-        };
       case 'sla':
         return {
           icon: <Clock className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
@@ -576,7 +568,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           icon: <Settings className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
           title: 'System & Policy Settings',
           subtitle: '',
-          desc: 'Configure MID & battery policies, SLA targets, serial standards, and backup controls.',
+          desc: 'Configure MID, battery and serial standards, branch stock allocation, SLA targets, and backup controls.',
         };
     }
   })();
@@ -638,7 +630,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           role="tablist"
         >
           {([
-            { id: 'policy' as const, label: 'MID & Battery Policy', icon: ShieldCheck, accent: 'text-[#002F4A] dark:text-sky-400' },
+            { id: 'policy' as const, label: 'MID, Battery & Serial Standards', icon: ShieldCheck, accent: 'text-[#002F4A] dark:text-sky-400' },
             {
               id: 'kpi' as const,
               label: 'KPI Points & Rules',
@@ -647,7 +639,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               badge: kpiRules.length > 0 ? kpiRules.length : undefined,
             },
             { id: 'brand_logo' as const, label: 'Brand & Logo', icon: Sparkles, accent: 'text-indigo-600 dark:text-indigo-400' },
-            { id: 'hardware' as const, label: 'Serial Standards & Allocation', icon: Layers, accent: 'text-sky-600 dark:text-sky-400' },
             { id: 'sla' as const, label: 'SLA & Turnaround', icon: Clock, accent: 'text-orange-500 dark:text-orange-400' },
             {
               id: 'customFields' as const,
@@ -917,12 +908,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-        )}
 
-        {/* SUBTAB 2: Hardware & Allocation */}
-        {activeSubTab === 'hardware' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* (23 Dec 2026) Serial Standards & Allocation: was its own tab, now the second row of this one */}
+            {/* Card 3: Hardware Serial Standardization */}
             <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
               <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
                 <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center">

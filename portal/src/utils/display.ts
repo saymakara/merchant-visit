@@ -12,7 +12,7 @@ export const DEFAULT_MID_PREFIX = { pos: '2', soundBox: '6' } as const;
 const cleanPrefix = (v: unknown, fallback: string) => String(v ?? '').replace(/\D/g, '').slice(0, 9) || fallback;
 let midPrefix: { pos: string; soundBox: string } = { ...DEFAULT_MID_PREFIX };
 
-/** The MID prefixes from System Settings (MID & Battery Policy). An empty one keeps the standard: 2 for POS Terminal, 6 for Sound Box. */
+/** The MID prefixes from System Settings (MID, Battery & Serial Standards). An empty one keeps the standard: 2 for POS Terminal, 6 for Sound Box. */
 export const setMidPrefixes = (s: { posMidPrefix?: string; soundBoxMidPrefix?: string } | null | undefined): void => {
   midPrefix = { pos: cleanPrefix(s?.posMidPrefix, DEFAULT_MID_PREFIX.pos), soundBox: cleanPrefix(s?.soundBoxMidPrefix, DEFAULT_MID_PREFIX.soundBox) };
 };

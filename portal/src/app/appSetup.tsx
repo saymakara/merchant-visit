@@ -173,7 +173,6 @@ export const HIDE_STAGE_HEADER_TABS = new Set([
 export const VALID_SETTINGS_SUB_TABS = new Set<SettingsSubTab>([
   'policy',
   'brand_logo',
-  'hardware',
   'sla',
   'customFields',
   'data',
