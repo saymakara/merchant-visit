@@ -885,6 +885,38 @@ const AnswerCards: React.FC<{ c: Record<ScheduleAnswerStatus, number>; n: number
 const sumCounts = (list: Record<ScheduleAnswerStatus, number>[]) => list.reduce((a, c) => ({ ACCEPTED: a.ACCEPTED + c.ACCEPTED,
   CHANGE_REQUESTED: a.CHANGE_REQUESTED + c.CHANGE_REQUESTED, DECLINED: a.DECLINED + c.DECLINED, PENDING: a.PENDING + c.PENDING }), { ACCEPTED: 0, CHANGE_REQUESTED: 0, DECLINED: 0, PENDING: 0 });
 
+/** (23 Dec 2026) The slim progress line of an opened booth. Its colour follows the progress: blue on track, amber a day was missed, green complete. */
+type LineTone = 'blue' | 'amber' | 'green';
+const LINE_TONE: Record<LineTone, string> = { blue: 'bg-sky-600', amber: 'bg-amber-500', green: 'bg-emerald-600' };
+const ProgressLine: React.FC<{ value: number; total: number; tone: LineTone; isLight: boolean; label: string }> = ({ value, total, tone, isLight, label }) => (
+  <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={value} data-tone={tone}
+    className={`h-1.5 flex-1 rounded-full overflow-hidden ${isLight ? 'bg-slate-200/80' : 'bg-white/10'}`}>
+    <div className={`h-full rounded-full transition-[width,background-color] duration-300 ${LINE_TONE[tone]}`} style={{ width: `${total ? Math.min(100, (value / total) * 100) : 0}%` }} />
+  </div>
+);
+/** a member is behind when the booth missed a day (nobody submitted), or fewer days are submitted than have passed (today is still open) */
+const memberTone = (submitted: number, b: BoothPlanLine): LineTone => (
+  submitted >= b.days.length ? 'green'
+    : b.days.some((d) => d.status === 'Missed') || submitted < b.days.filter((d) => d.status === 'Done').length ? 'amber' : 'blue');
+const BoothDayLine: React.FC<{ b: BoothPlanLine; isLight: boolean; muted: string }> = ({ b, isLight, muted }) => {
+  const n = b.days.length, left = b.days.filter((d) => d.status === 'Scheduled').length, at = n - left;
+  const done = b.days.filter((d) => d.status === 'Done').length, missed = b.days.filter((d) => d.status === 'Missed');
+  const names = missed.slice(0, 5).map((d) => dayLong(d.day).slice(0, 6)).join(', ') + (missed.length > 5 ? ` +${missed.length - 5}` : '');
+  const pct = n ? Math.round((at / n) * 100) : 0;
+  const parts = [done && `${done} done`, missed.length && `${missed.length} missed (${names})`, left && at && `${left} to come`].filter(Boolean).join(' · ');
+  return (
+    <div className={`rounded-xl border px-5 py-4 mb-3 ${isLight ? 'bg-white border-slate-200' : 'bg-white/[0.03] border-white/10'}`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mb-3">
+        <span className="text-base font-bold">{at ? `Day ${at} of ${n}` : `Not started · ${n} day${n === 1 ? '' : 's'}`}</span>
+        <span className={`text-xs ${muted}`}>{parts}</span>
+        <span className="ml-auto text-base font-bold tabular-nums">{pct}%</span>
+      </div>
+      <div className="flex"><ProgressLine value={at} total={n} tone={missed.length ? 'amber' : at === n && done === n ? 'green' : 'blue'} isLight={isLight} label={`${b.name}: booth days`} /></div>
+      <div className={`flex justify-between mt-2 text-xs ${muted}`}><span>{dayLong(b.start_date)}</span><span>{dayLong(b.end_date)}</span></div>
+    </div>
+  );
+};
+
 /** (18 Dec 2026) Booth Events: the booths planned in the portal against what each team submitted (Performance Report rules). */
 const BoothPanel: React.FC<{
   rows: BoothPlanLine[]; pg: PagerState; plan: BoothPlan | null; error: string; loading: boolean; staffById: Map<string, { name: string; branch: string | null; zone_lead: string | null }>;
@@ -934,7 +966,7 @@ const BoothPanel: React.FC<{
                   <td className={td}>
                     <span className={boothPill(b.status)}>{b.status}</span>
                     <div className="flex flex-wrap justify-center gap-0.5 mt-1 mx-auto max-w-[180px]" aria-label="Days">
-                      {b.days.map((d) => <span key={d.day} title={`${dayLong(d.day)} · ${d.status}`} className={`w-2.5 h-2.5 rounded-sm ${
+                      {b.days.map((d) => <span key={d.day} title={`${dayLong(d.day)} · ${d.status}${d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}`} className={`w-2.5 h-2.5 rounded-sm ${
                         d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-rose-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />)}
                     </div>
                   </td>
@@ -963,13 +995,9 @@ const BoothPanel: React.FC<{
                 {isOpen && (
                   <tr className={isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}>
                     <td colSpan={(canEdit ? 13 : 12) + extra} className="px-4 py-3 text-left">
-                      <div className="flex flex-wrap justify-center gap-1.5 mb-3">
-                        {b.days.map((d) => (
-                          <span key={d.day} className={`px-2 py-0.5 text-xs whitespace-nowrap ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{dayLong(d.day)} · {d.status}{d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}</span>
-                        ))}
-                      </div>
+                      <BoothDayLine b={b} isLight={isLight} muted={muted} />
                       <table className="w-full text-center dash-light-table">
-                        <thead><tr><th className={thc}>Team member</th><th className={thc}>Branch</th>{answerOf && <th className={thc}>Today</th>}{answerOf && <th className={thc}>Days accepted</th>}<th className={thc}>Days submitted</th>
+                        <thead><tr><th className={thc}>Team member</th><th className={thc}>Branch</th>{answerOf && <th className={thc}>Today</th>}<th className={`${thc} w-[300px]`}>Days submitted</th>
                           <th className={thc}>KHQR New</th><th className={thc}>Replaced</th><th className={thc}>Visits</th></tr></thead>
                         <tbody>
                           {b.members.map((m) => (
@@ -977,8 +1005,12 @@ const BoothPanel: React.FC<{
                               <td className={td}>{staffById.get(m.id)?.name || m.name} <span className={`text-[11px] ${muted}`}>{m.id}</span></td>
                               <td className={td}>{m.branch}</td>
                               {answerOf && <td className={td}>{onToday(b) ? (() => { const a = answerOf.get(`booth|${b.id}|${m.id}`); return <><span className={answerPill(a.status)}>{ANSWER_LABEL[a.status]}</span>{a.note && <div className={`text-[11px] mt-0.5 ${muted}`}>{a.note}</div>}</>; })() : <span className={muted}>—</span>}</td>}
-                              {answerOf && <td className={`${td} text-center tabular-nums`}>{answerOf.days(`booth|${b.id}|${m.id}`)}/{b.days.length}</td>}
-                              <td className={`${td} text-center tabular-nums ${m.days_submitted ? '' : 'text-rose-600'}`}>{m.days_submitted}/{b.days.length}</td>
+                              <td className={td} title={answerOf ? `Days accepted: ${answerOf.days(`booth|${b.id}|${m.id}`)}/${b.days.length}` : undefined}>
+                                <div className="flex items-center gap-3 min-w-[160px]">
+                                  <ProgressLine value={m.days_submitted} total={b.days.length} tone={memberTone(m.days_submitted, b)} isLight={isLight} label={`${m.name}: days submitted`} />
+                                  <span className="w-10 text-right tabular-nums">{m.days_submitted}/{b.days.length}</span>
+                                </div>
+                              </td>
                               <td className={`${td} text-center tabular-nums`}>{m.qr_new}</td><td className={`${td} text-center tabular-nums`}>{m.qr_rep}</td>
                               <td className={`${td} text-center tabular-nums`}>{m.visits}</td>
                             </tr>
@@ -996,7 +1028,7 @@ const BoothPanel: React.FC<{
           </tbody>
         </table>
       </div>
-      <p className={`text-[11px] px-3 py-2 ${muted}`}>Results count the team's Booth Event entries only, within the booth's hours. Tap a booth for days and team.</p>
+      <p className={`text-[11px] px-3 py-2 ${muted}`}>Results count the team's Booth Event entries only, within the booth's hours. Tap a booth for days and team. Line colour: blue on track, amber a day was missed, green complete.</p>
       <Pager pg={pg} label="booths" />
     </div>
   );
