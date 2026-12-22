@@ -120,7 +120,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       icon: React.ElementType;
       count?: number;
       highlight?: boolean;
-      alert?: boolean;
       foldable?: boolean;
       children?: Array<{ id: string; label: string; icon: React.ElementType; iconColor?: string; count?: number }>;
     }>;
@@ -147,7 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         ...(role === 'SUPER_ADMIN' || role === 'ADMIN'
           ? [
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
-              { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined, alert: true },
+              { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined },
             ]
           : []),
         {
@@ -343,8 +342,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           } ${
                             isActive
                               ? 'bg-white text-zinc-900 font-bold shadow-2xs'
-                              : item.alert
-                              ? 'bg-rose-600 text-white border border-rose-500 font-bold'
                               : item.highlight
                               ? 'bg-white/15 text-white border border-white/20 font-medium'
                               : 'bg-white/[0.06] text-zinc-300 border border-white/[0.06] group-hover:border-white/15 group-hover:text-white'

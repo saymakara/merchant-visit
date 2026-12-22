@@ -483,7 +483,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                 ? `border-[#002F4A] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
               <t.icon className="w-4 h-4" aria-hidden="true" />{t.label}
               {((t.id === 'schedule' && newRequests?.market) || (t.id === 'booth' && newRequests?.booth)) ? (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none tabular-nums" title="New requests from the team">{t.id === 'booth' ? newRequests.booth : newRequests.market}</span>
+                <span className="px-1.5 py-0.5 rounded-full border border-slate-200 bg-slate-100 text-slate-700 text-[10px] font-semibold leading-none tabular-nums" title="New requests from the team">{t.id === 'booth' ? newRequests.booth : newRequests.market}</span>
               ) : null}
             </button>
           ))}
