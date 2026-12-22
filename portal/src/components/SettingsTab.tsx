@@ -2368,7 +2368,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         });
                         if (onToast) onToast('Telegram bot configuration saved!');
                       }}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#002F4A] hover:bg-[#004063] text-white cursor-pointer transition shadow-2xs inline-flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition shadow-2xs inline-flex items-center gap-1.5"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Save</span>
