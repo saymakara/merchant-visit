@@ -18,6 +18,7 @@ import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
   saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  fetchScheduleAnswers, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
 } from '../services/reportsService';
@@ -74,6 +75,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [booths, setBooths] = useState<BoothPlan | null>(null);
   const [boothErr, setBoothErr] = useState('');
   const [editBooth, setEditBooth] = useState<Partial<BoothScheduleInput> | null>(null);
+  const [answers, setAnswers] = useState<ScheduleAnswers | null>(null);
 
   const range = useMemo(() => {
     const t = todayPP(), [Y, M] = t.split('-').map(Number);
@@ -114,6 +116,25 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     } catch (e: any) { if (my === seq.current) setError(String(e?.message || e)); } finally { if (my === seq.current) setLoading(false); }
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
+
+  // (22 Dec 2026, SQL 33) Today's answers from the app: read with the page, then every minute while Schedule or Booth
+  // Events is open and the window is shown. Without SQL 33 the page works as before (no Today column).
+  const loadAnswers = useCallback(async () => {
+    if (!allowed) return;
+    try { setAnswers(await fetchScheduleAnswers()); } catch { setAnswers(null); }
+  }, [allowed]);
+  useEffect(() => { void loadAnswers(); }, [loadAnswers, data]);
+  useEffect(() => {
+    if (tab !== 'schedule' && tab !== 'booth') return;
+    const t = window.setInterval(() => { if (!document.hidden) void loadAnswers(); }, 60_000);
+    return () => window.clearInterval(t);
+  }, [tab, loadAnswers]);
+  const answerOf = useMemo(() => {
+    const m = new Map<string, { status: ScheduleAnswerStatus; note: string }>(), d = new Map<string, number>();
+    (answers?.rows || []).forEach((r) => m.set(`${r.kind}|${r.schedule_id}|${r.staff_id}`, { status: r.status, note: r.note }));
+    (answers?.accepted_days || []).forEach((r) => d.set(`${r.kind}|${r.schedule_id}|${r.staff_id}`, r.days));
+    return answers ? { get: (k: string) => m.get(k) || { status: 'PENDING' as ScheduleAnswerStatus, note: '' }, days: (k: string) => d.get(k) || 0, today: answers.today } : null;
+  }, [answers]);
 
   const loadLog = useCallback(async () => {
     setLogLoading(true);
@@ -204,6 +225,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     if (!window.confirm(`Remove this booth from the plan?\n\n${b.name} · ${b.tag} · ${rangeLong(b.start_date, b.end_date)} · ${b.staff_ids.length} staff\n\nSubmitted Booth Events are kept.`)) return;
     try { await removeBoothSchedule(b.id); triggerToast?.('Booth removed from the plan.'); await load(true); } catch (e: any) { triggerToast?.(String(e?.message || e)); }
   };
+  // (22 Dec 2026) lines running today and their answers (cards over Schedule / Booth Events)
+  const todayYmd = answerOf?.today || todayPP();
+  const onToday = (l: { start_date: string; end_date: string }) => !!answerOf && l.start_date <= todayYmd && todayYmd <= l.end_date;
+  const schedToday = useMemo(() => {
+    const ls = scheduleRows.map((r) => r.l).filter((l) => !!answerOf && l.start_date <= todayYmd && todayYmd <= l.end_date);
+    return { n: ls.reduce((a, l) => a + l.staff_ids.length, 0), c: sumCounts(ls.map((l) => answerCounts(answerOf, 'market', l.id, l.staff_ids))) };
+  }, [scheduleRows, answerOf, todayYmd]);
   const boothRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (booths?.booths || []).filter((b) =>
@@ -496,9 +524,10 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
 
         {tab === 'schedule' && (
           <div className="flex flex-col">
+            <AnswerCards c={schedToday.c} n={schedToday.n} isLight={isLight} muted={muted} />
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead><tr><th className={th}>Market</th><th className={th}>Tag</th><th className={th}>Dates</th><th className={th}>Status</th><th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
+                <thead><tr><th className={th}>Market</th><th className={th}>Tag</th><th className={th}>Dates</th><th className={th}>Status</th>{answerOf && <th className={th}>Today</th>}<th className={th}>Team (Staff Directory)</th><th className={th}>Note</th>{canEdit && <th className={th} />}</tr></thead>
                 <tbody>
                   {scheduleRows.slice(schedulePg.start, schedulePg.drawEnd).map(({ l, m }) => (
                     <tr key={l.id} className={`${rowLine} align-top`}>
@@ -533,13 +562,18 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                           ) : null;
                         })()}
                       </td>
+                      {answerOf && <td className={td}>{onToday(l) ? <TodayCell c={answerCounts(answerOf, 'market', l.id, l.staff_ids)} n={l.staff_ids.length} isLight={isLight} /> : <span className={muted}>—</span>}</td>}
                       <td className="px-3 py-2 text-sm">
                         <div className="flex flex-wrap gap-1 max-w-[520px]">
                           {l.staff_ids.map((id) => {
-                            const s = staffById.get(id);
-                            return <span key={id} className={`px-2 py-0.5 rounded-full text-[11px] ${isLight ? 'bg-slate-100' : 'bg-white/10'}`} title={`${id} · ${s?.branch || ''} · ${s?.zone_lead || ''}`}>{s?.name || id}</span>;
+                            const s = staffById.get(id), k = `market|${l.id}|${id}`, a = onToday(l) && answerOf ? answerOf.get(k) : null, dd = answerOf ? answerOf.days(k) : 0;
+                            return <span key={id} className={a ? answerPill(a.status) : `px-2 py-0.5 rounded-full text-[11px] ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}
+                              title={`${id} · ${s?.branch || ''} · ${s?.zone_lead || ''}${a ? ` · Today: ${ANSWER_LABEL[a.status]}${a.note ? ` (${a.note})` : ''}` : ''}${dd ? ` · Accepted ${dd} day${dd === 1 ? '' : 's'}` : ''}`}>{s?.name || id}</span>;
                           })}
                         </div>
+                        {onToday(l) && answerOf && l.staff_ids.map((id) => ({ id, a: answerOf.get(`market|${l.id}|${id}`) })).filter((x) => x.a.note && x.a.status !== 'ACCEPTED').map((x) => (
+                          <div key={x.id} className="text-[11px] mt-1"><b>{staffById.get(x.id)?.name || x.id}</b> <span className={muted}>· {ANSWER_LABEL[x.a.status]}: {x.a.note}</span></div>
+                        ))}
                       </td>
                       <td className={`px-3 py-2 text-xs ${muted} max-w-[220px]`}>{l.note || ''}</td>
                       {canEdit && (
@@ -550,7 +584,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       )}
                     </tr>
                   ))}
-                  {!scheduleRows.length && <tr><td colSpan={canEdit ? 7 : 6} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
+                  {!scheduleRows.length && <tr><td colSpan={(canEdit ? 7 : 6) + (answerOf ? 1 : 0)} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No schedule yet. Use Add Schedule to plan a market.' : 'No schedule yet.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -579,7 +613,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         )}
 
         {tab === 'booth' && (
-          <BoothPanel rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight}
+          <BoothPanel rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight} answerOf={answerOf}
             th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', note: b.note || '' })}
             onRemove={(b) => void doRemoveBooth(b)} />
         )}
@@ -755,20 +789,70 @@ const boothPill = (st: BoothStatus) => `inline-flex px-2 py-0.5 rounded-full tex
       : st === 'Missed' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
         : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'}`;
 
+/** (22 Dec 2026, SQL 33) Today's answer of one staff member, as the app shows it. */
+type AnswerOf = { get: (k: string) => { status: ScheduleAnswerStatus; note: string }; days: (k: string) => number; today: string } | null;
+const ANSWER_LABEL: Record<ScheduleAnswerStatus, string> = { ACCEPTED: 'Accepted', CHANGE_REQUESTED: 'Change requested', DECLINED: 'Declined', PENDING: 'Pending' };
+const answerPill = (st: ScheduleAnswerStatus) => `inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+  st === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+    : st === 'CHANGE_REQUESTED' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+      : st === 'DECLINED' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
+        : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`;
+/** Today's answers of one schedule line: counts by answer. */
+const answerCounts = (ans: AnswerOf, kind: 'market' | 'booth', id: number, ids: string[]) => {
+  const c: Record<ScheduleAnswerStatus, number> = { ACCEPTED: 0, CHANGE_REQUESTED: 0, DECLINED: 0, PENDING: 0 };
+  if (ans) ids.forEach((sid) => { c[ans.get(`${kind}|${id}|${sid}`).status] += 1; });
+  return c;
+};
+/** The "Today" cell: 2/3 accepted with a bar, then what needs a look. */
+const TodayCell: React.FC<{ c: Record<ScheduleAnswerStatus, number>; n: number; isLight: boolean }> = ({ c, n, isLight }) => (
+  <div className="min-w-[130px]">
+    <div className="text-xs"><b className="tabular-nums">{c.ACCEPTED}/{n}</b> accepted</div>
+    <div className={`h-1.5 mt-1 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}><div className="h-full rounded-full bg-emerald-500" style={{ width: `${n ? (c.ACCEPTED / n) * 100 : 0}%` }} /></div>
+    <div className="flex flex-wrap gap-1 mt-1">
+      {c.CHANGE_REQUESTED > 0 && <span className={answerPill('CHANGE_REQUESTED')}>{c.CHANGE_REQUESTED} change</span>}
+      {c.DECLINED > 0 && <span className={answerPill('DECLINED')}>{c.DECLINED} declined</span>}
+      {c.PENDING > 0 && <span className={answerPill('PENDING')}>{c.PENDING} pending</span>}
+    </div>
+  </div>
+);
+/** Cards over Schedule / Booth Events: everyone scheduled today and their answers. */
+const AnswerCards: React.FC<{ c: Record<ScheduleAnswerStatus, number>; n: number; isLight: boolean; muted: string }> = ({ c, n, isLight, muted }) => {
+  if (!n) return null;
+  const card = `rounded-xl border px-3 py-2 ${isLight ? 'bg-white border-slate-200' : 'bg-white/[0.03] border-white/10'}`;
+  const items: [string, number, string][] = [['Staff scheduled today', n, ''], ['Accepted', c.ACCEPTED, 'text-emerald-700 dark:text-emerald-300'],
+    ['Change requests', c.CHANGE_REQUESTED, 'text-amber-700 dark:text-amber-300'], ['Declined', c.DECLINED, 'text-rose-700 dark:text-rose-300'], ['No answer yet', c.PENDING, '']];
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-3 pt-3" aria-label="Today's answers from the app">
+      {items.map(([t, v, cl]) => <div key={t} className={card}><div className={`text-xl font-bold tabular-nums ${cl}`}>{v}</div><div className={`text-[11px] ${muted}`}>{t}</div></div>)}
+    </div>
+  );
+};
+const sumCounts = (list: Record<ScheduleAnswerStatus, number>[]) => list.reduce((a, c) => ({ ACCEPTED: a.ACCEPTED + c.ACCEPTED,
+  CHANGE_REQUESTED: a.CHANGE_REQUESTED + c.CHANGE_REQUESTED, DECLINED: a.DECLINED + c.DECLINED, PENDING: a.PENDING + c.PENDING }), { ACCEPTED: 0, CHANGE_REQUESTED: 0, DECLINED: 0, PENDING: 0 });
+
 /** (18 Dec 2026) Booth Events: the booths planned in the portal against what each team submitted (Performance Report rules). */
 const BoothPanel: React.FC<{
   rows: BoothPlanLine[]; pg: PagerState; plan: BoothPlan | null; error: string; loading: boolean; staffById: Map<string, { name: string; branch: string | null; zone_lead: string | null }>;
-  isLight: boolean; th: string; td: string; rowLine: string; muted: string; onEdit: (b: BoothPlanLine) => void; onRemove: (b: BoothPlanLine) => void;
-}> = ({ rows, pg, plan, error, loading, staffById, isLight, th, td, rowLine, muted, onEdit, onRemove }) => {
+  isLight: boolean; th: string; td: string; rowLine: string; muted: string; onEdit: (b: BoothPlanLine) => void; onRemove: (b: BoothPlanLine) => void; answerOf: AnswerOf;
+}> = ({ rows, pg, plan, error, loading, staffById, isLight, th, td, rowLine, muted, onEdit, onRemove, answerOf }) => {
   const [open, setOpen] = useState<number | null>(null);
   const canEdit = !!plan?.can_edit;
+  // (22 Dec 2026, SQL 33) today's answers of the booths running today
+  const today = answerOf?.today || '';
+  const onToday = (b: BoothPlanLine) => !!answerOf && b.start_date <= today && today <= b.end_date;
+  const tot = useMemo(() => {
+    const ls = rows.filter((b) => !!answerOf && b.start_date <= today && today <= b.end_date);
+    return { n: ls.reduce((a, b) => a + b.staff_ids.length, 0), c: sumCounts(ls.map((b) => answerCounts(answerOf, 'booth', b.id, b.staff_ids))) };
+  }, [rows, answerOf, today]);
+  const extra = answerOf ? 1 : 0;
   if (error) return <p className="p-6 text-sm text-rose-700 dark:text-rose-300 flex items-center gap-2"><AlertTriangle className="w-4 h-4" aria-hidden="true" />{error}</p>;
   return (
     <div className="flex flex-col">
+      <AnswerCards c={tot.c} n={tot.n} isLight={isLight} muted={muted} />
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead><tr>
-            <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Owner</th><th className={th}>Location</th><th className={th}>Dates · Hours</th><th className={th}>Status</th><th className={`${th} text-center`}>Team</th>
+            <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Owner</th><th className={th}>Location</th><th className={th}>Dates · Hours</th><th className={th}>Status</th>{answerOf && <th className={th}>Today</th>}<th className={`${th} text-center`}>Team</th>
             <th className={`${th} text-center`}>KHQR New</th><th className={`${th} text-center`}>Replaced</th><th className={`${th} text-center`}>Visits</th>
             <th className={`${th} text-center`}>Target</th>{canEdit && <th className={th} />}
           </tr></thead>
@@ -791,6 +875,7 @@ const BoothPanel: React.FC<{
                         d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-rose-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />)}
                     </div>
                   </td>
+                  {answerOf && <td className={td}>{onToday(b) ? <TodayCell c={answerCounts(answerOf, 'booth', b.id, b.staff_ids)} n={b.staff_ids.length} isLight={isLight} /> : <span className={muted}>—</span>}</td>}
                   <td className={`${td} text-center tabular-nums`}>{b.staff_ids.length}</td>
                   <td className={`${td} text-center tabular-nums`}>{b.qr_new}</td>
                   <td className={`${td} text-center tabular-nums`}>{b.qr_rep}</td>
@@ -814,20 +899,22 @@ const BoothPanel: React.FC<{
                 </tr>
                 {isOpen && (
                   <tr className={isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}>
-                    <td colSpan={canEdit ? 12 : 11} className="px-4 py-3">
+                    <td colSpan={(canEdit ? 12 : 11) + extra} className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5 mb-3">
                         {b.days.map((d) => (
                           <span key={d.day} className={`${boothPill(d.status)} gap-1`}>{dayLong(d.day)} · {d.status}{d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}</span>
                         ))}
                       </div>
                       <table className="w-full text-left dash-light-table">
-                        <thead><tr><th className={th}>Team member</th><th className={th}>Branch</th><th className={`${th} text-right`}>Days submitted</th>
+                        <thead><tr><th className={th}>Team member</th><th className={th}>Branch</th>{answerOf && <th className={th}>Today</th>}{answerOf && <th className={`${th} text-right`}>Days accepted</th>}<th className={`${th} text-right`}>Days submitted</th>
                           <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>Replaced</th><th className={`${th} text-right`}>Visits</th></tr></thead>
                         <tbody>
                           {b.members.map((m) => (
                             <tr key={m.id} className={rowLine}>
                               <td className={td}>{staffById.get(m.id)?.name || m.name} <span className={`text-[11px] ${muted}`}>{m.id}</span></td>
                               <td className={td}>{m.branch}</td>
+                              {answerOf && <td className={td}>{onToday(b) ? (() => { const a = answerOf.get(`booth|${b.id}|${m.id}`); return <><span className={answerPill(a.status)}>{ANSWER_LABEL[a.status]}</span>{a.note && <div className={`text-[11px] mt-0.5 ${muted}`}>{a.note}</div>}</>; })() : <span className={muted}>—</span>}</td>}
+                              {answerOf && <td className={`${td} text-right tabular-nums`}>{answerOf.days(`booth|${b.id}|${m.id}`)}/{b.days.length}</td>}
                               <td className={`${td} text-right tabular-nums ${m.days_submitted ? '' : 'text-rose-600'}`}>{m.days_submitted}/{b.days.length}</td>
                               <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td><td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
                               <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
@@ -842,7 +929,7 @@ const BoothPanel: React.FC<{
               </React.Fragment>
             );
           })}
-            {!rows.length && <tr><td colSpan={canEdit ? 12 : 11} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={(canEdit ? 12 : 11) + extra} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : canEdit ? 'No booths planned yet. Use Add Booth to plan one.' : 'No booths planned yet.'}</td></tr>}
           </tbody>
         </table>
       </div>
