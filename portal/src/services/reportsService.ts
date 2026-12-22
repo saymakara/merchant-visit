@@ -196,3 +196,12 @@ export const boothProgress = (b: { qr_new: number; qr_rep: number; target_khqr: 
 export const fetchBoothPlan = (from?: string, to?: string) => call<BoothPlan>('booth_plan', { p: { from: from || '', to: to || '' } });
 export const saveBoothSchedule = (b: BoothScheduleInput) => call<BoothPlanLine>('booth_schedule_save', { p: b });
 export const removeBoothSchedule = (id: number) => call<{ id: number; removed: boolean }>('booth_schedule_remove', { p: { id } });
+
+/** (22 Dec 2026, SQL 33) Today's Accept / Ask for change / Decline answers from the Merchant Visit app. No row = Pending. */
+export type ScheduleAnswerStatus = 'ACCEPTED' | 'CHANGE_REQUESTED' | 'DECLINED' | 'PENDING';
+export interface ScheduleAnswers {
+  today: string;
+  rows: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; status: Exclude<ScheduleAnswerStatus, 'PENDING'>; note: string; responded_at: string }[];
+  accepted_days: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; days: number }[];
+}
+export const fetchScheduleAnswers = () => call<ScheduleAnswers>('schedule_responses', { p: {} });
