@@ -93,3 +93,6 @@ export function formatRangeLabelPP(fromYmd: string, toYmd: string, todayYmd: str
   }
   return `${fmtFullDayLabel(lo)} – ${fmtFullDayLabel(hi)}`;
 }
+
+/** (22 Dec 2026, refactor) A stored time as Phnom Penh 'YYYY-MM-DD HH:mm', or '—' when empty: was copied in 3 review pages. */
+export const stampOrDash = (iso: string | null): string => (iso ? stampPP(new Date(iso)) : '—');

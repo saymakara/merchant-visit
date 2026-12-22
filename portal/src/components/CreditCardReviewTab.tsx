@@ -14,7 +14,7 @@ import { ExportCsvButton } from './ExportCsvButton';
 import { ReviewDateFilter, reviewDateIsoRange, reviewDateLabel } from './ReviewDateFilter';
 import { downloadCsv, collectAll, csvTime } from '../utils/exportCsv';
 import { usePager } from '../utils/usePager';
-import { stampPP } from '../utils/time';
+
 import { CcCounts, CcEntry, CcFilter, CcReview, docsCc, fetchCcCounts, fetchCcList, reviewCc, ccListKey, getCachedCcList, setCachedCcList, getCachedCcCounts, setCachedCcCounts, patchCachedCcEntry, clearCcCache } from '../services/ccService';
 import { deletePhoneRecords } from '../services/supabaseService';
 import { DeleteRecordsDialog, NoCell, SelectBox, useRecordSelection } from './DeleteRecordsDialog';
@@ -34,8 +34,9 @@ import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope } from '../utils/fieldScope';
 import { safeHref } from '../utils/safeUrl';
 import { onPortalSync } from '../utils/portalSync';
+import { SPRING_ROW as SPRING } from '../utils/animationRules';
+import { stampOrDash as fmt } from '../utils/time';
 
-const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 
 /**
  * Phone App Review → Credit Card (31 Oct 2026).
@@ -61,7 +62,6 @@ const REVIEW_TABS: {
 export const CC_REJECT_REASONS = ['Adverse CBC record', 'Incorrect account number', 'Customer details do not match ID',
   'Missing or unclear documents', 'Credit limit not approved', 'Other'];
 const GRID = 'grid items-center gap-x-4 grid-cols-[68px_165px_minmax(185px,1fr)_110px_120px_minmax(205px,1.25fr)_145px_24px]';
-const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
 const NF_USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const usd = (n: number | null) => (n === null ? '—' : `USD ${NF_USD.format(n)}`);
 const isMissing = (msg: string) => /cc_list|cc_counts|PGRST20[25]|does not exist|schema cache/i.test(msg);
