@@ -410,7 +410,7 @@ const SimCardTabComponent: React.FC<{
             </button>
             {PRIMARY_SIM_STEPS.map((item) => {
               const active = status === item.status;
-              const dotCls = item.status === 'AT_MERCHANT' ? 'bg-emerald-500' : item.status === 'BRANCH_RESERVE' ? 'bg-amber-500' : item.status === 'LOST' ? 'bg-rose-500' : 'bg-sky-500';
+              const dotCls = item.status === 'AT_MERCHANT' ? 'bg-emerald-500' : item.status === 'BRANCH_RESERVE' ? 'bg-amber-500' : item.status === 'LOST' ? 'bg-orange-500' : 'bg-sky-500';
               return (
                 <button
                   key={item.status}
@@ -617,14 +617,7 @@ const SimCardTabComponent: React.FC<{
                       {s.serial}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
-                        {s.blocked && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                            Blocked
-                          </span>
-                        )}
-                      </div>
+                      <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {hw.type === 'SOUND_BOX' ? (
