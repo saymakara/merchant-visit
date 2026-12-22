@@ -102,6 +102,8 @@ import {
   saveFullSnapshotToIdb,
 } from './utils/idbStorage';
 // (07 Nov 2026, refactor) shell setup (lazy pages, storage keys, tab lists, session helpers): src/app/appSetup.tsx
+import { setMidPrefixes } from './utils/display';
+import { isTeamRequestNotif, teamRequestId, teamRequestNotif, teamRequestTab, useTeamRequests } from './utils/teamRequests';
 import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerStore';
 import {
   isNetworkFailure, prefetchTabs, InventoryTab, ProductStockPage, WorkflowModal, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
@@ -479,6 +481,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   });
   const appSettingsRef = React.useRef<AppSettings>(appSettings);
   appSettingsRef.current = appSettings;
+  setMidPrefixes(appSettings); // before the tabs below draw: their MID checks use the prefixes from System Settings
 
   const [sseConnected, setSseConnected] = useState<boolean>(true);
 
@@ -2636,6 +2639,39 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     }
   }, [requisitions, scopedRequisitions, serverReady, triggerReqAlertBanner, readNotifVersion]);
 
+  // (23 Dec 2026) Change requests and declines from the team (Merchant Visit app): a number on KHQR Refreshment Plan, a bell
+  // item and an alert card that stays until it is dismissed or opened. Admin HQ and Super Admin.
+  const teamRequests = useTeamRequests(isSupabaseConfigured && serverReady && (role === 'SUPER_ADMIN' || role === 'ADMIN'));
+  const alertedTeamReqRef = React.useRef<Set<string>>(new Set());
+  const [krpOpen, setKrpOpen] = useState<{ tab: 'schedule' | 'booth'; at: number } | null>(null);
+  const newTeamRequests = useMemo(
+    () => teamRequests.filter((r) => !persistedReadNotifIdsRef.current.has(teamRequestId(r))),
+    [teamRequests, notifications, readNotifVersion]
+  );
+  useEffect(() => {
+    const reads = persistedReadNotifIdsRef.current;
+    const list = teamRequests.map((r) => ({ ...teamRequestNotif(r), read: reads.has(teamRequestId(r)) }));
+    setNotifications((prev) => {
+      if (!list.length && !prev.some((n) => isTeamRequestNotif(n.id))) return prev;
+      return [...list, ...prev.filter((n) => !isTeamRequestNotif(n.id))].slice(0, 60);
+    });
+    const open = new Set(list.map((n) => n.id));
+    setActiveAlertNotif((prev) => (prev && isTeamRequestNotif(prev.id) && !open.has(prev.id) ? null : prev));
+    const fresh = list.filter((n) => !n.read && !alertedTeamReqRef.current.has(n.id));
+    if (!fresh.length) return;
+    fresh.forEach((n) => alertedTeamReqRef.current.add(n.id));
+    if (reqAlertTimerRef.current) clearTimeout(reqAlertTimerRef.current);
+    setActiveAlertNotif(fresh.length === 1 ? fresh[0] : {
+      ...fresh[0], title: `${fresh.length} new team requests`,
+      message: `${fresh.slice(0, 3).map((n) => n.title).join('; ')}${fresh.length > 3 ? `; and ${fresh.length - 3} more` : ''}`,
+    });
+  }, [teamRequests, readNotifVersion]);
+  const seenTeamRequests = useCallback((kind: 'market' | 'booth') => {
+    persistReadNotifs(teamRequests.filter((r) => r.kind === kind && !persistedReadNotifIdsRef.current.has(teamRequestId(r))).map(teamRequestId));
+  }, [teamRequests, persistReadNotifs]);
+  const closeAlertCard = useCallback(() => setActiveAlertNotif(null), []);
+  const openTeamRequest = (id: string) => { if (isTeamRequestNotif(id)) setKrpOpen({ tab: teamRequestTab(id), at: Date.now() }); };
+
   // Fast O(1) serial index map for instant lookups
   const deviceBySerialMap = useMemo(() => {
     const map = new Map<string, Device>();
@@ -4762,6 +4798,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
         webhookCount={isSupabaseConfigured ? pendingFieldCount + ccPending : outOfSyncWebhooksCount}
         reviewCounts={isSupabaseConfigured ? { pos: pendingByType.pos, sb: pendingByType.sb, cc: ccPending, lostPos: lostCounts.pos, lostSb: lostCounts.sb, lostSim: lostCounts.sim, pushPos: unpushedByType.pos, pushSb: unpushedByType.sb } : undefined}
         pendingReqs={pendingReqsCount}
+        teamReqs={newTeamRequests.length}
         configuringCount={unpushedConfiguringCount}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
@@ -4785,7 +4822,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
-                  New Stock Requisition
+                  {isTeamRequestNotif(activeAlertNotif.id) ? 'Team Request' : 'New Stock Requisition'}
                 </span>
               </div>
               <button
@@ -4816,6 +4853,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                   onClick={() => {
                     persistReadNotifs([activeAlertNotif.id]);
                     if (activeAlertNotif.targetTab) {
+                      openTeamRequest(activeAlertNotif.id);
                       setActiveTab(activeAlertNotif.targetTab);
                     }
                     setActiveAlertNotif(null);
@@ -5008,11 +5046,13 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             sseConnected={sseConnected}
             pendingReqs={pendingReqsCount}
             notifications={notifications}
+            onOpenNotifications={closeAlertCard}
             onMarkAllNotificationsRead={() =>
               persistReadNotifs(notifications.map((n) => n.id))
             }
             onSelectNotification={(n) => {
               persistReadNotifs([n.id]);
+              openTeamRequest(n.id);
               if (n.targetTab) handleSelectTab(n.targetTab);
             }}
             theme={theme}
@@ -5503,7 +5543,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     <PerformanceReportTab role={role} theme={theme} triggerToast={triggerToast} />
                   )}
                   {shownTab === 'khqr_refreshment' && isSupabaseConfigured && (
-                    <KhqrRefreshmentTab role={role} theme={theme} triggerToast={triggerToast} />
+                    <KhqrRefreshmentTab role={role} theme={theme} triggerToast={triggerToast} openTab={krpOpen} onSeen={seenTeamRequests}
+                      newRequests={{ market: newTeamRequests.filter((r) => r.kind === 'market').length, booth: newTeamRequests.filter((r) => r.kind === 'booth').length }} />
                   )}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
                     <BackOfficeKpiTab

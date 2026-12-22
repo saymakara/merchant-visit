@@ -14,7 +14,7 @@ import { monitoredFetch } from './perfMonitor';
 const READ_RPCS = new Set([
   'cc_counts', 'cc_docs', 'cc_list',
   'device_page_bounds', 'devices_page_compact', 'get_device_stage_counts', 'get_monthly_install_summary',
-  'get_portal_settings', 'get_pos_battery_summary',
+  'get_portal_settings', 'get_pos_battery_summary', 'schedule_change_requests',
   'ho_entry_list',
   'kpi_dashboard_summary', 'kpi_dashboard_summary_lite', 'kpi_dashboard_staff_slice', 'kpi_dashboard_staff_slice_lite',
   'kpi_dashboard_summary_now', 'kpi_get_settings_fast', 'kpi_management_list', 'kpi_team_lead_list',

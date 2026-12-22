@@ -204,4 +204,10 @@ export interface ScheduleAnswers {
   rows: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; status: Exclude<ScheduleAnswerStatus, 'PENDING'>; note: string; responded_at: string }[];
   accepted_days: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; days: number }[];
 }
+/** (23 Dec 2026, SQL 40) today's open requests (change asked / declined) of staff still on the line, for the portal alert. */
+export interface TeamRequest {
+  kind: 'market' | 'booth'; schedule_id: number; staff_id: string; staff_name: string; branch_id: string | null;
+  place: string; tag: string; status: 'CHANGE_REQUESTED' | 'DECLINED'; note: string; at: string;
+}
+export const fetchTeamRequests = () => call<TeamRequest[]>('schedule_change_requests', {});
 export const fetchScheduleAnswers = () => call<ScheduleAnswers>('schedule_responses', { p: {} });

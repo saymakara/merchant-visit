@@ -322,7 +322,9 @@ export interface HistoricalMerchantRecord {
 
 export interface AppSettings {
   midValidationStrict: boolean;
-  midPrefix: string;
+  /** First digit(s) of a POS Terminal MID / a Sound Box MID (empty = 2 / 6). Used by every MID check, and by the batch upload on the server (SQL 39). */
+  posMidPrefix?: string;
+  soundBoxMidPrefix?: string;
   batteryLifespanMonths: number;
   batteryWarningMonths: number;
   batterySerialPrefix: string;
