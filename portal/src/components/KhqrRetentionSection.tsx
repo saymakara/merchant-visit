@@ -53,7 +53,7 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
         <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center"><Database className="w-4 h-4" /></div>
         <div className="min-w-0">
           <h3 className="text-sm font-extrabold text-zinc-900">KHQR Installation data kept</h3>
-          <p className="text-[11px] text-slate-500">Details are kept on the server for the months below; older months are deleted at night. The night clean-up keeps the totals (KPI Performance, Dashboard); <strong>Delete</strong> removes a month completely, totals included.</p>
+          <p className="text-[11px] text-slate-500">Older months are deleted at night; their totals stay in KPI Performance and Dashboard. <strong>Delete month</strong> also removes the totals.</p>
         </div>
       </div>
       {err ? <p className="text-xs text-rose-600" role="alert">{err}</p> : !info ? (
@@ -63,7 +63,7 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-xs font-semibold text-slate-700">
               Keep details for
-              <div className="relative mt-1 w-52">
+              <div className="relative mt-1 w-60">
                 <select value={keep} onChange={(e) => setKeep(Number(e.target.value))} disabled={!isSuperAdmin || !!busy} aria-label="Months of KHQR details kept"
                   className="w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3 pr-9 py-2 text-sm font-semibold text-slate-800 disabled:opacity-60 cursor-pointer">
                   {Array.from(new Set([...BASE_MONTHS, info.keepMonths])).sort((a, b) => a - b).map((m) => (
@@ -90,9 +90,9 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
-                  <th className="py-2 pr-3 font-bold">Month</th><th className="py-2 pr-3 font-bold text-right">Details kept</th>
-                  <th className="py-2 pr-3 font-bold text-right">Attempts / wrong scans</th><th className="py-2 pr-3 font-bold">Status</th><th className="py-2" />
+                <tr className="text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
+                  <th className="px-3 py-2 font-bold text-left">Month</th><th className="px-3 py-2 font-bold text-center">Details kept</th>
+                  <th className="px-3 py-2 font-bold text-center">Attempts / wrong scans</th><th className="px-3 py-2 font-bold text-center">Status</th><th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -101,13 +101,13 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
                   const status = m.current ? 'This month' : !has ? 'Totals only (details deleted)' : m.autoDelete ? 'Deleted tonight (totals kept)' : 'Kept';
                   return (
                     <tr key={m.month} className="border-b border-slate-50 last:border-0">
-                      <td className="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">{label(m.month)}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{has ? fmt(m.entries) : '—'}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{has ? fmt(m.attempts) : '—'}</td>
-                      <td className={`py-2 pr-3 whitespace-nowrap ${!has ? 'text-slate-400' : m.autoDelete ? 'text-amber-600' : 'text-slate-600'}`}>
+                      <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">{label(m.month)}</td>
+                      <td className="px-3 py-2 text-center tabular-nums">{has ? fmt(m.entries) : '—'}</td>
+                      <td className="px-3 py-2 text-center tabular-nums">{has ? fmt(m.attempts) : '—'}</td>
+                      <td className={`px-3 py-2 text-center whitespace-nowrap ${!has ? 'text-slate-400' : m.autoDelete ? 'text-amber-600' : 'text-slate-600'}`}>
                         {busy === m.month && progress ? progress : status}
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="px-3 py-2 text-right">
                         {isSuperAdmin && (has || totals) && !m.current && (
                           <button type="button" onClick={() => remove(m.month, m.entries + m.attempts)} disabled={!!busy}
                             aria-label={`Delete all KHQR data of ${label(m.month)}`} title="Deletes the details and the totals of the month (counts 0 in KPI and Dashboard)"

@@ -1869,10 +1869,8 @@ export const LostMaterialsSection: React.FC<{
   );
 };
 
-export const LostTable: React.FC<{
-  title: string; rows: LostItem[] | null; branches: Branch[]; isAdmin: boolean; filter: 'OPEN' | ''; onFilter: (f: 'OPEN' | '') => void;
-  onChanged: () => void; triggerToast: (m: string) => void;
-}> = ({ title, rows, branches, isAdmin, filter, onFilter, onChanged, triggerToast }) => {
+/** (23 Dec 2026) Recovered / Write off / Blocked with carrier on a lost item, with its dialog: the Lost Materials table and the SIM Card table. */
+export const useLostActions = (branches: Branch[], triggerToast: (m: string) => void, onChanged: () => void) => {
   const [act, setAct] = useState<{ item: LostItem; action: 'RECOVER' | 'WRITE_OFF' } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1884,6 +1882,31 @@ export const LostTable: React.FC<{
       setAct(null); setReason(''); onChanged();
     } catch (e) { triggerToast(`Not saved: ${cleanMaterialError(e)}`); } finally { setBusy(false); }
   };
+  const ask = (item: LostItem, action: 'RECOVER' | 'WRITE_OFF') => { setAct({ item, action }); setReason(''); };
+  const dialog = (
+      <MaterialDialog open={!!act} busy={busy} onClose={() => setAct(null)}
+        title={act?.action === 'RECOVER' ? 'Item recovered' : 'Write off lost item'}
+        sub={act ? `${materialName(act.item.code)} ${act.item.serial || '× ' + act.item.qty} · ${placeName(act.item.branchId, branches)}` : ''}
+        footer={<>
+          <button type="button" className={btnLight} onClick={() => setAct(null)} disabled={busy}>Cancel</button>
+          <button type="button" className={btnPrimary} disabled={busy || (act?.action === 'WRITE_OFF' && reason.trim().length < 3)} onClick={() => act && run(act.item, act.action, reason.trim())}>
+            <BusyLabel busy={busy}>{act?.action === 'RECOVER' ? 'Back to branch stock' : 'Write off'}</BusyLabel>
+          </button>
+        </>}>
+        <p className="text-sm text-slate-600">{act?.action === 'RECOVER' ? 'The item was found. It goes back into the reserve of its branch.' : 'The item will not come back. It is removed from stock for good; the reason is kept in the Audit Trail.'}</p>
+        <label className={labelCls}>{act?.action === 'RECOVER' ? 'Note (optional)' : 'Reason (required)'}
+          <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={act?.action === 'RECOVER' ? 'e.g. found at the shop' : 'e.g. merchant closed, not reachable'} />
+        </label>
+      </MaterialDialog>
+  );
+  return { busy, run, ask, dialog };
+};
+
+export const LostTable: React.FC<{
+  title: string; rows: LostItem[] | null; branches: Branch[]; isAdmin: boolean; filter: 'OPEN' | ''; onFilter: (f: 'OPEN' | '') => void;
+  onChanged: () => void; triggerToast: (m: string) => void;
+}> = ({ title, rows, branches, isAdmin, filter, onFilter, onChanged, triggerToast }) => {
+  const { busy, run, ask, dialog } = useLostActions(branches, triggerToast, onChanged);
   return (
     <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label={title}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100">
@@ -1944,8 +1967,8 @@ export const LostTable: React.FC<{
                     {l.status === 'OPEN' ? <Pill tone="bad">Open</Pill> : l.status === 'RECOVERED' ? <Pill tone="good">Recovered</Pill> : <Pill tone="mute">Written off</Pill>}
                     {l.code === 'SIM' && (l.blocked ? <Pill tone="info">Blocked with carrier</Pill> : isAdmin && <button type="button" className={btnRow} disabled={busy} onClick={() => run(l, 'BLOCKED')}>Blocked with carrier</button>)}
                     {isAdmin && l.status === 'OPEN' && <>
-                      <button type="button" className={btnRow} disabled={busy} onClick={() => { setAct({ item: l, action: 'RECOVER' }); setReason(''); }}>Recovered</button>
-                      <button type="button" className={btnRow} disabled={busy} onClick={() => { setAct({ item: l, action: 'WRITE_OFF' }); setReason(''); }}>Write off</button>
+                      <button type="button" className={btnRow} disabled={busy} onClick={() => ask(l, 'RECOVER')}>Recovered</button>
+                      <button type="button" className={btnRow} disabled={busy} onClick={() => ask(l, 'WRITE_OFF')}>Write off</button>
                     </>}
                   </div>
                 </td>
@@ -1954,20 +1977,7 @@ export const LostTable: React.FC<{
           </tbody>
         </table>
       </div>
-      <MaterialDialog open={!!act} busy={busy} onClose={() => setAct(null)}
-        title={act?.action === 'RECOVER' ? 'Item recovered' : 'Write off lost item'}
-        sub={act ? `${materialName(act.item.code)} ${act.item.serial || '× ' + act.item.qty} · ${placeName(act.item.branchId, branches)}` : ''}
-        footer={<>
-          <button type="button" className={btnLight} onClick={() => setAct(null)} disabled={busy}>Cancel</button>
-          <button type="button" className={btnPrimary} disabled={busy || (act?.action === 'WRITE_OFF' && reason.trim().length < 3)} onClick={() => act && run(act.item, act.action, reason.trim())}>
-            <BusyLabel busy={busy}>{act?.action === 'RECOVER' ? 'Back to branch stock' : 'Write off'}</BusyLabel>
-          </button>
-        </>}>
-        <p className="text-sm text-slate-600">{act?.action === 'RECOVER' ? 'The item was found. It goes back into the reserve of its branch.' : 'The item will not come back. It is removed from stock for good; the reason is kept in the Audit Trail.'}</p>
-        <label className={labelCls}>{act?.action === 'RECOVER' ? 'Note (optional)' : 'Reason (required)'}
-          <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={act?.action === 'RECOVER' ? 'e.g. found at the shop' : 'e.g. merchant closed, not reachable'} />
-        </label>
-      </MaterialDialog>
+      {dialog}
     </section>
   );
 };
