@@ -88,6 +88,7 @@ import {
   Cpu,
   Volume2,
 } from 'lucide-react';
+import { DEFAULT_MID_PREFIX, midExample } from '../utils/display';
 
 export type SettingsSubTab =
   | 'policy'
@@ -475,8 +476,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    // an empty MID prefix goes back to the standard; a changed one is confirmed, because every new MID is checked with it
+    const posMidPrefix = formState.posMidPrefix || DEFAULT_MID_PREFIX.pos, soundBoxMidPrefix = formState.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox;
+    if ((posMidPrefix !== (settings.posMidPrefix || DEFAULT_MID_PREFIX.pos) || soundBoxMidPrefix !== (settings.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox))
+      && !window.confirm(`Change the MID prefixes?\n\nPOS Terminal: ${posMidPrefix}\nSound Box: ${soundBoxMidPrefix}\n\nNew MIDs that do not start with these numbers will be refused.`)) return;
     onUpdateSettings({
       ...formState,
+      posMidPrefix,
+      soundBoxMidPrefix,
       telegramBotToken: tgBotToken,
       telegramChatId: tgConfigChatId,
       telegramWebhookUrl: tgWebhookUrl,
@@ -774,32 +781,36 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                    Institutional MID Prefix (9 Digits)
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.midPrefix}
-                    onChange={(e) =>
-                      setFormState({ ...formState, midPrefix: e.target.value.replace(/\D/g, '').slice(0, 9) })
-                    }
-                    maxLength={9}
-                    placeholder="100000000"
-                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border outline-none bg-slate-50 border-slate-200 text-zinc-900"
-                  />
-                  <div className="text-[10px] text-slate-400 mt-1 font-mono">
-                    Formula: {formState.midPrefix} + &lt;3-Digit Branch&gt; + &lt;3-Digit Sequence&gt; = 15 Digits
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {([
+                    ['posMidPrefix', 'POS Terminal MID Prefix', DEFAULT_MID_PREFIX.pos],
+                    ['soundBoxMidPrefix', 'Sound Box MID Prefix', DEFAULT_MID_PREFIX.soundBox],
+                  ] as const).map(([key, label, standard]) => (
+                    <div key={key}>
+                      <label htmlFor={key} className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                        {label}
+                      </label>
+                      <input
+                        id={key}
+                        type="text"
+                        inputMode="numeric"
+                        value={formState[key] ?? standard}
+                        onChange={(e) =>
+                          setFormState({ ...formState, [key]: e.target.value.replace(/\D/g, '').slice(0, 9) })
+                        }
+                        maxLength={9}
+                        placeholder={standard}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border outline-none bg-slate-50 border-slate-200 text-zinc-900"
+                      />
+                      <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                        Example: {midExample(formState[key] || standard)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-
-                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900">
-                  <span className="font-bold">Standard Specimen Preview:</span>{' '}
-                  <span className="font-mono font-extrabold text-zinc-900">
-                    {formState.midPrefix}105001
-                  </span>{' '}
-                  (Branch Code 105 Toul Kork)
-                </div>
+                <p className="text-[11px] text-slate-500">
+                  A new MID must have 15 digits and start with the prefix of its device. MIDs already saved are not changed.
+                </p>
               </div>
             </div>
 

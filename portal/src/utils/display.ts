@@ -8,9 +8,20 @@ export const hasKhmer = (s: string | null | undefined): boolean => /[ក-៿᧠-
 /** A merchant ID is 15 digits. Anything else (for example "1.00001E+14" from Excel) needs checking. */
 export const isValidMid = (mid: string | null | undefined): boolean => /^\d{15}$/.test(String(mid || '').trim());
 
+export const DEFAULT_MID_PREFIX = { pos: '2', soundBox: '6' } as const;
+const cleanPrefix = (v: unknown, fallback: string) => String(v ?? '').replace(/\D/g, '').slice(0, 9) || fallback;
+let midPrefix: { pos: string; soundBox: string } = { ...DEFAULT_MID_PREFIX };
+
+/** The MID prefixes from System Settings (MID & Battery Policy). An empty one keeps the standard: 2 for POS Terminal, 6 for Sound Box. */
+export const setMidPrefixes = (s: { posMidPrefix?: string; soundBoxMidPrefix?: string } | null | undefined): void => {
+  midPrefix = { pos: cleanPrefix(s?.posMidPrefix, DEFAULT_MID_PREFIX.pos), soundBox: cleanPrefix(s?.soundBoxMidPrefix, DEFAULT_MID_PREFIX.soundBox) };
+};
+
+/** A 15-digit example of a prefix: 2 -> 2XXXXXXXXXXXXXX */
+export const midExample = (prefix: string): string => prefix.padEnd(15, 'X');
+
 /**
- * Policy #17: POS Terminal MID must start with 2 (15 digits starting with 2)
- * and Sound Box MID must start with 6 (15 digits starting with 6).
+ * Policy #17: a POS Terminal MID starts with the POS prefix (2) and a Sound Box MID with the Sound Box prefix (6), 15 digits.
  */
 export const isValidMidForType = (
   mid: string | null | undefined,
@@ -18,9 +29,9 @@ export const isValidMidForType = (
 ): boolean => {
   const s = String(mid || '').trim();
   if (!/^\d{15}$/.test(s)) return false;
-  if (type === 'POS Terminal') return s.startsWith('2');
-  if (type === 'Sound Box') return s.startsWith('6');
-  return s.startsWith('2') || s.startsWith('6');
+  if (type === 'POS Terminal') return s.startsWith(midPrefix.pos);
+  if (type === 'Sound Box') return s.startsWith(midPrefix.soundBox);
+  return s.startsWith(midPrefix.pos) || s.startsWith(midPrefix.soundBox);
 };
 
 export const midRuleError = (
@@ -30,14 +41,14 @@ export const midRuleError = (
   const s = String(mid || '').trim();
   if (!s) return '15-digit MID is required';
   if (!/^\d{15}$/.test(s)) return `MID must be exactly 15 numeric digits (currently ${s.length} chars)`;
-  if (type === 'POS Terminal' && !s.startsWith('2')) {
-    return 'POS Terminal MID must start with number 2 (e.g. 2XXXXXXXXXXXXXX)';
+  if (type === 'POS Terminal' && !s.startsWith(midPrefix.pos)) {
+    return `POS Terminal MID must start with number ${midPrefix.pos} (e.g. ${midExample(midPrefix.pos)})`;
   }
-  if (type === 'Sound Box' && !s.startsWith('6')) {
-    return 'Sound Box MID must start with number 6 (e.g. 6XXXXXXXXXXXXXX)';
+  if (type === 'Sound Box' && !s.startsWith(midPrefix.soundBox)) {
+    return `Sound Box MID must start with number ${midPrefix.soundBox} (e.g. ${midExample(midPrefix.soundBox)})`;
   }
-  if (!type && !s.startsWith('2') && !s.startsWith('6')) {
-    return 'MID must start with 2 (for POS Terminal) or 6 (for Sound Box)';
+  if (!type && !s.startsWith(midPrefix.pos) && !s.startsWith(midPrefix.soundBox)) {
+    return `MID must start with ${midPrefix.pos} (for POS Terminal) or ${midPrefix.soundBox} (for Sound Box)`;
   }
   return '';
 };

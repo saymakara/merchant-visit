@@ -2,7 +2,8 @@ import { HistoricalMerchantRecord, AppSettings, DEFAULT_CUSTOM_FIELDS } from '..
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   midValidationStrict: true,
-  midPrefix: '100000000',
+  posMidPrefix: '2',
+  soundBoxMidPrefix: '6',
   batteryLifespanMonths: 24,
   batteryWarningMonths: 21,
   batterySerialPrefix: '160525A',

@@ -102,6 +102,7 @@ import {
   saveFullSnapshotToIdb,
 } from './utils/idbStorage';
 // (07 Nov 2026, refactor) shell setup (lazy pages, storage keys, tab lists, session helpers): src/app/appSetup.tsx
+import { setMidPrefixes } from './utils/display';
 import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerStore';
 import {
   isNetworkFailure, prefetchTabs, InventoryTab, ProductStockPage, WorkflowModal, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
@@ -479,6 +480,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   });
   const appSettingsRef = React.useRef<AppSettings>(appSettings);
   appSettingsRef.current = appSettings;
+  setMidPrefixes(appSettings); // before the tabs below draw: their MID checks use the prefixes from System Settings
 
   const [sseConnected, setSseConnected] = useState<boolean>(true);
 
