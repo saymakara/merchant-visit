@@ -67,6 +67,7 @@ import {
   CAPSULE_BTN_INACTIVE_CLS,
 } from './PillMotion';
 import { MeasuredChart } from './MeasuredChart';
+import { dash } from '../utils/display';
 
 /**
  * What the CRM sends with a bind (22 Oct 2026). The stage fields are what the move to "Installed Live" must set
@@ -122,7 +123,6 @@ function cleanAddress(v: string | null | undefined): string {
   if (/^(n\/?a|none|null|tbd|unknown|-+|—)(\s+street)?$/i.test(s)) return '';
   return s;
 }
-const dash = (v: string | null | undefined) => (String(v || '').trim() ? String(v) : '—');
 
 interface MerchantsCrmTabProps {
   role: UserRole;

@@ -14,7 +14,7 @@ import { ReviewDateFilter, reviewDateIsoRange, reviewDateLabel } from './ReviewD
 import { downloadCsv, collectAll, csvTime } from '../utils/exportCsv';
 import { Pager } from './Pager';
 import { usePager } from '../utils/usePager';
-import { stampPP, stampSecPP } from '../utils/time';
+import { stampSecPP } from '../utils/time';
 import { MvVisit, MvVisitQuery, MvVisitSummary, fetchMvVisitsPage, fetchMvVisitSummary, deletePhoneRecords } from '../services/supabaseService';
 import { getMvPage, setMvPage, getMvSummary, setMvSummary, clearMvCache, mvKey, afterMvPrefetch } from '../services/mvCache';
 import { DeleteRecordsDialog, NoCell, SelectBox, useRecordSelection } from './DeleteRecordsDialog';
@@ -25,6 +25,7 @@ import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope } from '../utils/fieldScope';
 import { safeHref } from '../utils/safeUrl';
 import { onPortalSync } from '../utils/portalSync';
+import { stampOrDash as fmt } from '../utils/time';
 
 /**
  * Phone App Review → Merchant Visit (4 Nov 2026).
@@ -38,7 +39,6 @@ import { onPortalSync } from '../utils/portalSync';
 
 const GRID = 'grid items-center gap-x-3.5 grid-cols-[64px_146px_minmax(150px,1.05fr)_minmax(195px,1.35fr)_minmax(92px,116px)_minmax(152px,1fr)_minmax(135px,0.95fr)_18px]';
 const isMissingTable = (msg: string) => /mv_visits|mv_visit_summary|PGRST20[25]|does not exist|schema cache/i.test(msg);
-const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
 // answers already shown in their own line of the details
 const SHOWN = new Set(['activity type', 'merchant name', 'mid or acc number', 'account number', 'location', 'khan', 'latitude', 'longitude', 'remarks']);
 

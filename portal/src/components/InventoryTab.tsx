@@ -18,7 +18,6 @@ import {
 import { STAGE_META } from '../data/initialData';
 import { detectDuplicateMids } from '../utils/crmUtils';
 import { hasKhmer, isValidMidForType, midRuleError } from '../utils/display';
-const dash = (v: string | null | undefined) => (String(v || '').trim() ? String(v) : '—');
 import { todayPP } from '../utils/time';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -63,6 +62,7 @@ import {
 } from 'lucide-react';
 import { useDrawLimit } from '../utils/usePager';
 import { formatBranchName, showDateTime } from '../utils/format';
+import { dash } from '../utils/display';
 
 interface InventoryTabProps {
   devices: Device[];

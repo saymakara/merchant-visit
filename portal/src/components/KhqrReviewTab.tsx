@@ -39,6 +39,8 @@ import {
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
+import { SPRING_ROW as SPRING } from '../utils/animationRules';
+import { stampOrDash as fmt } from '../utils/time';
 
 /**
  * Phone App Review → KHQR (28 Oct 2026).
@@ -48,7 +50,6 @@ import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
  * Up to ~50,000 entries a month: the list is read from the server one page at a time (50 or 100 rows).
  */
 
-const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 const GRID =
   'grid items-center gap-x-3.5 grid-cols-[64px_142px_118px_minmax(175px,1.25fr)_148px_minmax(88px,112px)_44px_minmax(148px,1fr)_minmax(130px,0.9fr)_18px]';
 const LGRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(130px,1fr)_minmax(100px,0.8fr)_108px_128px_minmax(140px,1fr)_32px_164px]';
@@ -61,7 +62,6 @@ const monthLabel = (ymd: string) => { const [y, m] = ymd.split('-').map(Number);
 const isMissingTable = (msg: string) => /qr_installations|qr_summary|PGRST20[25]|does not exist|schema cache/i.test(msg);
 /** (20 Nov 2026) at most one refresh of the KHQR figures a minute while new entries arrive */
 const STATS_REFRESH_MS = 60_000;
-const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
 
 interface Props {
   role: UserRole;

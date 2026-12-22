@@ -9,7 +9,6 @@ import { generatePushTrackingId } from '../utils/telegram';
 import { mvTelegramMap, useMvStaff } from '../services/mvStaffService';
 import { normalizeStaffName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { hasKhmer } from '../utils/display';
-const dash = (v: string | null | undefined) => (String(v || '').trim() ? String(v) : '—');
 import { todayPP, stampSecPP, clockPP } from '../utils/time';
 import { motion, AnimatePresence } from 'motion/react';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
@@ -56,6 +55,7 @@ import {
   CAPSULE_COUNT_ACTIVE_CLS,
   CAPSULE_COUNT_INACTIVE_CLS,
 } from './PillMotion';
+import { dash } from '../utils/display';
 
 interface PushConfiguringTabProps {
   devices: Device[];

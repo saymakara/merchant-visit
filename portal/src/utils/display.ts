@@ -94,3 +94,6 @@ export function normalizeMid(v: string | number | null | undefined): string {
   }
   return s;
 }
+
+/** (22 Dec 2026, refactor) The value, or '—' when blank: was copied in 3 pages. */
+export const dash = (v: string | null | undefined): string => (String(v || '').trim() ? String(v) : '—');
