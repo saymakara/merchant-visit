@@ -59,6 +59,7 @@ import {
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { prefetchTabChunk } from '../app/appSetup';
+import { isTeamRequestNotif } from '../utils/teamRequests';
 
 /** (28 Oct 2026) the sub-menus of Phone App Review */
 /** (5 Nov 2026) the Stock Inventory pages (the phone's "Stock" button stays lit on all of them) */
@@ -72,6 +73,8 @@ interface SidebarProps {
   webhookCount: number;
   reviewCounts?: ReviewCounts;
   pendingReqs: number;
+  /** new change requests / declines from the team (KHQR Refreshment Plan) */
+  teamReqs?: number;
   configuringCount?: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -88,6 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   webhookCount,
   reviewCounts,
   pendingReqs,
+  teamReqs = 0,
   collapsed,
   onToggleCollapse,
   mobileOpen: mobileOpenProp,
@@ -116,6 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       icon: React.ElementType;
       count?: number;
       highlight?: boolean;
+      alert?: boolean;
       foldable?: boolean;
       children?: Array<{ id: string; label: string; icon: React.ElementType; iconColor?: string; count?: number }>;
     }>;
@@ -142,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         ...(role === 'SUPER_ADMIN' || role === 'ADMIN'
           ? [
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
-              { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned },
+              { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined, alert: true },
             ]
           : []),
         {
@@ -338,6 +343,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           } ${
                             isActive
                               ? 'bg-white text-zinc-900 font-bold shadow-2xs'
+                              : item.alert
+                              ? 'bg-rose-600 text-white border border-rose-500 font-bold'
                               : item.highlight
                               ? 'bg-white/15 text-white border border-white/20 font-medium'
                               : 'bg-white/[0.06] text-zinc-300 border border-white/[0.06] group-hover:border-white/15 group-hover:text-white'
@@ -550,6 +557,8 @@ interface HeaderProps {
   pendingReqs: number;
   notifications: SystemNotification[];
   onMarkAllNotificationsRead: () => void;
+  /** the bell list was opened: the alert card is put away (the list shows the same alerts) */
+  onOpenNotifications?: () => void;
   onSelectNotification: (notif: SystemNotification) => void;
   theme?: ThemeMode;
   onToggleSidebar?: () => void;
@@ -575,6 +584,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onSelectTab,
   notifications,
   onMarkAllNotificationsRead,
+  onOpenNotifications,
   onSelectNotification,
   onToggleSidebar,
   devices = [],
@@ -585,6 +595,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onlineOperators: _onlineOperators = [],
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
+  useEffect(() => { if (notifOpen) onOpenNotifications?.(); }, [notifOpen]);
   const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1060,7 +1071,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         </div>
                         <span className="text-xs font-medium">No alerts yet</span>
                         <p className="text-[11px] text-slate-400 max-w-[220px]">
-                          Stock requests from branch officers will appear here automatically.
+                          Stock requests from branch officers and requests from the team will appear here automatically.
                         </p>
                       </div>
                     ) : (
@@ -1069,7 +1080,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           /^(?:Return )?Request from Branch Staff\s*[•·-]\s*/i,
                           ''
                         );
-                        const badgeLabel = /^Return Request/i.test(n.title)
+                        const badgeLabel = isTeamRequestNotif(n.id)
+                          ? 'Team Request'
+                          : /^Return Request/i.test(n.title)
                           ? 'Stock Return'
                           : /App Push/i.test(n.title)
                           ? 'App Push'
