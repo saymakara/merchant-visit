@@ -375,7 +375,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     try {
       const r = await syncKpiFromMerchantVisitApp(false);
       if (!r.candidates.length && !r.deletedSkipped.length) {
-        toast(`Up to date: all ${r.activitiesChecked} Merchant Visit app tasks already have a KPI task.`);
+        toast(`Up to date: all ${r.activitiesChecked} tasks in Merchant Visit, POS Terminal, Sound Box, KHQR and Credit Card already have a KPI task.`);
       } else {
         setSyncIncludeDeleted(false);
         setSyncPreview(r);
@@ -1066,7 +1066,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <div>
                   <h3 id="kpi-sync-title" className="text-sm font-bold text-slate-900">Sync KPI tasks from Merchant Visit</h3>
                   <p className="text-[11px] text-slate-500">
-                    {syncPreview.activitiesChecked} task type(s) in the app · {syncPreview.alreadyHaveRule} already have a KPI task
+                    {syncPreview.activitiesChecked} task type(s) checked across all categories · {syncPreview.alreadyHaveRule} already have a KPI task
                   </p>
                 </div>
               </div>
@@ -1079,9 +1079,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
               {syncPreview.candidates.length > 0 ? (
                 <>
                   <p className="text-slate-600">
-                    These Merchant Visit app tasks have <span className="font-semibold">no KPI task of their own yet</span>. They will be added
+                    These tasks have <span className="font-semibold">no KPI task of their own yet</span>. They will be added
                     <span className="font-semibold"> Inactive</span>: no KPI total changes until you check the points and switch them on.
-                    Visit activities start at 0 pts; POS Terminal / Sound Box form tasks (e.g. Sound Box Maintenance) start at the points they earn today.
+                    Visit activities, KHQR and Credit Card tasks start at 0 pts; POS Terminal / Sound Box form tasks (e.g. Sound Box Maintenance) start at the points they earn today.
                   </p>
                   <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100" data-kpi-sync-list>
                     {syncPreview.candidates.map((c) => (
@@ -1091,7 +1091,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                           <div className="text-[11px] text-slate-500 font-mono truncate">{c.code} · {c.category}{c.source === 'field' ? ' · POS / SB form' : ''}</div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="font-semibold text-slate-800 tabular-nums">{c.visits.toLocaleString('en-US')} visit(s){c.points != null ? ` · ${c.points} pts` : ''}</div>
+                          <div className="font-semibold text-slate-800 tabular-nums">{c.visits.toLocaleString('en-US')} {c.source === 'mv' ? 'visit(s)' : 'record(s)'}{c.points != null ? ` · ${c.points} pts` : ''}</div>
                           {c.lastSeen && <div className="text-[11px] text-slate-500">last {new Date(c.lastSeen).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>}
                         </div>
                       </li>
