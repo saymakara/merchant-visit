@@ -19,7 +19,7 @@ const READ_RPCS = new Set([
   'kpi_dashboard_summary', 'kpi_dashboard_summary_lite', 'kpi_dashboard_staff_slice', 'kpi_dashboard_staff_slice_lite',
   'kpi_dashboard_summary_now', 'kpi_get_settings_fast', 'kpi_management_list', 'kpi_team_lead_list',
   'mv_staff_list', 'mv_visit_summary',
-  'pending_field_event_groups',
+  'pending_field_event_groups', 'perf_hours',
   'qr_month_history', 'qr_retention_info', 'qr_shared_mids', 'qr_summary',
 ]);
 const GATEWAY_BUSY = new Set([502, 503, 504, 520, 521, 522, 523, 524, 544]);

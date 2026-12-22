@@ -15,8 +15,9 @@ import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
-  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
+  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
   type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
+  type PerfHours,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
 import { todayPP } from '../utils/time';
@@ -53,8 +54,11 @@ const CACHE_MS = 2 * 60 * 1000;
 // view at once; a result older than CACHE_MS is shown too and refreshed quietly in the background
 const perfCache = new Map<string, { at: number; r: PerfReport }>();
 type PerfLists = { branches: string[]; zoneLeads: string[]; people: PerfPerson[] };
-const perfView: { periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; staff: string; tab: TabId;
-  lists: PerfLists } = { periodId: 'month', custom: null, branch: '', zoneLead: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], people: [] } };
+// (23 Dec 2026) the hours of an open report: read once per report, only when Peak Hour is chosen
+const hoursCache = new WeakMap<PerfReport, PerfHours>();
+const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
+const perfView: { chart: 'day' | 'hour';  periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; staff: string; tab: TabId;
+  lists: PerfLists } = { chart: 'day', periodId: 'month', custom: null, branch: '', zoneLead: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], people: [] } };
 // (19 Dec 2026) the filters sent to the database: Team-Lead and one staff member (the Supervisor filter is no longer used)
 const perfArgs = (p: { from: string; to: string; pfrom: string; pto: string }, branch: string, zoneLead: string, staff: string) =>
   ({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch, zone_lead: zoneLead, staff });
@@ -71,6 +75,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [zoneLead, setZoneLead] = useState(perfView.zoneLead);
   const [staff, setStaff] = useState(perfView.staff);
   const [tab, setTab] = useState<TabId>(perfView.tab);
+  const [chartView, setChartView] = useState(perfView.chart);
   const [data, setData] = useState<PerfReport | null>(() => {
     const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
     return perfCache.get(perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.staff)))?.r ?? null;
@@ -82,7 +87,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [boothQ, setBoothQ] = useState('');        // (20 Dec 2026) Booth Events: search booth, Tag, owner or staff
   const [boothDay, setBoothDay] = useState('');    // (20 Dec 2026) Booth Events: one date ('' = all dates)
   const [lists, setLists] = useState<PerfLists>(perfView.lists);
-  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, staff, tab, lists }); }, [periodId, custom, branch, zoneLead, staff, tab, lists]);
+  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, staff, tab, lists, chart: chartView }); }, [periodId, custom, branch, zoneLead, staff, tab, lists, chartView]);
 
   const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
 
@@ -164,6 +169,34 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     }));
   }, [data, period]);
 
+  // (23 Dec 2026, SQL 41) Peak Hour: the same activities by hour of submission. Always the hours of the report on screen.
+  const [hours, setHours] = useState<{ of: PerfReport; r?: PerfHours; error?: string } | null>(null);
+  useEffect(() => {
+    if (chartView !== 'hour' || !data) return;
+    const hit = hoursCache.get(data);
+    if (hit) { setHours({ of: data, r: hit }); return; }
+    let on = true;
+    fetchPerfHours(data).then((r) => { hoursCache.set(data, r); if (on) setHours({ of: data, r }); })
+      .catch((e: any) => { if (on) setHours({ of: data, error: String(e?.message || e) }); });
+    return () => { on = false; };
+  }, [chartView, data]);
+  const hourInfo = hours && hours.of === data ? hours : null;
+  const hourChart = useMemo(() => {
+    const cur = new Map((hourInfo?.r?.cur || []).map((x) => [x.h, x.n])), prev = new Map((hourInfo?.r?.prev || []).map((x) => [x.h, x.n]));
+    const sum = [...cur.values()].reduce((a, n) => a + n, 0), psum = [...prev.values()].reduce((a, n) => a + n, 0);
+    // 07:00 to 20:00 always; a quieter hour outside is added when it holds 1% or more of either period
+    const big = (h: number) => (cur.get(h) || 0) >= Math.max(1, sum * 0.01) || (prev.get(h) || 0) >= Math.max(1, psum * 0.01);
+    let lo = 7, hi = 19;
+    for (let h = 0; h < 24; h++) if (big(h)) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    const rows = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map((h) => ({
+      day: hh(h), full: `${hh(h)} to ${hh(h + 1)}`, Current: cur.get(h) || 0, Previous: prev.has(h) ? -(prev.get(h) as number) : null }));
+    const top = Math.max(0, ...cur.values());
+    const peak = top ? [...cur].filter(([, n]) => n === top).map(([h]) => h).sort((a, b) => a - b)[0] : null;
+    const out = [...cur].filter(([h]) => h < lo || h > hi).reduce((a, [, n]) => a + n, 0);
+    return { rows, peak, top, sum, out, lo, hi };
+  }, [hourInfo]);
+  const shown = chartView === 'hour' ? hourChart.rows : chart;
+
   // (20 Dec 2026) Booth Events: the dates in this period, and the booths after the search and the date filter
   const boothDays = useMemo(() => Array.from(new Set((data?.booths || []).map((b) => b.day))).sort().reverse(), [data]);
   const booths = useMemo(() => {
@@ -177,11 +210,11 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
   // Shade from the lowest normal working day (pale) to the highest day (strong blue).
   const [chartMin, chartMax] = useMemo(() => {
-    const all = chart.map((c) => c.Current || 0), top = Math.max(0, ...all);
+    const all = shown.map((c) => c.Current || 0), top = Math.max(0, ...all);
     // Near-empty days (under a quarter of the top day) stay pale and don't stretch the scale.
     const v = all.filter((n) => n >= top / 4 && n > 0);
     return v.length ? [Math.min(...v), top] : [0, 1];
-  }, [chart]);
+  }, [shown]);
   const barShade = (n: number) => {
     const t = chartMax > chartMin ? Math.min(1, Math.max(0, (n - chartMin) / (chartMax - chartMin))) : 1;
     const lo = isLight ? [171, 205, 234] : [44, 78, 110], hi = isLight ? [3, 74, 140] : [92, 200, 255];
@@ -253,7 +286,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const td = 'px-3 py-2 text-sm whitespace-nowrap';
   const rowLine = isLight ? 'border-t border-slate-100' : 'border-t border-white/5';
   const chip = (on: boolean) => `px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${on
-    ? 'bg-[#002F4A] text-white border-[#002F4A] dark:bg-[#5cc8ff] dark:text-[#002F4A] dark:border-[#5cc8ff]'
+    ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
     : isLight ? 'bg-white text-slate-600 border-slate-200 hover:border-slate-300' : 'bg-white/5 text-slate-300 border-white/10 hover:border-white/20'}`;
 
   if (!allowed) {
@@ -381,14 +414,27 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
       {/* Daily chart */}
       <div className={`${card} rounded-2xl overflow-hidden`}>
-        <div className={`${cardHeader} px-4 py-3 flex items-center gap-2`}>
+        <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
           <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
-          <span className={`text-sm ${navy}`}>Daily activities · current period (above) vs previous period (below)</span>
+          <span className={`text-sm ${navy}`}>{chartView === 'hour' ? 'Activities by hour' : 'Daily activities'} · current period (above) vs previous period (below)</span>
+          <div className="ml-auto flex gap-1.5" role="group" aria-label="Chart view">
+            <button type="button" aria-pressed={chartView === 'day'} className={chip(chartView === 'day')} onClick={() => setChartView('day')}>Daily</button>
+            <button type="button" aria-pressed={chartView === 'hour'} className={chip(chartView === 'hour')} onClick={() => setChartView('hour')}>Peak Hour</button>
+          </div>
         </div>
+        {chartView === 'hour' && (
+          <p className="px-4 pt-3 text-sm min-h-8" aria-live="polite">
+            {hourInfo?.error ? <span className="text-rose-700 dark:text-rose-300">Could not load the hours: {hourInfo.error}</span>
+              : !hourInfo ? <span className={muted}>Loading hours…</span>
+                : hourChart.peak == null ? <span className={muted}>No activities in this period.</span>
+                  : <><span className="font-semibold">Peak hour {hh(hourChart.peak)} to {hh(hourChart.peak + 1)}</span>
+                    <span className={muted}> · {hourChart.top.toLocaleString()} activities ({Math.round((hourChart.top / hourChart.sum) * 100)}% of the period) · by time of submission{hourChart.out ? ` · ${hourChart.out.toLocaleString()} outside ${hh(hourChart.lo)} to ${hh(hourChart.hi + 1)} not shown` : ''}</span></>}
+          </p>
+        )}
         <div className="p-3">
           <MeasuredChart height={260}>
             {(w) => (
-              <ComposedChart width={w} height={260} data={chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+              <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                 <YAxis allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
@@ -396,7 +442,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                 <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
                 <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
                 <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28}>
-                  {chart.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
+                  {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
                 </Bar>
                 <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} />
               </ComposedChart>

@@ -999,7 +999,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                 onClick={() => setShowEnteredOnly((v) => !v)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                   showEnteredOnly
-                    ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                    ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                     : 'bg-[#f3f8fc] text-[#1e5b88] border-[#cde0ef] hover:bg-[#e5f1fa]'
                 }`}
               >
@@ -1072,7 +1072,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                     onClick={() => setTaskCat('ALL')}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                       taskCat === 'ALL'
-                        ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                        ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -1085,7 +1085,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       onClick={() => setTaskCat(cat)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                         taskCat === cat
-                          ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                          ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
