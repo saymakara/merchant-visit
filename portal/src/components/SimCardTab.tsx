@@ -12,10 +12,10 @@ import { ClearFiltersButton } from './ClearFiltersButton';
 import {
   MaterialSerial, SERIAL_STATUS_LABEL, SerialStatus, cleanMaterialError,
   fetchSerialStatusCounts, fetchSerialsPage, isMaterialsMissing, placeName,
-  adminSimUpdate, fetchLost, type LostItem,
+  adminSimUpdate, fetchLost, materialLostAction,
 } from '../services/materialsService';
-import { MaterialsSetupNotice, StatusPill, btnRow, fmtDay } from './MaterialsUi';
-import { AdjustDialog, StockInDialog, useLostActions } from './MaterialStockPanel';
+import { MaterialsSetupNotice, StatusPill, fmtDay } from './MaterialsUi';
+import { AdjustDialog, StockInDialog } from './MaterialStockPanel';
 import { ManageSimModal } from './ManageSimModal';
 import { getCachedDeviceBySerialMap } from './RightDrawerShell';
 import { WHILE_TAP_BUTTON, SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
@@ -201,20 +201,6 @@ const SimCardTabComponent: React.FC<{
   useEffect(() => { load(countsKey > 0); }, [load, countsKey]);
   const changed = () => { setCountsKey((k) => k + 1); onLostChanged?.(); };
 
-  // (23 Dec 2026) one table: the loss report of a lost / written-off SIM shows in its own row (the newest report per number)
-  const [lost, setLost] = useState<Map<string, LostItem>>(() => new Map());
-  useEffect(() => {
-    let alive = true;
-    fetchLost(SIM_CODES, '', countsKey > 0).then((list) => {
-      if (!alive) return;
-      const m = new Map<string, LostItem>();
-      list.forEach((l) => { const o = l.serial ? m.get(l.serial) : undefined; if (l.serial && (!o || l.id > o.id)) m.set(l.serial, l); });
-      setLost(m);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [countsKey]);
-  const lostActs = useLostActions(branches, triggerToast, changed);
-
   useEffect(() => {
     let timer = 0;
     const handleSync = () => {
@@ -249,6 +235,11 @@ const SimCardTabComponent: React.FC<{
     note: string | null;
   }) => {
     try {
+      // (23 Dec 2026) a lost SIM that is found: close its loss report first (same record as Recovered in Lost Materials), then save the choice
+      if (managingSim?.status === 'LOST' && payload.status !== 'LOST' && payload.status !== 'WRITTEN_OFF') {
+        const open = (await fetchLost(SIM_CODES, 'OPEN', true)).find((l) => l.serial === payload.serial);
+        if (open) await materialLostAction({ id: open.id, action: 'RECOVER', reason: payload.note || '' });
+      }
       await adminSimUpdate({
       serial: payload.serial,
       new_serial: payload.newSerial,
@@ -261,7 +252,7 @@ const SimCardTabComponent: React.FC<{
       note: payload.note,
     });
     } catch (e) {
-      throw new Error(cleanMaterialError(e).replace('Recover it in Lost Materials first', 'Tap Recovered in its row first'));   // shown in the panel; nothing was saved
+      throw new Error(cleanMaterialError(e));   // shown in the panel; nothing was saved
     }
 
     if (onUpdateDevice && payload.deviceSerial) {
@@ -608,8 +599,6 @@ const SimCardTabComponent: React.FC<{
               {displayedRows.map((s, i) => {
                 const dev = s.deviceSerial ? deviceMap.get(s.deviceSerial.toUpperCase()) : undefined;
                 const hw = getHardwareInfo(s);
-                const rep = lost.get(s.serial);
-                const loss = rep && ((s.status === 'LOST' && rep.status === 'OPEN') || (s.status === 'WRITTEN_OFF' && rep.status === 'WRITTEN_OFF')) ? rep : null;
 
                 const merchantName = s.merchantName || dev?.merchantName || '';
                 const mid = s.mid || dev?.mid || '';
@@ -636,13 +625,6 @@ const SimCardTabComponent: React.FC<{
                           </span>
                         )}
                       </div>
-                      {loss && (
-                        <div className="mt-1 max-w-[270px] whitespace-normal text-[11px] leading-snug text-slate-500">
-                          <span className="block">Reported {fmtDay(loss.createdAt)}{loss.reportedBy ? ` · ${loss.reportedBy}` : ''}</span>
-                          {loss.remark && <span className="block text-slate-600">{loss.remark}</span>}
-                          {loss.resolution && <span className="block">Closed: {loss.resolution}</span>}
-                        </div>
-                      )}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {hw.type === 'SOUND_BOX' ? (
@@ -713,13 +695,6 @@ const SimCardTabComponent: React.FC<{
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
-                      {isAdmin && loss?.status === 'OPEN' && (
-                        <span className="inline-flex gap-1.5 mr-1.5">
-                          {!loss.blocked && !s.blocked && <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.run(loss, 'BLOCKED')}>Blocked with carrier</button>}
-                          <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.ask(loss, 'RECOVER')}>Recovered</button>
-                          <button type="button" className={btnRow} disabled={lostActs.busy} onClick={() => lostActs.ask(loss, 'WRITE_OFF')}>Write off</button>
-                        </span>
-                      )}
                       <motion.button
                         whileTap={WHILE_TAP_BUTTON}
                         type="button"
@@ -763,7 +738,6 @@ const SimCardTabComponent: React.FC<{
         triggerToast={triggerToast}
       />
 
-      {lostActs.dialog}
 
       {/* Adjust Dialog */}
       <AdjustDialog
