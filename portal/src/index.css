@@ -516,6 +516,14 @@ a:focus-visible {
   box-shadow: none !important;
 }
 
+/* (23 Dec 2026) The navy sidebar: a thin soft line. The white double ring above is made for white pages; here it looked like a
+   thick white frame when a key was pressed after a tap. Keyboard users still see where they are. */
+.sb-sidebar-gradient button:focus-visible,
+.sb-sidebar-gradient a:focus-visible,
+.sb-sidebar-gradient [role="button"]:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38) !important;
+}
+
 /* Fluid Hover state transitions (preserve smooth transform release while hovered) */
 button:hover:not(:disabled),
 [role="button"]:hover:not(:disabled),

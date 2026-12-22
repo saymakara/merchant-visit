@@ -51,15 +51,24 @@ const krpCache = new Map<string, KrpCached>();
 const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'markets', rangeId: 'all', custom: null };
 const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
 
-interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
+interface Props {
+  role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void;
+  /** (23 Dec 2026) an alert was opened: show this tab */
+  openTab?: { tab: 'schedule' | 'booth'; at: number } | null;
+  /** new change requests / declines not seen yet; a tab that is opened reports them as seen */
+  newRequests?: { market: number; booth: number }; onSeen?: (kind: 'market' | 'booth') => void;
+}
+let openedAt = 0; // the last alert followed, so coming back to the page keeps the tab chosen by hand
 
-export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
+export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', triggerToast, openTab, newRequests, onSeen }) => {
   const isLight = theme === 'light';
   const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
   const [tab, setTab] = useState<TabId>(krpView.tab);
   const [rangeId, setRangeId] = useState<RangeId>(krpView.rangeId);
   const [custom, setCustom] = useState(() => krpView.custom || { from: todayPP().slice(0, 8) + '01', to: todayPP() });
   useEffect(() => { Object.assign(krpView, { tab, rangeId, custom }); }, [tab, rangeId, custom]);
+  useEffect(() => { if (openTab && openTab.at > openedAt) { openedAt = openTab.at; setTab(openTab.tab); } }, [openTab]);
+  const newHere = tab === 'schedule' ? newRequests?.market || 0 : tab === 'booth' ? newRequests?.booth || 0 : 0;
   const [data, setData] = useState<KrpData | null>(null);
   const [report, setReport] = useState<KrpReport | null>(null);
   const [log, setLog] = useState<KrpLogRow[] | null>(null);
@@ -130,6 +139,14 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     const t = window.setInterval(() => { if (!document.hidden) void loadAnswers(); }, 60_000);
     return () => window.clearInterval(t);
   }, [tab, loadAnswers]);
+  // a new request on the open tab: its answers are read again, then it counts as seen (the alert card stays until dismissed)
+  useEffect(() => {
+    if (!newHere) return;
+    const seen = () => { if (document.hidden) return; void loadAnswers(); onSeen?.(tab === 'booth' ? 'booth' : 'market'); };
+    const t = window.setTimeout(seen, 1500); // after the alert card has been shown
+    document.addEventListener('visibilitychange', seen);
+    return () => { window.clearTimeout(t); document.removeEventListener('visibilitychange', seen); };
+  }, [newHere, tab, loadAnswers, onSeen]);
   const answerOf = useMemo(() => {
     const m = new Map<string, { status: ScheduleAnswerStatus; note: string }>(), d = new Map<string, number>();
     (answers?.rows || []).forEach((r) => m.set(`${r.kind}|${r.schedule_id}|${r.staff_id}`, { status: r.status, note: r.note }));
@@ -465,6 +482,9 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-t-lg border-b-2 -mb-px cursor-pointer ${tab === t.id
                 ? `border-[#002F4A] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
               <t.icon className="w-4 h-4" aria-hidden="true" />{t.label}
+              {((t.id === 'schedule' && newRequests?.market) || (t.id === 'booth' && newRequests?.booth)) ? (
+                <span className="px-1.5 py-0.5 rounded-full border border-slate-200 bg-slate-100 text-slate-700 text-[10px] font-semibold leading-none tabular-nums" title="New requests from the team">{t.id === 'booth' ? newRequests.booth : newRequests.market}</span>
+              ) : null}
             </button>
           ))}
           <div className="ml-auto pb-2 flex gap-2">
