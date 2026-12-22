@@ -1108,16 +1108,6 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
               </span>
             </span>
           </div>
-
-          <span
-            className={`text-[10.5px] font-figure font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
-              isLight ? 'bg-slate-100/90 text-slate-600' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            {loading
-              ? 'Loading Merchant Visit records…'
-              : `${horizonMonths}M · ${fmtNum(data.totalInstalls)}${data.pendingTotal > 0 ? ` (${fmtNum(data.pendingTotal)} pending)` : ' submitted'}`}
-          </span>
         </div>
 
         {loading ? (
