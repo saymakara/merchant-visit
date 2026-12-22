@@ -26,6 +26,7 @@ import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { addDaysYmd, todayPP } from '../utils/time';
 import { usePager, type Pager as PagerState } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
+import { safeMapLink } from '../utils/mapLink';
 
 type TabId = 'summary' | 'markets' | 'schedule' | 'booth' | 'branch' | 'log';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
@@ -496,7 +497,9 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                   {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
                     <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
                       <td className={`${td} text-right tabular-nums ${muted}`}>{marketsPg.start + i + 1}</td>
-                      <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
+                      <td className={td}><div className="font-medium">{m.name}{(() => { const u = safeMapLink(data?.markets.find((x) => x.id === m.id)?.map_link); return u ? (
+                        <a href={u} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-sky-700 hover:underline align-middle" aria-label={`Open ${m.name} in Google Maps`}>
+                          <MapPinned className="w-3 h-3" aria-hidden="true" />Map</a>) : null; })()}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
                       <td className={`${td} text-xs`}>{m.market_type || '—'}</td>
                       <td className={`${td} font-mono text-xs`}>{m.tag}</td>
                       <td className={td}>{m.branch_name || '—'}{m.branch_code ? <span className={`text-[11px] ${muted}`}> ({m.branch_code})</span> : null}</td>

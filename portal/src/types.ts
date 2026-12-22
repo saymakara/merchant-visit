@@ -199,6 +199,10 @@ export interface Branch {
   staff: string[];
   staffDetails?: User[];
   telegramChatId?: string;
+  /** (SQL 34) Google Maps link of the branch, and its location (both optional). */
+  mapLink?: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface ArrangedDeviceItem {

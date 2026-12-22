@@ -42,6 +42,7 @@ import {
   Package,
 } from 'lucide-react';
 import { fmtNum } from '../utils/format';
+import { mapUrlOf, safeMapLink, okLatLng, latLngFromText } from '../utils/mapLink';
 import { getControlledBranches, isUserInPhnomPenh } from '../utils/fieldScope';
 import {
   PillMotion,
@@ -63,7 +64,7 @@ interface BranchesTabProps {
   onSelectBranchFilter: (branchCode: string) => void;
   onOpenNewBranchModal?: () => void;
   onOpenEditBranchModal?: (branch: Branch) => void;
-  onSaveBranch?: (branch: Branch, updates: { name: string; staff: string }) => Promise<boolean>;
+  onSaveBranch?: (branch: Branch, updates: { name: string; staff: string; map?: { mapLink: string; lat: number | null; lng: number | null } }) => Promise<boolean>;
   onSelectDevice?: (serial: string) => void;
   /** Settings → Branch Stock Allocation: below this reserve a branch is Low Reserve (default 1). */
   minReserveUnits?: number;
@@ -95,11 +96,29 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
   const [editName, setEditName] = useState('');
   const [editStaff, setEditStaff] = useState('');
   const [editSaving, setEditSaving] = useState(false);
+  // (SQL 34) map link + location of the branch
+  const [editMap, setEditMap] = useState('');
+  const [editLat, setEditLat] = useState('');
+  const [editLng, setEditLng] = useState('');
+  const [editMapErr, setEditMapErr] = useState('');
+  const fillMapEdit = (b: Branch) => {
+    setEditMap(b.mapLink || '');
+    setEditLat(okLatLng(b.lat, b.lng) ? String(b.lat) : '');
+    setEditLng(okLatLng(b.lat, b.lng) ? String(b.lng) : '');
+    setEditMapErr('');
+  };
+  /** A pasted full Google Maps link (or "11.55, 104.92") fills the location when it carries one. */
+  const takeLatLng = (text: string) => {
+    const ll = latLngFromText(text);
+    if (ll) { setEditLat(ll.lat.toFixed(6)); setEditLng(ll.lng.toFixed(6)); }
+    return !!ll;
+  };
 
   const openInspectBranch = (b: Branch) => {
     setInspectedBranchCode(b.code);
     setEditName(b.name);
     setEditStaff((b.staff || []).join(', '));
+    fillMapEdit(b);
     setEditOpen(false);
   };
 
@@ -729,6 +748,19 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                                 <span>Inspect</span>
                               </button>
 
+                              {mapUrlOf(b) && (
+                                <a
+                                  href={mapUrlOf(b)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11.5px] font-medium transition inline-flex items-center gap-1"
+                                  title={`Open ${b.name} in Google Maps`}
+                                  aria-label={`Open ${b.name} in Google Maps`}
+                                >
+                                  <MapPin className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                                  <span>Map</span>
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onSelectBranchFilter(b.code)}
@@ -982,6 +1014,18 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                         {isAdminLike && <Edit3 className="w-3 h-3 text-slate-500" />}
                         <span>{isAdminLike ? 'Inspect & Edit' : 'Inspect'}</span>
                       </button>
+                      {mapUrlOf(b) && (
+                        <a
+                          href={mapUrlOf(b)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition inline-flex items-center gap-1"
+                          aria-label={`Open ${b.name} in Google Maps`}
+                        >
+                          <MapPin className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                          <span>Map</span>
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => onSelectBranchFilter(b.code)}
@@ -1033,6 +1077,18 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {mapUrlOf(inspectedBranch) && (
+                          <a
+                            href={mapUrlOf(inspectedBranch)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-white/12 hover:bg-white/20 text-white border-transparent transition inline-flex items-center gap-1"
+                            aria-label={`Open ${inspectedBranch.name} in Google Maps`}
+                          >
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            <span>Open Map</span>
+                          </a>
+                        )}
                         {isAdminLike && (onSaveBranch || onOpenEditBranchModal) && (
                           <button
                             type="button"
@@ -1041,6 +1097,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                                 if (!editOpen) {
                                   setEditName(inspectedBranch.name);
                                   setEditStaff((inspectedBranch.staff || []).join(', '));
+                                  fillMapEdit(inspectedBranch);
                                 }
                                 setEditOpen((v) => !v);
                               } else {
@@ -1114,9 +1171,22 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                         onSubmit={async (e) => {
                           e.preventDefault();
                           if (editSaving) return;
+                          // (SQL 34) map link: Google Maps only; location: both or neither, a real place
+                          const link = editMap.trim();
+                          if (link && !safeMapLink(link)) { setEditMapErr('Map link: paste a Google Maps link (https://…google… or maps.app.goo.gl).'); return; }
+                          const la = editLat.trim(), lo = editLng.trim();
+                          let lat: number | null = null, lng: number | null = null;
+                          if (la || lo) {
+                            lat = Number(la); lng = Number(lo);
+                            if (!la || !lo || !okLatLng(lat, lng)) { setEditMapErr('Location: enter both latitude and longitude (e.g. 11.556312 and 104.928211), or leave both empty.'); return; }
+                          }
+                          setEditMapErr('');
+                          const mapChanged = link !== (inspectedBranch.mapLink || '') ||
+                            lat !== (okLatLng(inspectedBranch.lat, inspectedBranch.lng) ? inspectedBranch.lat : null) ||
+                            lng !== (okLatLng(inspectedBranch.lat, inspectedBranch.lng) ? inspectedBranch.lng : null);
                           setEditSaving(true);
                           try {
-                            const ok = await onSaveBranch(inspectedBranch, { name: editName, staff: editStaff });
+                            const ok = await onSaveBranch(inspectedBranch, { name: editName, staff: editStaff, ...(mapChanged ? { map: { mapLink: link, lat, lng } } : {}) });
                             if (ok) setEditOpen(false);
                           } finally {
                             setEditSaving(false);
@@ -1159,6 +1229,54 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             />
                           </div>
                         </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="sm:col-span-2">
+                            <label htmlFor="brMapLink" className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                              Google Map Link
+                            </label>
+                            <input
+                              id="brMapLink"
+                              type="url"
+                              inputMode="url"
+                              value={editMap}
+                              onChange={(e) => { setEditMap(e.target.value); if (!editLat.trim() && !editLng.trim()) takeLatLng(e.target.value); }}
+                              placeholder="https://maps.app.goo.gl/…"
+                              className="w-full px-3 py-2 rounded-xl text-xs border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="brLat" className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                              Latitude
+                            </label>
+                            <input
+                              id="brLat"
+                              type="text"
+                              inputMode="decimal"
+                              value={editLat}
+                              onChange={(e) => { if (!takeLatLng(e.target.value)) setEditLat(e.target.value); }}
+                              placeholder="11.556312"
+                              className="w-full px-3 py-2 rounded-xl text-xs font-mono border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="brLng" className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                              Longitude
+                            </label>
+                            <input
+                              id="brLng"
+                              type="text"
+                              inputMode="decimal"
+                              value={editLng}
+                              onChange={(e) => setEditLng(e.target.value)}
+                              placeholder="104.928211"
+                              className="w-full px-3 py-2 rounded-xl text-xs font-mono border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
+                            />
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Pasting a full Google Maps link, or "11.556312, 104.928211" in Latitude, fills both coordinates. The Merchant Visit app uses the location to fill "Distance from branch".
+                        </p>
+                        {editMapErr && <p role="alert" className="text-[11px] font-semibold text-rose-600">{editMapErr}</p>}
                         <div className="flex justify-end gap-2 pt-1">
                           <button
                             type="button"
