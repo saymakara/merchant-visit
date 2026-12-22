@@ -663,10 +663,10 @@ const ProductStockPageComponent: React.FC<{
   );
 };
 
-const PRIMARY_MATERIAL_STEPS: { status: SerialStatus; step: string; label: string }[] = [
-  { status: 'HQ_STOCK', step: '1', label: 'Available In Stock' },
-  { status: 'BRANCH_RESERVE', step: '2', label: 'Branch Reserve' },
-  { status: 'AT_MERCHANT', step: '3', label: 'Bundled (Serial & MID)' },
+const PRIMARY_MATERIAL_STEPS: { status: SerialStatus; label: string }[] = [
+  { status: 'HQ_STOCK', label: 'Available In Stock' },
+  { status: 'BRANCH_RESERVE', label: 'Branch Reserve' },
+  { status: 'AT_MERCHANT', label: 'Bundled (Serial & MID)' },
 ];
 const MATERIAL_STATUS_DISPLAY: Record<SerialStatus, string> = {
   HQ_STOCK: 'Available In Stock',
@@ -1514,7 +1514,7 @@ const MaterialStockPanelComponent: React.FC<{
                 />
               )}
               <span className={`relative z-10 w-2 h-2 rounded-full shrink-0 ${stepColor}`} aria-hidden />
-              <span className="relative z-10">{item.step}. {item.label}</span>
+              <span className="relative z-10">{item.label}</span>
               <span className={`relative z-10 text-[10.5px] px-1.5 py-0.2 rounded-full tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                 {(dynamicStatusCounts[item.status] ?? 0).toLocaleString()}
               </span>
