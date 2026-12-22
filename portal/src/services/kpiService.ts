@@ -1107,8 +1107,9 @@ export interface KpiSyncCandidate {
   lastSeen: string | null;
   /** (28 Nov 2026) POS & Sound Box forms: the points these records earn today (the new task starts with them) */
   points?: number;
-  /** (28 Nov 2026) where it was found: Merchant Visit activities or the POS Terminal / Sound Box forms */
-  source?: 'mv' | 'field';
+  /** (28 Nov 2026) where it was found: Merchant Visit activities or the POS Terminal / Sound Box forms;
+   *  (22 Dec 2026, SQL 36) 'core' = the fixed tasks: POS / Sound Box installation, replacement, battery, KHQR, Credit Card */
+  source?: 'mv' | 'field' | 'core';
   deletedAt?: string | null;
   deletedBy?: string | null;
 }
@@ -1123,7 +1124,7 @@ export interface KpiSyncResult {
   source: KpiSyncSource;
 }
 /** (28 Nov 2026) 'mv' = Merchant Visit activities; 'field' = the POS Terminal and Sound Box forms (migration 20261128_01) */
-export type KpiSyncSource = 'mv' | 'field' | 'all';
+export type KpiSyncSource = 'mv' | 'field' | 'core' | 'all';
 
 /**
  * (22 Nov 2026) Sync KPI tasks from the Merchant Visit app (migration 20261122_02, Super Admin). `apply` false only lists the
@@ -1136,29 +1137,29 @@ export type KpiSyncSource = 'mv' | 'field' | 'all';
  * A server without 20261128_01 has no form sync: the visit activities are still synced.
  */
 export async function syncKpiFromMerchantVisitApp(apply: boolean, includeDeleted = false): Promise<KpiSyncResult> {
-  const [mv, field] = await Promise.all([
-    syncKpiFromMerchantVisit(apply, includeDeleted, 'mv'),
-    syncKpiFromMerchantVisit(apply, includeDeleted, 'field').catch((e) => {
-      if (/not updated yet/.test(String(e instanceof Error ? e.message : e))) return null;
-      throw e;
-    }),
-  ]);
-  if (!field) return { ...mv, source: 'all' };
+  // (22 Dec 2026, SQL 36) + 'core': the fixed tasks of every category (POS / Sound Box installation, replacement, battery,
+  // POS Offline Count, KHQR, Credit Card). A server without the newer SQL simply skips that part.
+  const optional = (src: KpiSyncSource) => syncKpiFromMerchantVisit(apply, includeDeleted, src).catch((e) => {
+    if (/not updated yet/.test(String(e instanceof Error ? e.message : e))) return null;
+    throw e;
+  });
+  const [mv, field, core] = await Promise.all([syncKpiFromMerchantVisit(apply, includeDeleted, 'mv'), optional('field'), optional('core')]);
+  const parts = [mv, field, core].filter((x): x is KpiSyncResult => x != null);
   return {
-    applied: mv.applied || field.applied,
-    added: mv.added + field.added,
-    candidates: [...mv.candidates, ...field.candidates],
-    deletedSkipped: [...mv.deletedSkipped, ...field.deletedSkipped],
-    activitiesChecked: mv.activitiesChecked + field.activitiesChecked,
-    alreadyHaveRule: mv.alreadyHaveRule + field.alreadyHaveRule,
-    rules: [...mv.rules, ...field.rules],
+    applied: parts.some((x) => x.applied),
+    added: parts.reduce((n, x) => n + x.added, 0),
+    candidates: parts.flatMap((x) => x.candidates),
+    deletedSkipped: parts.flatMap((x) => x.deletedSkipped),
+    activitiesChecked: parts.reduce((n, x) => n + x.activitiesChecked, 0),
+    alreadyHaveRule: parts.reduce((n, x) => n + x.alreadyHaveRule, 0),
+    rules: parts.flatMap((x) => x.rules),
     source: 'all',
   };
 }
 
 export async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = false, source: KpiSyncSource = 'mv'): Promise<KpiSyncResult> {
   const p: Record<string, unknown> = { apply, include_deleted: includeDeleted };
-  if (source === 'field') p.source = 'field';
+  if (source === 'field' || source === 'core') p.source = source;
   const { data, error } = await supabase.rpc('kpi_sync_from_mv', { p });
   if (error) {
     if (/PGRST202|42883|does not exist|Could not find the function/i.test(error.message)) {
@@ -1169,6 +1170,7 @@ export async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const d = (data || {}) as any;
   if (source === 'field' && d.source !== 'field') throw new Error('the server is not updated yet (run SQL 20261128_01)');
+  if (source === 'core' && d.source !== 'core') throw new Error('the server is not updated yet (run SQL 20261222_36)');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cand = (e: any): KpiSyncCandidate => ({
     code: String(e.code || ''),
@@ -1183,7 +1185,7 @@ export async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = 
   });
   const rules = (Array.isArray(d.rules) ? d.rules : []).map(mapRule);
   rules.forEach(patchCachedKpiRule);
-  const tag = (c: KpiSyncCandidate): KpiSyncCandidate => ({ ...c, source: source === 'field' ? 'field' : 'mv' });
+  const tag = (c: KpiSyncCandidate): KpiSyncCandidate => ({ ...c, source: source === 'field' || source === 'core' ? source : 'mv' });
   return {
     applied: !!d.applied,
     added: Number(d.added) || 0,
@@ -1192,7 +1194,7 @@ export async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = 
     activitiesChecked: Number(d.activities_checked) || 0,
     alreadyHaveRule: Number(d.already_have_rule) || 0,
     rules,
-    source: d.source === 'field' ? 'field' : 'mv',
+    source: d.source === 'field' || d.source === 'core' ? d.source : 'mv',
   };
 }
 
