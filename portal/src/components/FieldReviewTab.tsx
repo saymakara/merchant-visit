@@ -94,6 +94,7 @@ const KIND_CARD_META: Record<
   SB_MAINTENANCE: { icon: Settings2, iconCls: 'bg-teal-50 text-teal-600 border-teal-200/80' },
 };
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
+import { SPRING_ROW as SPRING } from '../utils/animationRules';
 const formatKindSummarySub = (stat?: { total: number; pending: number; approved: number; rejected: number }) => {
   if (!stat || stat.total === 0) return 'No records yet';
   const parts: string[] = [];
@@ -119,7 +120,6 @@ const kindMatches = (e: FieldEvent, f: RecordTypeFilter) => f === 'ALL' || (f ==
 const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as const;
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
-const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 const GRID =
   'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_76px_84px]';
 const CACHE_KEY = 'fe_review_cache_v6';

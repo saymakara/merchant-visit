@@ -201,3 +201,6 @@ export const SHARED_LAYOUT_IDS = {
   CRM_TREND_HORIZON_PILL: 'crm-trend-horizon-pill',
   MOBILE_TAB_PILL: 'mobileTabIndicator',
 } as const;
+
+/** (22 Dec 2026, refactor) The review lists' row spring (POS/SB, KHQR, Credit Card, KPI): was copied in 4 files. */
+export const SPRING_ROW = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
