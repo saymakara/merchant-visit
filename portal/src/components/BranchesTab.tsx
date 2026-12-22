@@ -761,15 +761,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                                   <span>Map</span>
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => onSelectBranchFilter(b.code)}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-[11.5px] transition inline-flex items-center gap-1 cursor-pointer"
-                                title={`Open filtered hardware stock ledger for Branch Code ${b.code}`}
-                              >
-                                <span>Stock Ledger</span>
-                                <ArrowUpRight className="w-3 h-3 text-slate-500 shrink-0" />
-                              </button>
                             </div>
                           </td>
                         </tr>
