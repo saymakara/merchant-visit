@@ -8,7 +8,7 @@ import {
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { isFresh, markFresh } from '../utils/freshness';
 import { useKeptMemo } from '../utils/useKeptMemo';
-import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2 } from 'lucide-react';
+import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Branch, Device, UserRole } from '../types';
 import { useSort, SortState } from '../utils/sort';
@@ -94,6 +94,8 @@ const KIND_CARD_META: Record<
   SB_MAINTENANCE: { icon: Settings2, iconCls: 'bg-teal-50 text-teal-600 border-teal-200/80' },
 };
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
+import { getFieldPostStatus, FieldPostStatus } from '../services/fieldPostStatus';
+import { safeHref } from '../utils/safeUrl';
 const formatKindSummarySub = (stat?: { total: number; pending: number; approved: number; rejected: number }) => {
   if (!stat || stat.total === 0) return 'No records yet';
   const parts: string[] = [];
@@ -1696,6 +1698,50 @@ const Line: React.FC<{ k: string; children: React.ReactNode; mono?: boolean }> =
   </div>
 );
 
+/** (22 Dec 2026, SQL 35) The Telegram status, as Merchant Visit / KHQR Installation. Read only when the record is opened;
+ *  nothing is shown when it cannot be read (SQL 35 not live yet, offline). */
+const TG_WAIT_MS = 30 * 60 * 1000;
+const TelegramLine: React.FC<{ recordId: string; receivedAt: string }> = ({ recordId, receivedAt }) => {
+  const [st, setSt] = useState<FieldPostStatus | null | undefined | 'loading'>('loading');
+  useEffect(() => {
+    let live = true;
+    setSt('loading');
+    getFieldPostStatus(recordId).then((v) => { if (live) setSt(v); });
+    return () => { live = false; };
+  }, [recordId]);
+  if (st === null) return null;
+  const href = st && st !== 'loading' ? safeHref(st.link) : '';
+  return (
+    <Line k="Telegram">
+      {st === 'loading' ? (
+        <span className="text-slate-400" data-tg-status="loading">Checking…</span>
+      ) : st && st.link ? (
+        href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" data-tg-status="sent" title="Open the post in the Telegram group"
+            className="inline-flex items-center gap-1 text-emerald-700 font-medium hover:text-emerald-800 hover:underline">
+            <Send className="w-3 h-3" aria-hidden /> Sent to Telegram{st.photoCount ? ` · ${st.photoCount} photo${st.photoCount === 1 ? '' : 's'}` : ''}
+          </a>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-emerald-700 font-medium" data-tg-status="sent"
+            title="Posted to the Telegram group (this group gives no message link)">
+            <Send className="w-3 h-3" aria-hidden /> Sent to Telegram{st.photoCount ? ` · ${st.photoCount} photo${st.photoCount === 1 ? '' : 's'}` : ''}
+          </span>
+        )
+      ) : Date.now() - new Date(receivedAt).getTime() < TG_WAIT_MS ? (
+        <span className="text-amber-700" data-tg-status="waiting"
+          title="The app has not confirmed the Telegram post yet (it confirms in batches, usually within a few minutes)">
+          Waiting for confirmation
+        </span>
+      ) : (
+        <span className="text-slate-500" data-tg-status="none"
+          title="No Telegram status was received from the app for this record. Statuses are recorded from 22 Dec 2026.">
+          Not recorded
+        </span>
+      )}
+    </Line>
+  );
+};
+
 interface RowProps {
   units?: number;
   e: FieldEvent;
@@ -1923,6 +1969,7 @@ const ReviewRow = memo(function ReviewRow({
                 </span>
               </Line>
               <Line k="Staff">{e.staffName ? `${e.staffName}${e.staffId ? ` (${e.staffId})` : ''}` : ''}</Line>
+              {e.sourceRecordId && <TelegramLine recordId={e.sourceRecordId} receivedAt={e.receivedAt} />}
               <Line k="Entered by">
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
                   <span className="inline-flex items-center gap-1">
