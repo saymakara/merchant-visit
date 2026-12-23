@@ -4,6 +4,7 @@ import type { SystemNotification } from '../types';
 
 /** (23 Dec 2026, SQL 40) A new answer of the same person is a new alert: the time is part of the id. */
 export const TEAM_REQ_PREFIX = 'ASG:';
+export const TEAM_REQ_CHANGED = 'team-requests-changed';
 export const teamRequestId = (r: TeamRequest) => `${TEAM_REQ_PREFIX}${r.kind}:${r.schedule_id}:${r.staff_id}:${r.at}`;
 export const isTeamRequestNotif = (id: string) => id.startsWith(TEAM_REQ_PREFIX);
 /** The KHQR Refreshment Plan tab of an alert. */
@@ -31,7 +32,8 @@ export function useTeamRequests(enabled: boolean): TeamRequest[] {
     const t = window.setInterval(() => void load(), 60_000);
     const onShow = () => void load();
     document.addEventListener('visibilitychange', onShow);
-    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', onShow); };
+    window.addEventListener(TEAM_REQ_CHANGED, onShow); // a request was just decided on the KHQR Refreshment Plan
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', onShow); window.removeEventListener(TEAM_REQ_CHANGED, onShow); };
   }, [enabled, load]);
   return rows;
 }
