@@ -181,7 +181,8 @@ export const fetchKrpLog = (args: { from?: string; to?: string; market_id?: numb
 export const BOOTH_OWNERS = ['Merchant Acquisition', 'MB Team', 'Branch', 'Others'] as const;   // as the app's Booth Event form
 export type BoothStatus = 'Scheduled' | 'In Progress' | 'Done' | 'Missed';
 export interface BoothPlanDay { day: string; status: BoothStatus; submitted: number; qr_new: number; qr_rep: number; visits: number }
-export interface BoothPlanMember { id: string; name: string; branch: string; days_submitted: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
+/** planned / planned_past (SQL 43): this member's own days, after approved changes. */
+export interface BoothPlanMember { id: string; name: string; branch: string; days_submitted: number; planned?: number; planned_past?: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
 export interface BoothPlanLine {
   id: number; tag: string; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
   location: string | null; khan: string | null; staff_ids: string[]; target_khqr: number | null; note: string | null;
@@ -207,7 +208,23 @@ export interface ScheduleAnswers {
   today: string;
   rows: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; status: Exclude<ScheduleAnswerStatus, 'PENDING'>; note: string; responded_at: string }[];
   accepted_days: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; days: number }[];
+  /** (SQL 43) from today on: one person on one day that differs from the schedule line. Missing before SQL 43. */
+  changes?: { kind: 'market' | 'booth'; schedule_id: number; staff_id: string; day: string; on: boolean; hours: string | null }[];
+  /** (SQL 43) approved requests of the last 120 days, newest first; active = still changes today or a later day. */
+  decisions?: ScheduleDecision[];
 }
+export type RequestAction = 'OFF' | 'HOURS' | 'MOVE';
+export interface ScheduleDecision {
+  id: number; kind: 'market' | 'booth'; schedule_id: number; staff_id: string; action: RequestAction; from: string; to: string; hours: string | null;
+  move_to: number | null; replacement_id: string | null; reply: string; request_note: string; active: boolean; by: string | null; at: string;
+}
+export type RequestDecisionInput = {
+  kind: 'market' | 'booth'; schedule_id: number; staff_id: string; decision: 'APPROVE' | 'REJECT'; action?: RequestAction; from?: string; to?: string;
+  hours?: string; move_to?: number; replacement_id?: string; reply?: string;
+};
+/** Admin HQ only (checked by the server): approve or do not approve today's request, and take an approval back. */
+export const decideScheduleRequest = (d: RequestDecisionInput) => call<{ id: number; text: string }>('schedule_request_decide', { p: d });
+export const undoScheduleDecision = (id: number) => call<{ id: number; undone: boolean }>('schedule_decision_undo', { p: { id } });
 /** (23 Dec 2026, SQL 40) today's open requests (change asked / declined) of staff still on the line, for the portal alert. */
 export interface TeamRequest {
   kind: 'market' | 'booth'; schedule_id: number; staff_id: string; staff_name: string; branch_id: string | null;
