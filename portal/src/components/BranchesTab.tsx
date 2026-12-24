@@ -70,6 +70,9 @@ interface BranchesTabProps {
   minReserveUnits?: number;
 }
 
+/** The Reserve column: units ready to use. Head Office (100) holds central stock, the branches hold branch reserve. */
+const inStock = (b: { code: string; reserveCount: number; hqCount: number }) => b.reserveCount + (b.code === '100' ? b.hqCount : 0);
+
 export const BranchesTab: React.FC<BranchesTabProps> = ({
   branches,
   devices,
@@ -307,7 +310,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
   }, [controlledBranches, branchDataMap, users, strictDirectoryStaff, deferredQuery, statusFilter, minReserve]);
   const { sorted: enrichedBranches, sort: brSort, toggle: brToggle } = useSort<(typeof matchedBranches)[number]>(matchedBranches, {
     code: (b) => Number(b.code) || b.code, name: (b) => b.name, pos: (b) => b.posCount, sb: (b) => b.sbCount, total: (b) => b.totalDevices,
-    reserve: (b) => b.reserveCount, live: (b) => b.completeCount, staff: (b) => b.staffCount, status: (b) => (b.lowReserve ? 1 : 0),
+    reserve: inStock, live: (b) => b.completeCount, staff: (b) => b.staffCount, status: (b) => (b.lowReserve ? 1 : 0),
   });
 
   const pg = usePager(enrichedBranches.length, [searchQuery, statusFilter, brSort]);
@@ -587,7 +590,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
           <div className="overflow-x-auto overflow-y-hidden">
             <table className="data-table branches-table w-full min-w-[1040px] table-fixed">
               <colgroup>
-                {(['2.5%', '3.0%', '17.6%', '8.8%', '6.4%', '7.6%', '6.6%', '9.4%', '7.8%', '5.7%', '8.8%', '15.8%'] as const).map((w, idx) => (
+                {(['2.5%', '3.0%', '17.6%', '8.8%', '6.4%', '7.6%', '6.6%', '9.4%', '7.8%', '5.7%', '8.8%', '7.3%', '8.5%'] as const).map((w, idx) => (
                   <col key={idx} style={{ width: w }} />
                 ))}
               </colgroup>
@@ -604,13 +607,14 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                   <SortTh k="live" sort={brSort} onSort={brToggle} align="center" className="text-center">Live</SortTh>
                   <SortTh k="staff" sort={brSort} onSort={brToggle} align="center" className="text-center">Staff</SortTh>
                   <SortTh k="status" sort={brSort} onSort={brToggle} align="center" className="text-center">Status</SortTh>
-                  <th className="text-right">Actions</th>
+                  <th className="text-center">Map</th>
+                  <th className="text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 text-xs bg-white">
                 {enrichedBranches.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-12 text-center text-slate-400">
+                    <td colSpan={13} className="py-12 text-center text-slate-400">
                       <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                       <p className="font-semibold">No branches match your search or filter.</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
@@ -693,9 +697,9 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                           <td className="text-center font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
                             {b.code === '100' ? (
                               <span
-                                title={`Branch Reserve: ${fmtNum(b.reserveCount)}${b.hqCount > 0 ? ` · Central HQ Warehouse Stock: ${fmtNum(b.hqCount)}` : ''}`}
+                                title={`Head Office central stock: ${fmtNum(b.hqCount)}${b.reserveCount > 0 ? `, branch reserve: ${fmtNum(b.reserveCount)}` : ''}`}
                               >
-                                {fmtNum(b.reserveCount)}{b.hqCount > 0 ? ` · ${fmtNum(b.hqCount)} HQ` : ''}
+                                {fmtNum(inStock(b))}
                               </span>
                             ) : (
                               <span>{fmtNum(b.reserveCount)}</span>
@@ -735,9 +739,26 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             )}
                           </td>
 
+                          {/* Map */}
+                          <td className="text-center whitespace-nowrap">
+                            {mapUrlOf(b) ? (
+                              <a
+                                href={mapUrlOf(b)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11.5px] font-medium transition inline-flex items-center gap-1"
+                                title={`Open ${b.name} in Google Maps`}
+                                aria-label={`Open ${b.name} in Google Maps`}
+                              >
+                                <MapPin className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                                <span>Map</span>
+                              </a>
+                            ) : <span className="text-slate-400">—</span>}
+                          </td>
+
                           {/* Actions */}
-                          <td className="text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                          <td className="text-center whitespace-nowrap">
+                            <div className="inline-flex items-center justify-center">
                               <button
                                 type="button"
                                 onClick={() => openInspectBranch(b)}
@@ -747,20 +768,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                                 {isAdminLike && <Edit3 className="w-3 h-3 text-slate-500 shrink-0" />}
                                 <span>Inspect</span>
                               </button>
-
-                              {mapUrlOf(b) && (
-                                <a
-                                  href={mapUrlOf(b)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11.5px] font-medium transition inline-flex items-center gap-1"
-                                  title={`Open ${b.name} in Google Maps`}
-                                  aria-label={`Open ${b.name} in Google Maps`}
-                                >
-                                  <MapPin className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
-                                  <span>Map</span>
-                                </a>
-                              )}
                             </div>
                           </td>
                         </tr>
@@ -768,7 +775,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                         {/* Inline Expandable Row Breakdown */}
                         {isExpanded && (
                           <tr className="bg-slate-50/90 border-y border-sky-200/60">
-                            <td colSpan={11} className="py-4 px-6">
+                            <td colSpan={13} className="py-4 px-6">
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-[detailsFadeIn_150ms_ease-out_both]">
                                 {/* Staff Officers Column */}
                                 <div className="surface-card p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -936,12 +943,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
 
                       <div className="surface-inset-light p-2.5 text-center">
                         <div className="text-base font-black font-figure text-zinc-900">
-                          {b.reserveCount}
-                          {b.code === '100' && b.hqCount > 0 && (
-                            <span className="text-[10px] text-sky-700 block font-normal font-sans">
-                              {b.hqCount} HQ
-                            </span>
-                          )}
+                          {fmtNum(inStock(b))}
                         </div>
                         <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
                           Reserve
