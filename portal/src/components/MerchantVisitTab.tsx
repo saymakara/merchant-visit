@@ -37,7 +37,7 @@ import { stampOrDash as fmt } from '../utils/time';
  * The questions of the visit form are set in the phone app's Fields tab, so each visit's answers are shown as they came.
  */
 
-const GRID = 'grid items-center gap-x-3.5 grid-cols-[64px_150px_minmax(150px,1.05fr)_minmax(150px,1.25fr)_148px_minmax(92px,116px)_minmax(140px,1fr)_minmax(110px,0.85fr)_18px]';
+const GRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(190px,210px)_minmax(150px,270px)_146px_minmax(92px,120px)_minmax(150px,210px)_minmax(96px,130px)_18px]';
 const isMissingTable = (msg: string) => /mv_visits|mv_visit_summary|PGRST20[25]|does not exist|schema cache/i.test(msg);
 // answers already shown in their own line of the details
 const SHOWN = new Set(['activity type', 'merchant name', 'mid or acc number', 'account number', 'location', 'khan', 'latitude', 'longitude', 'remarks']);
@@ -352,7 +352,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
 
       {/* Visits */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="Merchant visits">
-        <div className="min-w-[1165px]">
+        <div className="min-w-[1219px]">
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             <NoCell
               header

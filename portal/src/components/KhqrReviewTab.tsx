@@ -51,9 +51,9 @@ import { stampOrDash as fmt } from '../utils/time';
  */
 
 const GRID =
-  'grid items-center gap-x-3.5 grid-cols-[64px_178px_136px_minmax(150px,1.25fr)_148px_minmax(88px,112px)_44px_minmax(140px,1fr)_minmax(110px,0.9fr)_18px]';
-const LGRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(130px,1fr)_minmax(100px,0.8fr)_108px_128px_minmax(140px,1fr)_32px_164px]';
-const SMGRID = 'grid items-center gap-x-2.5 grid-cols-[60px_88px_134px_minmax(140px,0.85fr)_48px_minmax(170px,1.1fr)_56px_minmax(280px,2.2fr)_98px_20px]';
+  'grid items-center justify-between gap-x-4 grid-cols-[68px_176px_130px_minmax(150px,250px)_146px_minmax(88px,120px)_40px_minmax(150px,210px)_minmax(96px,130px)_18px]';
+const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_128px_minmax(140px,200px)_32px_164px]';
+const SMGRID = 'grid items-center justify-between gap-x-4 grid-cols-[60px_88px_134px_minmax(140px,240px)_48px_minmax(170px,300px)_56px_minmax(240px,420px)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -606,7 +606,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
         }} />
       {/* Entries */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="KHQR entries">
-        <div className="min-w-[1230px]">
+        <div className="min-w-[1245px]">
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             {(() => {
               const headerItems = isSuper && (rows || []).length > 0 ? (rows || []).map((x) => ({ id: x.id, rec: x.recordId })) : [];
@@ -751,7 +751,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
           {kind === 'WRONG_SCAN' ? '· a QR with another MID was scanned (recorded at once, submitted or not)' : '· Submit was tapped while a QR had another MID (blocked)'}
         </span>
       </div>
-      <div className="min-w-[1080px]">
+      <div className="min-w-[1180px]">
         <div className={`${LGRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
           <NoCell
             header
@@ -862,7 +862,7 @@ const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string
         <h3 className="text-[13px] font-medium text-slate-900">Same MID by 2+ staff</h3>
         <span className="text-[12px] text-slate-500">· same day (Phnom Penh time) · {periodLabel}</span>
       </div>
-      <div className="min-w-[1160px]">
+      <div className="min-w-[1245px]">
         <div className={`${SMGRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
           {/* (25 Nov 2026) select all: every entry of every group shown (as the other review tables) */}
           <NoCell

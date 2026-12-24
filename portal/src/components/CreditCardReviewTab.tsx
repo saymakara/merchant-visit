@@ -61,7 +61,7 @@ const REVIEW_TABS: {
 ];
 export const CC_REJECT_REASONS = ['Adverse CBC record', 'Incorrect account number', 'Customer details do not match ID',
   'Missing or unclear documents', 'Credit limit not approved', 'Other'];
-const GRID = 'grid items-center gap-x-4 grid-cols-[68px_165px_minmax(185px,1fr)_110px_120px_minmax(205px,1.25fr)_145px_24px]';
+const GRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_165px_minmax(185px,280px)_100px_110px_minmax(205px,280px)_145px_24px]';
 const NF_USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const usd = (n: number | null) => (n === null ? '—' : `USD ${NF_USD.format(n)}`);
 const isMissing = (msg: string) => /cc_list|cc_counts|PGRST20[25]|does not exist|schema cache/i.test(msg);

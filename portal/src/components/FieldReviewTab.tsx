@@ -124,7 +124,7 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const GRID =
-  'grid items-center gap-x-2 grid-cols-[32px_34px_96px_150px_148px_minmax(182px,1fr)_minmax(130px,1.2fr)_minmax(138px,.8fr)_minmax(125px,1.1fr)_72px_80px]';
+  'grid items-center justify-between gap-x-4 grid-cols-[32px_34px_96px_150px_140px_minmax(174px,190px)_minmax(122px,250px)_minmax(130px,150px)_minmax(125px,230px)_72px_80px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
 // one formatter, reused for every row (same text as toLocaleString with these options, ~20x faster)
@@ -1522,7 +1522,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden"
         aria-label="Records"
       >
-        <div className="min-w-[1295px]">
+        <div className="min-w-[1345px]">
           <div
             className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`}
             role="row"
@@ -1544,16 +1544,16 @@ export const FieldReviewTab: React.FC<Props> = ({
             <SortBtn k="kind" sort={sort} onSort={toggleSort}>
               Record Type
             </SortBtn>
-            <SortBtn k="date" sort={sort} onSort={toggleSort} className="pl-2">
+            <SortBtn k="date" sort={sort} onSort={toggleSort}>
               Date Sent
             </SortBtn>
-            <SortBtn k="serial" sort={sort} onSort={toggleSort} className="pl-2">
+            <SortBtn k="serial" sort={sort} onSort={toggleSort}>
               Serial Number
             </SortBtn>
-            <SortBtn k="merchant" sort={sort} onSort={toggleSort} className="pl-2">
+            <SortBtn k="merchant" sort={sort} onSort={toggleSort}>
               Terminal Name
             </SortBtn>
-            <SortBtn k="mid" sort={sort} onSort={toggleSort} className="pl-2">
+            <SortBtn k="mid" sort={sort} onSort={toggleSort}>
               MID
             </SortBtn>
             <SortBtn k="branch" sort={sort} onSort={toggleSort}>
@@ -1827,13 +1827,13 @@ const ReviewRow = memo(function ReviewRow({
             </span>
           )}
         </span>
-        <span className="leading-snug min-w-0 pl-2">
+        <span className="leading-snug min-w-0">
           <span className="tabular-nums font-normal text-slate-600 whitespace-nowrap block" title={fmtTime(e.receivedAt)}>
             {fmtTime(e.receivedAt)}
           </span>
           {e.sourceRecordId && <CopyableRecordId id={e.sourceRecordId} />}
         </span>
-        <div className="min-w-0 leading-snug pl-2 pr-1 space-y-0.5">
+        <div className="min-w-0 leading-snug pr-1 space-y-0.5">
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
@@ -1885,12 +1885,12 @@ const ReviewRow = memo(function ReviewRow({
             </div>
           )}
         </div>
-        <span className="min-w-0 leading-snug pl-2" title={merchant}>
+        <span className="min-w-0 leading-snug" title={merchant}>
           <span className="block truncate khmer font-normal text-slate-800">
             {e.terminalName || e.outletName || '—'}
           </span>
         </span>
-        <span className="min-w-0 pl-2 flex items-center gap-1.5" title={e.mid ? howTitle('MID', e.mid, entry.mid) : undefined}>
+        <span className="min-w-0 flex items-center gap-1.5" title={e.mid ? howTitle('MID', e.mid, entry.mid) : undefined}>
           {e.mid ? (
             <>
               <span className="truncate select-text font-mono text-xs tabular-nums font-normal text-slate-700 dark:text-slate-300">{e.mid}</span>
