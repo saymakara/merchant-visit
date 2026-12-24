@@ -22,8 +22,6 @@ import {
   getCachedBranchRegions,
   fetchAllPendingFieldEvents,
   fetchReviewedFieldEvents,
-  fetchReviewedFieldEventsPage,
-  REVIEWED_FIRST_PAGE,
   REVIEWED_MAX,
   fetchAllFieldEvents,
   fetchFieldEventsByDateRange,
@@ -458,7 +456,6 @@ export const FieldReviewTab: React.FC<Props> = ({
 
   const deviceRef = useRef(deviceType);
   deviceRef.current = deviceType;
-  const reviewedHeadRef = useRef<{ at: number; p: Promise<FieldEvent[] | null> } | null>(null);
   const reviewedInflightRef = useRef<Promise<void> | null>(null);
   const loadReviewed = useCallback(async (force = false) => {
     if (!force && (isFieldReviewedReady(deviceType) || reviewedInflightRef.current)) return;
@@ -471,11 +468,7 @@ export const FieldReviewTab: React.FC<Props> = ({
           const ids = new Set(rows.map((e) => e.id));
           setEvents((prev) => [...(prev || []).filter((e) => !ids.has(e.id)), ...rows]);
         };
-        const head = force ? null : reviewedHeadRef.current;
-        reviewedHeadRef.current = null;
-        const fresh = head && Date.now() - head.at < 60_000;
-        if (head && !fresh) void head.p.then((rows) => { if (rows && reviewedInflightRef.current) showFirst(rows); });   // shown at once, read again below
-        const reviewed = await fetchReviewedFieldEvents(deviceType, showFirst, fresh ? head.p : null);
+        const reviewed = await fetchReviewedFieldEvents(deviceType, showFirst);
         if (deviceRef.current !== deviceType) return;                  // the other device's page was opened meanwhile
         if (!reviewed) {
           setLoadError('The approved records could not be loaded. Please check the connection and tap Refresh.');
@@ -515,7 +508,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     setLoadError('');
     try {
       // Load ONLY PENDING records for the active deviceType (~60-75% less Supabase egress).
-      // Reviewed records load lazily when the user opens Approved / All or a date filter.
+      // Reviewed records follow by themselves right after (see reviewedNow).
       const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
         startTransition(() => {
           setEvents((prev) => (prev && prev.length ? prev : [...firstPage]));
@@ -539,22 +532,12 @@ export const FieldReviewTab: React.FC<Props> = ({
     }
   }, [deviceType, loadReviewed]);
 
-  // Lazy-load reviewed rows ONLY when the user switches to Approved / All or picks a date filter
+  // (24 Dec 2026) The approved records load by themselves as soon as the waiting list is here, so the Approved and All totals and
+  // the summary cards are complete without a click (before: only after Approved / All was opened). Opening them, or a date, loads at once.
+  const reviewedNow = pendingReady || filter !== 'PENDING' || Boolean(dateFrom || dateTo);
   useEffect(() => {
-    if (reviewedReady) return;
-    if (filter !== 'PENDING' || Boolean(dateFrom || dateTo)) {
-      void loadReviewed(false);
-    }
-  }, [filter, dateFrom, dateTo, reviewedReady, loadReviewed]);
-
-  // (24 Dec 2026, speed) once the waiting list is here, ask for the first 100 reviewed records, so Approved opens at once
-  useEffect(() => {
-    if (!pendingReady || reviewedReady) return;
-    const t = window.setTimeout(() => {
-      if (!reviewedHeadRef.current && !reviewedInflightRef.current) reviewedHeadRef.current = { at: Date.now(), p: fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType).catch(() => null) };
-    }, 1200);
-    return () => { window.clearTimeout(t); reviewedHeadRef.current = null; };
-  }, [pendingReady, reviewedReady, deviceType]);
+    if (!reviewedReady && reviewedNow) void loadReviewed(false);
+  }, [reviewedNow, reviewedReady, loadReviewed]);
 
   useEffect(() => {
     // Reuse cached pending records for up to 15 minutes (Realtime pushes live inserts/updates/deletes row-by-row)

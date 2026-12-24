@@ -2099,7 +2099,7 @@ export async function fetchFieldEventsByDateRange(
 }
 
 /** One page of reviewed records (approved, closed), newest first. Throws when it cannot be read. */
-export async function fetchReviewedFieldEventsPage(offset: number, limit: number, deviceType?: 'POS Terminal' | 'Sound Box'): Promise<FieldEvent[]> {
+async function fetchReviewedFieldEventsPage(offset: number, limit: number, deviceType?: 'POS Terminal' | 'Sound Box'): Promise<FieldEvent[]> {
   let q = supabase.from('field_events').select(FIELD_EVENT_COLUMNS).neq('status', 'PENDING');
   if (deviceType) q = q.eq('device_type', deviceType);
   const { data, error } = await q
@@ -2110,19 +2110,18 @@ export async function fetchReviewedFieldEventsPage(offset: number, limit: number
   return (data || []).map(mapFieldEvent);
 }
 
-export const REVIEWED_FIRST_PAGE = 100;
+const REVIEWED_FIRST_PAGE = 100;
 export const REVIEWED_MAX = 10000;
 /**
  * (24 Dec 2026, speed) The reviewed records: the first 100 are given to `onFirst` at once, the rest is read in pages of 1,000
- * (three at a time), up to REVIEWED_MAX. `first` = a first page that was already asked for. null when a page could not be read.
+ * (three at a time), up to REVIEWED_MAX. null when a page could not be read.
  */
 export async function fetchReviewedFieldEvents(
   deviceType?: 'POS Terminal' | 'Sound Box',
-  onFirst?: (rows: FieldEvent[]) => void,
-  first?: Promise<FieldEvent[] | null> | null
+  onFirst?: (rows: FieldEvent[]) => void
 ): Promise<FieldEvent[] | null> {
   try {
-    const head = (first ? await first : null) || (await fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType));
+    const head = await fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType);
     const byId = new Map(head.map((e) => [e.id, e] as const));
     if (head.length < REVIEWED_FIRST_PAGE) return head;
     onFirst?.(head);
