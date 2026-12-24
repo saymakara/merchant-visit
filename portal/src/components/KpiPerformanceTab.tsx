@@ -3672,7 +3672,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     let staffSum = 0;
     let activePeriods = 0;
     let peakVal = 0;
-    let peakLabel = '';
     for (const r of reversedTimeSeries) {
       const val = isTaskMode ? r.totalTasks : r.totalPoints;
       total += val;
@@ -3682,12 +3681,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
       if (val >= peakVal && val > 0) {
         peakVal = val;
-        peakLabel = granularity === 'daily' && r.period.length >= 10 ? fmtShortDate(r.period) : r.label;
       }
     }
     const avgStaff = activePeriods > 0 ? Math.round(staffSum / activePeriods) : 0;
-    return { total, avgStaff, peakVal, peakLabel };
-  }, [reversedTimeSeries, isTaskMode, granularity]);
+    return { total, avgStaff, peakVal };
+  }, [reversedTimeSeries, isTaskMode]);
 
   const velocityShade = useMemo(() => shadeScale(reversedTimeSeries.map((r) => (isTaskMode ? r.totalTasks : r.totalPoints))), [reversedTimeSeries, isTaskMode]);
 
@@ -4341,7 +4339,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   </div>
                 </div>
 
-                {/* Headline Metrics Row + Inline Legend */}
+                {/* Headline Metrics Row */}
                 <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
                   <div className="flex items-center gap-6">
                     <div>
@@ -4359,18 +4357,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">Avg Active Staff</p>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-slate-600">
-                    <span className="inline-flex items-center gap-1.5 text-[#155484]">
-                      <span className="w-5 h-2.5 rounded-[3px] bg-gradient-to-r from-[#abcdea] to-[#034a8c] inline-block" aria-hidden />
-                      <span>{isTaskMode ? 'Total Tasks (bars)' : 'Total Points (bars)'}</span>
-                    </span>
-                    {velocitySummary.peakLabel && (
-                      <span className="inline-flex items-center gap-1.5 text-[#034a8c]">
-                        <span className="w-2.5 h-2.5 rounded-[3px] bg-[#034a8c] inline-block" aria-hidden />
-                        <span>Peak ({velocitySummary.peakLabel})</span>
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>
@@ -4606,7 +4592,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               />
             </div>
         </section>
-  ), [chronologicalTimeSeries.length, donutMonthOptions, donutStats.actualPoints, donutStats.elapsedWorkDays, donutStats.month, donutStats.pacingRatio, donutStats.periodLabel, donutStats.targetPoints, donutStats.totalWorkDays, granularity, isTaskMode, loadingOlderDays, metricMode, reversedTimeSeries, velocityCalendar.bandsByStartIdx, velocityMonth, velocitySummary.avgStaff, velocitySummary.peakLabel, velocitySummary.peakVal, velocitySummary.total]);
+  ), [chronologicalTimeSeries.length, donutMonthOptions, donutStats.actualPoints, donutStats.elapsedWorkDays, donutStats.month, donutStats.pacingRatio, donutStats.periodLabel, donutStats.targetPoints, donutStats.totalWorkDays, granularity, isTaskMode, loadingOlderDays, metricMode, reversedTimeSeries, velocityCalendar.bandsByStartIdx, velocityMonth, velocitySummary.avgStaff, velocitySummary.peakVal, velocitySummary.total]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const typesSection = useMemo(() => (
