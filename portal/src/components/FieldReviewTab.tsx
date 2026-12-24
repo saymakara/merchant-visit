@@ -1849,8 +1849,8 @@ const ReviewRow = memo(function ReviewRow({
                   {e.serial}
                 </span>
               ) : (
-                /* (19 Dec 2026) no serial (e.g. POS operational support): a long dash, as an empty Tag on the KHQR page - TID is no longer used */
-                <span className="font-mono text-[12px] text-slate-300 dark:text-slate-600" title="No serial">—</span>
+                /* (19 Dec 2026) no serial (e.g. POS operational support): the words "No Serial" (24 Dec: before, a long dash) - TID is no longer used */
+                <span className="text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">No Serial</span>
               )}
             </button>
             {e.serial && (
