@@ -2098,26 +2098,41 @@ export async function fetchFieldEventsByDateRange(
   }
 }
 
+/** One page of reviewed records (approved, closed), newest first. Throws when it cannot be read. */
+export async function fetchReviewedFieldEventsPage(offset: number, limit: number, deviceType?: 'POS Terminal' | 'Sound Box'): Promise<FieldEvent[]> {
+  let q = supabase.from('field_events').select(FIELD_EVENT_COLUMNS).neq('status', 'PENDING');
+  if (deviceType) q = q.eq('device_type', deviceType);
+  const { data, error } = await q
+    .order('received_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  return (data || []).map(mapFieldEvent);
+}
+
+export const REVIEWED_FIRST_PAGE = 100;
+export const REVIEWED_MAX = 10000;
+/**
+ * (24 Dec 2026, speed) The reviewed records: the first 100 are given to `onFirst` at once, the rest is read in pages of 1,000
+ * (three at a time), up to REVIEWED_MAX. `first` = a first page that was already asked for. null when a page could not be read.
+ */
 export async function fetchReviewedFieldEvents(
-  limit = 1000,
-  offset = 0,
-  deviceType?: 'POS Terminal' | 'Sound Box'
+  deviceType?: 'POS Terminal' | 'Sound Box',
+  onFirst?: (rows: FieldEvent[]) => void,
+  first?: Promise<FieldEvent[] | null> | null
 ): Promise<FieldEvent[] | null> {
-  const safeLimit = Math.max(1, Math.min(limit, 1000));
-  const safeOffset = Math.max(0, offset);
   try {
-    let q = supabase
-      .from('field_events')
-      .select(FIELD_EVENT_COLUMNS)
-      .neq('status', 'PENDING');
-    if (deviceType) q = q.eq('device_type', deviceType);
-    const { data, error } = await q
-      .order('received_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
-    if (error) throw error;
-    return (data || []).map(mapFieldEvent);
+    const head = (first ? await first : null) || (await fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType));
+    const byId = new Map(head.map((e) => [e.id, e] as const));
+    if (head.length < REVIEWED_FIRST_PAGE) return head;
+    onFirst?.(head);
+    for (let off = REVIEWED_FIRST_PAGE; off < REVIEWED_MAX; off += 3000) {
+      const pages = await Promise.all([0, 1000, 2000].filter((x) => off + x < REVIEWED_MAX)
+        .map((x) => fetchReviewedFieldEventsPage(off + x, Math.min(1000, REVIEWED_MAX - off - x), deviceType)));
+      pages.forEach((rows) => rows.forEach((e) => byId.set(e.id, e)));
+      if (pages.some((rows) => rows.length < 1000)) break;
+    }
+    return Array.from(byId.values());
   } catch (err) {
     await reportCaughtError('fetchReviewedFieldEvents', err, { showPopup: false });
     return null;
@@ -3055,6 +3070,7 @@ export interface MvVisitQuery {
   region?: FieldScope;
   branchId?: string;
   search?: string;
+  tag?: TagFilter;
 }
 export interface MvVisitSummary {
   total: number;
@@ -3075,6 +3091,8 @@ function mapMvVisit(r: any): MvVisit {
     submittedAt: r.submitted_at, editedAt: r.edited_at || null,
   };
 }
+/** The tag filter of the KHQR and Merchant Visit lists: '' = all records. */
+export type TagFilter = '' | 'WITH' | 'NONE';
 function applyMvFilters(q: any, p: MvVisitQuery) {
   let query = q;
   if (p.from) query = query.gte('submitted_at', p.from);
@@ -3084,6 +3102,9 @@ function applyMvFilters(q: any, p: MvVisitQuery) {
   else if (p.branchId) query = query.eq('branch_id', p.branchId);
   else if (p.region === 'PHNOM_PENH') query = query.in('branch_id', PHNOM_PENH_BRANCH_CODE_LIST);
   else if (p.region === 'REGIONAL') query = query.not('branch_id', 'in', `(${PHNOM_PENH_BRANCH_CODE_LIST.join(',')})`);
+  // a market tag or a booth tag, as the Tag column shows ('_%' = at least one letter)
+  if (p.tag === 'WITH') query = query.or('answers->>Tag.like._%,answers->>Booth Tag.like._%');
+  else if (p.tag === 'NONE') query = query.or('answers->>Tag.is.null,answers->>Tag.not.like._%').or('answers->>Booth Tag.is.null,answers->>Booth Tag.not.like._%');
   const term = cleanSearchTerm(p.search);
   if (term) {
     if (/^\d{15}$/.test(term)) query = query.eq('mid', term);
@@ -3135,6 +3156,7 @@ export interface QrQuery {
   branchId?: string;
   staffId?: string;
   search?: string;
+  tag?: TagFilter;
 }
 
 function applyQrFilters(q: any, p: QrQuery) {
@@ -3148,6 +3170,8 @@ function applyQrFilters(q: any, p: QrQuery) {
   else if (p.region === 'PHNOM_PENH') query = query.in('branch_id', PHNOM_PENH_BRANCH_CODE_LIST);
   else if (p.region === 'REGIONAL') query = query.not('branch_id', 'in', `(${PHNOM_PENH_BRANCH_CODE_LIST.join(',')})`);
   if (p.staffId) query = query.eq('staff_id', p.staffId);
+  if (qrHasTag && p.tag === 'WITH') query = query.like('tag', '_%');
+  else if (qrHasTag && p.tag === 'NONE') query = query.or('tag.is.null,tag.not.like._%');
   const term = cleanSearchTerm(p.search);
   if (term) {
     if (/^\d{15}$/.test(term)) query = query.eq('mid', term);                       // a full MID: the index is used

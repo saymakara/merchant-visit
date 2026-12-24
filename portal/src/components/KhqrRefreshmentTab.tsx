@@ -1013,7 +1013,7 @@ const BoothPanel: React.FC<{
         <table className="w-full text-center">
           <thead><tr>
             <th className={`${th} w-[76px]`}><NoCell header box={canEdit && page.length > 0 && <SelectBox light checked={all} onChange={flipPage} label={all ? 'Unselect this page' : 'Select this page'} />} onBoxClick={canEdit && page.length > 0 ? flipPage : undefined}>No.</NoCell></th>
-            <th className={`${th} text-left`}>Booth Name</th><th className={thc}>Tag</th><th className={thc}>Owner</th><th className={thc}>Location</th><th className={thc}>Dates · Hours</th><th className={thc}>Status</th>{answerOf && <th className={thc}>Today</th>}<th className={thc}>Team</th>
+            <th className={`${th} text-left`}>Booth Name</th><th className={`${th} text-left`}>Tag</th><th className={`${th} text-left`}>Owner</th><th className={`${th} text-left`}>Location</th><th className={thc}>Dates · Hours</th><th className={thc}>Status</th>{answerOf && <th className={thc}>Today</th>}<th className={thc}>Team</th>
             <th className={thc}>KHQR New</th><th className={thc}>Replaced</th><th className={thc}>Visits</th>
             <th className={thc}>Target</th>{canEdit && <th className={thc}>Actions</th>}
           </tr></thead>
@@ -1026,9 +1026,9 @@ const BoothPanel: React.FC<{
                   <td className={td}><NoCell className={muted} onBoxClick={canEdit ? () => sel.toggle(b.id, '') : undefined}
                     box={canEdit && <SelectBox checked={sel.sel.has(b.id)} onChange={() => sel.toggle(b.id, '')} label={`Select ${b.name}`} />}>{pg.start + i + 1}</NoCell></td>
                   <td className={`${td} font-medium text-left pl-[12px]`}>{b.name}</td>
-                  <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
-                  <td className={td}>{boothOwnerLabel(b) || '—'}</td>
-                  <td className={td}>{boothPlace(b) || '—'}</td>
+                  <td className={`${td} font-mono text-xs text-left pl-[12px]`}>{b.tag || '—'}</td>
+                  <td className={`${td} text-left pl-[12px]`}>{boothOwnerLabel(b) || '—'}</td>
+                  <td className={`${td} text-left pl-[12px]`}>{boothPlace(b) || '—'}</td>
                   <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
                   <td className={td}><span className={boothPill(b.status)}>{b.status}</span></td>
                   {answerOf && <td className={td}>{onToday(b) ? <TodayCell c={answerCounts(answerOf, 'booth', b.id, answerOf.team('booth', b))} n={answerOf.team('booth', b).length} isLight={isLight} /> : <span className={muted}>—</span>}</td>}
