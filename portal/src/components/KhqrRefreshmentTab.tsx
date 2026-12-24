@@ -1030,13 +1030,7 @@ const BoothPanel: React.FC<{
                   <td className={td}>{boothOwnerLabel(b) || '—'}</td>
                   <td className={td}>{boothPlace(b) || '—'}</td>
                   <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
-                  <td className={td}>
-                    <span className={boothPill(b.status)}>{b.status}</span>
-                    <div className="flex flex-wrap justify-center gap-0.5 mt-1 mx-auto max-w-[180px]" aria-label="Days">
-                      {b.days.map((d) => <span key={d.day} title={`${dayLong(d.day)} · ${d.status}${d.submitted ? ` · ${d.qr_new + d.qr_rep} KHQR, ${d.visits} visits` : ''}`} className={`w-2.5 h-2.5 rounded-sm ${
-                        d.status === 'Done' ? 'bg-emerald-500' : d.status === 'Missed' ? 'bg-amber-400' : d.status === 'In Progress' ? 'bg-sky-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />)}
-                    </div>
-                  </td>
+                  <td className={td}><span className={boothPill(b.status)}>{b.status}</span></td>
                   {answerOf && <td className={td}>{onToday(b) ? <TodayCell c={answerCounts(answerOf, 'booth', b.id, answerOf.team('booth', b))} n={answerOf.team('booth', b).length} isLight={isLight} /> : <span className={muted}>—</span>}</td>}
                   <td className={`${td} text-center tabular-nums`}>{b.staff_ids.length}</td>
                   <td className={`${td} text-center tabular-nums`}>{b.qr_new}</td>
