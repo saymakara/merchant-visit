@@ -185,15 +185,18 @@ export interface BoothPlanDay { day: string; status: BoothStatus; submitted: num
 export interface BoothPlanMember { id: string; name: string; branch: string; days_submitted: number; planned?: number; planned_past?: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
 export interface BoothPlanLine {
   id: number; tag: string; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
-  location: string | null; khan: string | null; staff_ids: string[]; target_khqr: number | null; note: string | null;
+  location: string | null; khan: string | null; /** (SQL 47) */ map_link?: string | null; staff_ids: string[]; target_khqr: number | null; note: string | null;
   updated_at?: string; updated_by?: string | null;
   status: BoothStatus; days: BoothPlanDay[]; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; members: BoothPlanMember[];
 }
 export interface BoothPlan { today: string; can_edit: boolean; booths: BoothPlanLine[] }
 export type BoothScheduleInput = {
   id?: number; tag: string; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
-  location?: string; khan?: string; staff_ids: string[]; target_khqr?: string | number | null; note?: string;
+  location?: string; khan?: string; map_link?: string; staff_ids: string[]; target_khqr?: string | number | null; note?: string;
 };
+/** "Phnom Penh, Daun Penh": the place of a booth, without a map link (it has its own field since SQL 47). */
+export const boothPlace = (b: { location: string | null; khan: string | null }) =>
+  [/https?:\/\//i.test(b.location || '') ? '' : b.location, b.khan].filter(Boolean).join(', ');
 export const boothOwnerLabel = (b: { owner: string; owner_other: string | null }) => (b.owner === 'Others' ? b.owner_other || 'Others' : b.owner);
 /** KHQR (New + Replaced) against the booth's target: 0..1+, or null without a target. */
 export const boothProgress = (b: { qr_new: number; qr_rep: number; target_khqr: number | null }) =>
