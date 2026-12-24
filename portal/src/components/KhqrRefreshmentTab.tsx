@@ -18,9 +18,9 @@ import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRec
 import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, KHANS, khanName, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
-  type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
+  type BoothPlan, type BoothPlanLine, type BoothRole, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
 } from '../services/reportsService';
 import { RequestReview, RequestStrip, decisionText, hoursOnDay, teamOnDay, type OpenRequest, type SchedKind, type SchedLine } from './ScheduleRequests';
@@ -377,12 +377,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
           { n: b.qr_new }, { n: b.qr_rep }, b.target_khqr == null ? '' : { n: b.target_khqr }, pr == null ? '—' : { n: pr, s: 13 }, { n: b.visits }] });
       });
       sheets.push({ name: 'Booth Schedule', rows: bs2, widths: [6, 26, 18, 20, 12, 12, 13, 24, 12, 7, 9, 9, 10, 10, 10, 11, 10], freeze: 5, filter: true, filterRow: 5 });
-      const bm: XRow[] = [...head('Booth Event Results by Staff'), { s: 2, w: 12, c: ['No.', 'Booth Name', 'Booth Tag', 'Dates', 'Staff ID', 'Name', 'Branch',
+      const bm: XRow[] = [...head('Booth Event Results by Staff'), { s: 2, w: 13, c: ['No.', 'Booth Name', 'Booth Tag', 'Dates', 'Staff ID', 'Name', 'Branch', 'Role',
         { t: 'Days Submitted', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Replaced', s: 16 }, { t: 'Merchant Visits', s: 16 }, { t: 'QR Onboarding', s: 16 }] }];
       let k = 0;
-      boothRows.forEach((b) => b.members.forEach((m) => bm.push({ s: 12, w: 12, c: [{ n: ++k, s: 20 }, b.name, b.tag, rangeLong(b.start_date, b.end_date), m.id, m.name, m.branch,
+      boothRows.forEach((b) => b.members.forEach((m) => bm.push({ s: 12, w: 13, c: [{ n: ++k, s: 20 }, b.name, b.tag, rangeLong(b.start_date, b.end_date), m.id, m.name, m.branch, boothRoleLabel(m.role) || '—',
         { n: m.days_submitted }, { n: m.qr_new }, { n: m.qr_rep }, { n: m.visits }, { n: m.onb }] })));
-      sheets.push({ name: 'Booth by Staff', rows: bm, widths: [6, 26, 18, 26, 10, 26, 24, 10, 10, 10, 10, 10], freeze: 5, filter: true, filterRow: 5 });
+      sheets.push({ name: 'Booth by Staff', rows: bm, widths: [6, 26, 18, 26, 10, 26, 24, 11, 10, 10, 10, 10, 10], freeze: 5, filter: true, filterRow: 5 });
     }
     const name = `KHQR_Refreshment_Plan_${range.from ? `${dayLong(range.from)}_to_${dayLong(range.to)}` : `All_${dayLong(todayPP())}`}.xlsx`;
     downloadXlsx(name, sheets);
@@ -942,7 +942,7 @@ const AnswerCards: React.FC<{ c: Record<ScheduleAnswerStatus, number>; n: number
   const items: [string, number, string][] = [['Staff scheduled today', n, ''], ['Accepted', c.ACCEPTED, 'text-emerald-700 dark:text-emerald-300'],
     ['Change requests', c.CHANGE_REQUESTED, 'text-amber-700 dark:text-amber-300'], ['Declined', c.DECLINED, 'text-rose-700 dark:text-rose-300'], ['No answer yet', c.PENDING, '']];
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-3 pt-3" aria-label="Today's answers from the app">
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-3 py-4" aria-label="Today's answers from the app">
       {items.map(([t, v, cl]) => <div key={t} className={card}><div className={`text-xl font-bold tabular-nums ${cl}`}>{v}</div><div className={`text-[11px] ${muted}`}>{t}</div></div>)}
     </div>
   );
@@ -1064,12 +1064,13 @@ const BoothPanel: React.FC<{
                     <td colSpan={(canEdit ? 13 : 12) + extra} className="px-4 py-3 text-left">
                       <BoothDayLine b={b} isLight={isLight} muted={muted} />
                       <table className="w-full text-center dash-light-table">
-                        <thead><tr><th className={thc}>Team member</th><th className={thc}>Branch</th>{answerOf && <th className={thc}>Today</th>}<th className={`${thc} w-[300px]`}>Days submitted</th>
+                        <thead><tr><th className={thc}>Team member</th><th className={thc}>Role</th><th className={thc}>Branch</th>{answerOf && <th className={thc}>Today</th>}<th className={`${thc} w-[300px]`}>Days submitted</th>
                           <th className={thc}>KHQR New</th><th className={thc}>Replaced</th><th className={thc}>Visits</th></tr></thead>
                         <tbody>
                           {b.members.map((m) => (
                             <tr key={m.id} className={rowLine}>
                               <td className={td}>{staffById.get(m.id)?.name || m.name} <span className={`text-[11px] ${muted}`}>{m.id}</span></td>
+                              <td className={td}>{boothRoleLabel(m.role) || <span className={muted}>—</span>}</td>
                               <td className={td}>{m.branch}</td>
                               {answerOf && <td className={td}>{onToday(b) ? (() => { if (!answerOf.team('booth', b).includes(m.id)) return <span className={muted}>Off today</span>; const a = answerOf.get(`booth|${b.id}|${m.id}`), hrs = answerOf.hours('booth', b.id, m.id); return <><span className={answerPill(a.status)}>{ANSWER_LABEL[a.status]}</span>{(hrs || a.note) && <div className={`text-[11px] mt-0.5 ${muted}`}>{hrs || a.note}</div>}</>; })() : <span className={muted}>—</span>}</td>}
                               <td className={td} title={answerOf ? `Days accepted: ${answerOf.days(`booth|${b.id}|${m.id}`)}/${m.planned ?? b.days.length}` : undefined}>
@@ -1133,6 +1134,10 @@ const BoothModal: React.FC<{
   const [open, close] = String(booth.hours || '').split('–');
   const setHours = (o: string, c: string) => setBooth((b) => ({ ...b, hours: `${o}–${c}` }));
   const set = (k: keyof BoothScheduleInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBooth((b) => ({ ...b, [k]: e.target.value }));
+  const setRole = (id: string, role: BoothRole | null) => setBooth((b) => {
+    const { [id]: _was, ...rest } = b?.staff_roles || {};
+    return { ...b, staff_roles: role ? { ...rest, [id]: role } : rest };
+  });
   const toggle = (id: string) => setBooth((b) => {
     const x = new Set(b?.staff_ids || []);
     if (x.has(id)) x.delete(id); else x.add(id);
@@ -1175,6 +1180,23 @@ const BoothModal: React.FC<{
         <div className="flex flex-col gap-1">
           <span className="text-xs">Team * <span className={muted}>({picked.size} selected · from the Staff Directory)</span></span>
           <TeamSearch ids={booth.staff_ids || []} staff={data.staff} q={q} setQ={setQ} onRemove={toggle} isLight={isLight} inset={inset} muted={muted} />
+          {picked.size > 0 && (
+            <div className={`rounded-lg border divide-y ${isLight ? 'border-slate-200 divide-slate-100' : 'border-white/10 divide-white/5'}`}>
+              {(booth.staff_ids || []).map((id) => {
+                const name = data.staff.find((s) => s.id === id)?.name || id, role = booth.staff_roles?.[id];
+                return (
+                  <div key={id} role="group" aria-label={`Role of ${name}`} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+                    <span className="flex-1 min-w-0">{name} <span className={`text-[11px] ${muted}`}>{id}</span></span>
+                    {BOOTH_ROLES.map((r) => (
+                      <button key={r.k} type="button" aria-pressed={role === r.k} onClick={() => setRole(id, role === r.k ? null : r.k)}
+                        className={`min-w-[76px] px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer ${role === r.k
+                          ? 'bg-[#0B3D5C] border-[#0B3D5C] text-white' : isLight ? 'border-slate-300 hover:bg-slate-50' : 'border-white/20 hover:bg-white/5'}`}>{r.label}</button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className={`max-h-52 overflow-y-auto rounded-lg border ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
             {shown.map((s) => (
               <label key={s.id} className={`flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/5'}`}>

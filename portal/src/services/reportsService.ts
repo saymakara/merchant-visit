@@ -182,17 +182,22 @@ export const BOOTH_OWNERS = ['Merchant Acquisition', 'MB Team', 'Branch', 'Other
 export type BoothStatus = 'Scheduled' | 'In Progress' | 'Done' | 'Missed';
 export interface BoothPlanDay { day: string; status: BoothStatus; submitted: number; qr_new: number; qr_rep: number; visits: number }
 /** planned / planned_past (SQL 43): this member's own days, after approved changes. */
-export interface BoothPlanMember { id: string; name: string; branch: string; days_submitted: number; planned?: number; planned_past?: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
+/** What a team member does at the booth, by staff id; no entry = not chosen yet. */
+export type BoothRole = 'INSTALL' | 'PRINT';
+export type BoothRoles = Record<string, BoothRole>;
+export const BOOTH_ROLES: { k: BoothRole; label: string }[] = [{ k: 'INSTALL', label: 'Installer' }, { k: 'PRINT', label: 'Print' }];
+export const boothRoleLabel = (r?: string | null) => BOOTH_ROLES.find((x) => x.k === r)?.label || '';
+export interface BoothPlanMember { /** (SQL 49) */ role?: string; id: string; name: string; branch: string; days_submitted: number; planned?: number; planned_past?: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
 export interface BoothPlanLine {
   id: number; tag: string; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
-  location: string | null; khan: string | null; /** (SQL 47) */ map_link?: string | null; staff_ids: string[]; target_khqr: number | null; note: string | null;
+  location: string | null; khan: string | null; /** (SQL 47) */ map_link?: string | null; staff_ids: string[]; /** (SQL 49) */ staff_roles?: BoothRoles; target_khqr: number | null; note: string | null;
   updated_at?: string; updated_by?: string | null;
   status: BoothStatus; days: BoothPlanDay[]; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; members: BoothPlanMember[];
 }
 export interface BoothPlan { today: string; can_edit: boolean; booths: BoothPlanLine[] }
 export type BoothScheduleInput = {
   id?: number; tag: string; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
-  location?: string; khan?: string; map_link?: string; staff_ids: string[]; target_khqr?: string | number | null; note?: string;
+  location?: string; khan?: string; map_link?: string; staff_ids: string[]; staff_roles?: BoothRoles; target_khqr?: string | number | null; note?: string;
 };
 /** The Khan list of the Merchant Visit app (its Fields sheet), with the same spelling: the app fills in the Khan only when it matches. */
 export const KHANS = ['Boeng Keng Kang', 'Chamkar Mon', 'Chbar Ampov', 'Chroy Changvar', 'Dangkao', 'Doun Penh', 'Kamboul', 'Mean Chey',
