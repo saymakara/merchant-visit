@@ -31,7 +31,7 @@ import {
   recheckFieldEvents,
 } from '../services/supabaseService';
 import { deletePhoneRecords, fetchFieldEventFull, isSlimFieldEvent, countAllPendingFieldEvents } from '../services/supabaseService';
-import { DeleteRecordsDialog, SelectBox } from './DeleteRecordsDialog';
+import { DeleteRecordsDialog, NoCell, SelectBox } from './DeleteRecordsDialog';
 import { fieldFreshKey, fieldPrefetchRunning, onFieldFirstPage, getCachedFieldEvents, isFieldCacheComplete, isFieldReviewedReady, setCachedFieldEvents } from '../services/fieldCache';
 import { onPortalSync } from '../utils/portalSync';
 import { FieldScope, normalizeFieldDeviceType, buildPhnomPenhScopeSets, isFieldEventInScope } from '../utils/fieldScope';
@@ -122,7 +122,7 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const GRID =
-  'grid items-center justify-between gap-x-4 grid-cols-[32px_34px_96px_150px_140px_minmax(174px,190px)_minmax(122px,250px)_minmax(130px,150px)_minmax(125px,230px)_72px_80px]';
+  'grid items-center justify-between gap-x-4 grid-cols-[68px_96px_150px_140px_minmax(174px,190px)_minmax(122px,250px)_minmax(130px,150px)_minmax(125px,230px)_72px_80px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
 // one formatter, reused for every row (same text as toLocaleString with these options, ~20x faster)
@@ -1505,13 +1505,14 @@ export const FieldReviewTab: React.FC<Props> = ({
         className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden"
         aria-label="Records"
       >
-        <div className="min-w-[1345px]">
+        <div className="min-w-[1331px]">
           <div
             className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`}
             role="row"
           >
-            <span className="flex justify-center">
-              {isAdmin && shownPending.length > 0 && (
+            <NoCell
+              header
+              box={isAdmin && shownPending.length > 0 && (
                 <SelectBox
                   light
                   checked={allSelected}
@@ -1519,8 +1520,9 @@ export const FieldReviewTab: React.FC<Props> = ({
                   label={allSelected ? 'Unselect all' : filter === 'PENDING' ? 'Select all waiting' : filter === 'APPROVED' ? 'Select all approved' : 'Select all'}
                 />
               )}
-            </span>
-            <span className="text-center font-medium">No.</span>
+            >
+              No.
+            </NoCell>
             <SortBtn k="type" sort={sort} onSort={toggleSort}>
               Device Type
             </SortBtn>
@@ -1790,10 +1792,7 @@ const ReviewRow = memo(function ReviewRow({
     >
       {/* Clean Row */}
       <div className={`${GRID} px-3.5 py-2.5 text-xs font-normal text-slate-700`}>
-        <span className="flex justify-center">
-          {selectable && <SelectBox checked={checked} onChange={() => onCheck(e.id)} label={`Select ${recName(e)}`} />}
-        </span>
-        <span className="text-center text-slate-500 font-mono font-normal tabular-nums">{no}</span>
+        <NoCell box={selectable && <SelectBox checked={checked} onChange={() => onCheck(e.id)} label={`Select ${recName(e)}`} />}>{no}</NoCell>
         <span className={`inline-flex items-center gap-1.5 whitespace-nowrap font-semibold ${type === 'Sound Box' ? 'text-[#4F518C]' : 'text-[#184e77]'}`}>
           {type === 'Sound Box' ? (
             <Volume2 className="w-3.5 h-3.5 text-[#4F518C] shrink-0" aria-hidden />
