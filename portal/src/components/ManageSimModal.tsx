@@ -29,7 +29,7 @@ import { MaterialSerial, SerialStatus, SERIAL_STATUS_LABEL, placeName } from '..
 import { todayPP } from '../utils/time';
 import { ToggleSwitch } from './ToggleSwitch';
 
-export interface ManageSimModalProps {
+interface ManageSimModalProps {
   sim: MaterialSerial | null;
   isOpen: boolean;
   onClose: () => void;

@@ -16,7 +16,7 @@ const CELL = 'w-full px-2.5 py-1.5 text-xs rounded-lg border bg-white outline-no
 
 interface Row { id: number; name: string; cat: KpiCategory; desc: string; pts: string; unit: string; err?: string }
 
-export interface BackOfficeTaskBatchProps {
+interface BackOfficeTaskBatchProps {
   /** the codes already in the matrix (a name giving one of them is refused) */
   existingCodes: Set<string>;
   defaultCategory: KpiCategory;
@@ -26,7 +26,7 @@ export interface BackOfficeTaskBatchProps {
 }
 
 /** "Name, 2.5" / "Name;2.5" / "Name<TAB>2.5" / "Name" -> name and points ('' = keep the row's points). */
-export function parseBoLine(line: string): { name: string; pts: string } {
+function parseBoLine(line: string): { name: string; pts: string } {
   const m = /^(.*?)(?:[\t;,]\s*(\d+(?:\.\d+)?)\s*(?:pts?)?)?\s*$/i.exec(String(line || '').trim());
   return { name: (m ? m[1] : line).trim(), pts: m && m[2] ? m[2] : '' };
 }

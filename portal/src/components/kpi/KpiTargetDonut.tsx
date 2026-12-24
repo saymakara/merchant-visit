@@ -4,7 +4,7 @@ import { buildAnnularArcPath } from '../Charts';
 import { ChevronDown } from 'lucide-react';
 import { fmtMonth, fmtPts } from './kpiShared';
 
-export interface KpiTargetComparisonDonutProps {
+interface KpiTargetComparisonDonutProps {
   periodLabel: string;
   targetLabel: string;
   actualPoints: number;
@@ -18,15 +18,15 @@ export interface KpiTargetComparisonDonutProps {
   onSelectMonth?: (ym: string) => void;
 }
 
-export const KT_VB_W = 592;
-export const KT_VB_H = 348;
-export const KT_CX = 296;
-export const KT_CY = 174;
-export const KT_R_INNER = 88;
-export const KT_R_OUTER = 104;
-export const KT_R_TRACK = (KT_R_INNER + KT_R_OUTER) / 2;
-export const KT_TRACK_W = KT_R_OUTER - KT_R_INNER;
-export const KT_R_TICK = KT_R_OUTER + 5;
+const KT_VB_W = 592;
+const KT_VB_H = 348;
+const KT_CX = 296;
+const KT_CY = 174;
+const KT_R_INNER = 88;
+const KT_R_OUTER = 104;
+const KT_R_TRACK = (KT_R_INNER + KT_R_OUTER) / 2;
+const KT_TRACK_W = KT_R_OUTER - KT_R_INNER;
+const KT_R_TICK = KT_R_OUTER + 5;
 
 export const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
   periodLabel,

@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type WorkflowPreset = '' | 'RETURN';
+type WorkflowPreset = '' | 'RETURN';
 interface DrawerState { serial: string | null; preset: WorkflowPreset }
 
 let state: DrawerState = { serial: null, preset: '' };

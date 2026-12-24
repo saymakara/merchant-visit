@@ -56,7 +56,7 @@ const RANGES: Array<{ id: Range; label: string }> = [
   { id: '31', label: 'Last 31 days' },
 ];
 
-export interface BackOfficeKpiTabProps {
+interface BackOfficeKpiTabProps {
   role: UserRole;
   triggerToast: (m: string) => void;
   /** Settings -> KPI Points & Rules (where the Back Office tasks and points are set) */

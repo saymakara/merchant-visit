@@ -130,7 +130,7 @@ export const STAGE_META: Record<LifecycleStage, StageInfo> = {
   }
 };
 
-export const RAW_DEVICES: Array<{
+const RAW_DEVICES: Array<{
   s: string;
   m: string;
   dt: string;
@@ -147,7 +147,7 @@ export const RAW_DEVICES: Array<{
   rc: number;
 }> = [];
 
-export function deriveBatterySerial(serial: string, isPos: boolean = true, index: number = 0): string {
+function deriveBatterySerial(serial: string, isPos: boolean = true, index: number = 0): string {
   if (isPos) {
     // POS Battery Serial format sample: 160525A0005709
     const match = serial.match(/\d+$/);

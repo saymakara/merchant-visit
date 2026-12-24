@@ -58,7 +58,7 @@ function getDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-export interface CachedInventorySnapshot {
+interface CachedInventorySnapshot {
   devices: Device[] | null;
   requisitions: Requisition[] | null;
   historicalMerchants: HistoricalMerchantRecord[] | null;

@@ -1,11 +1,7 @@
-import { isSupabaseConfigured } from '../lib/supabase';
-import { clearFresh, markFresh } from '../utils/freshness';
+import { clearFresh } from '../utils/freshness';
 import { registerPortalCacheInvalidator } from '../utils/portalSync';
 import { todayPP } from '../utils/time';
-import {
-  QrAttempt, QrEntry, QrMonthTotal, QrQuery, QrSharedMid, QrSummary,
-  fetchQrAttemptsPage, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSharedMids, fetchQrSummary,
-} from './supabaseService';
+import type { QrAttempt, QrEntry, QrMonthTotal, QrQuery, QrSharedMid, QrSummary } from './supabaseService';
 import { clearOnUserChange, rememberRecent } from '../utils/userScopedCache';
 
 /**
@@ -14,7 +10,7 @@ import { clearOnUserChange, rememberRecent } from '../utils/userScopedCache';
  * once and refreshes quietly behind them; the same data is fetched in the background right after sign-in.
  * The memory is emptied whenever the signed-in user changes, so one person never sees another person's rows.
  */
-export type Period = 'ALL' | 'TODAY' | '7D' | 'MONTH' | 'LAST' | 'BOTH';
+type Period = 'ALL' | 'TODAY' | '7D' | 'MONTH' | 'LAST' | 'BOTH';
 
 /** A period in Phnom Penh time (UTC+7) as ISO: from (inclusive) and to (exclusive, null = now). */
 export function periodRange(p: Period): { from: string | null; to: string | null } {
@@ -55,11 +51,11 @@ export function getKnownTotal(k: string, maxAgeMs = 120_000): number | undefined
 }
 export function setKnownTotal(k: string, total: number): void { rememberRecent(totals, k, { total, at: Date.now() }, MAX_KEYS); }
 
-export function clearKhqrCache(): void { totals.clear(); entries.clear(); summaries.clear(); attempts.clear(); shared.clear(); history = null; lastRun = 0; clearFresh('qr:'); }
+export function clearKhqrCache(): void { totals.clear(); entries.clear(); summaries.clear(); attempts.clear(); shared.clear(); history = null; clearFresh('qr:'); }
 
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
 // Every KHQR entry is a 'qr' change, so on a busy day this ran every few seconds.
-export function markKhqrStale(): void { lastRun = 0; clearFresh('qr:'); }
+function markKhqrStale(): void { clearFresh('qr:'); }
 registerPortalCacheInvalidator(['qr'], markKhqrStale);
 
 clearOnUserChange(clearKhqrCache);
@@ -86,36 +82,3 @@ export const getCachedShared = (k: string) => shared.get(k);
 export const setCachedShared = (k: string, v: QrSharedMid[] | null) => { shared.set(k, v); };
 export const getCachedHistory = () => history;
 export const setCachedHistory = (h: QrMonthTotal[]) => { history = h; };
-
-/** The default view (this month, all activities, page 1, 50 rows), fetched quietly right after sign-in. */
-let inflight: Promise<void> | null = null;
-/** (25 Nov 2026) The parts of the background read still on its way: each part of the page waits only for its own. */
-type KhqrPart = 'entries' | 'stats' | 'hist';
-const parts: Partial<Record<KhqrPart, Promise<unknown>>> = {};
-/** Runs `fn` now, or - when that part of the background read is on its way - once it is here (then from its fresh copy). */
-export function afterKhqrPrefetch(part: KhqrPart, fn: () => unknown): void {
-  const p = parts[part];
-  if (p) void p.then(() => fn(), () => fn()); else void fn();
-}
-let lastRun = 0;
-export function prefetchKhqr(): Promise<void> {
-  if (!isSupabaseConfigured) return Promise.resolve();
-  if (inflight) return inflight;
-  if (Date.now() - lastRun < 300_000 && entries.size > 0) return Promise.resolve();
-  const { from, to } = periodRange('ALL');
-  const f: QrQuery = { from, to, activity: 'ALL', branchId: undefined, staffId: undefined, search: '' };
-  // (25 Nov 2026) each answer is marked as just fetched, exactly as the page marks its own: the page opened right after
-  // shows it and does not ask again (before, it showed the copy and then fetched the same data a second time)
-  const sumKey = `qr:sum:${from}|${to}`;
-  const done = (part: KhqrPart, p: Promise<unknown>) => { parts[part] = p; return p.finally(() => { if (parts[part] === p) delete parts[part]; }); };
-  inflight = Promise.all([
-    done('entries', fetchQrEntriesPage({ ...f, page: 1, pageSize: 50 }).then((r) => { const k = entriesKey(f, 1, 50); setCachedEntries(k, { rows: r.rows, total: r.total }); setKnownTotal(totalKey(f, 50), r.total); markFresh('qr:e:' + k); }).catch(() => {})),
-    fetchQrAttemptsPage({ from, to, activity: 'ALL', kind: 'SUBMIT_BLOCKED', page: 1, pageSize: 50 }).then((r) => setCachedAttempts(attemptsKey({ from, to, activity: 'ALL', kind: 'SUBMIT_BLOCKED' }, 1, 50), { rows: r.rows, total: r.total })).catch(() => {}),
-    done('stats', Promise.all([fetchQrSummary(from, to), fetchQrSharedMids(from, to, 200)]).then(([s, sm]) => {
-      setCachedShared(sumKey, sm);
-      if (s) { setCachedSummary(from, to, s); markFresh(sumKey); }
-    }).catch(() => {})),
-    done('hist', fetchQrMonthHistory(1).then((h) => { if (h) { setCachedHistory(h.slice(0, 1)); markFresh('qr:hist'); } }).catch(() => {})),
-  ]).then(() => { lastRun = Date.now(); }).finally(() => { inflight = null; });
-  return inflight;
-}

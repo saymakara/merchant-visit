@@ -24,9 +24,9 @@ const STORAGE_KEY_TG_DETECTED_CHATS = 'crm_telegram_detected_chats_v1';
 const STORAGE_KEY_TG_BOT_USERNAME = 'crm_telegram_bot_username_v1';
 
 /** Default staff group used when nothing else is configured. */
-export const DEFAULT_TELEGRAM_CHAT_ID = '-5428585935';
+const DEFAULT_TELEGRAM_CHAT_ID = '-5428585935';
 
-export interface TelegramConfig {
+interface TelegramConfig {
   webhookUrl: string;
   botToken: string;
   chatId: string;
@@ -113,7 +113,7 @@ export function saveTelegramWebhookConfig(config: Partial<TelegramConfig>): void
 // -----------------------------------------------------------------------------
 
 /** Extracts the bare `123456:ABC…` token from whatever the user pasted (quotes, `bot` prefix, full URL…). */
-export function cleanBotToken(input: string): string {
+function cleanBotToken(input: string): string {
   const stripped = (input || '').trim().replace(/^["']|["']$/g, '');
   const match = stripped.match(/(?:bot)?(\d+:[A-Za-z0-9_-]+)/);
   return match ? match[1] : stripped;
@@ -128,7 +128,7 @@ function chatIdVariants(chatId: string): string[] {
   return [id, '-' + id, '-100' + id];
 }
 
-export interface ResolvedTelegramChat {
+interface ResolvedTelegramChat {
   chatId: string;
   groupName: string;
   isDirect: boolean;
@@ -163,7 +163,7 @@ export function resolveTelegramChatForBranch(
 // Transport
 // -----------------------------------------------------------------------------
 
-export interface TelegramDispatchResult {
+interface TelegramDispatchResult {
   ok: boolean;
   resolvedChatId?: string;
   error?: string;
@@ -183,7 +183,7 @@ async function withTimeout<T = any>(
 }
 
 /** Sends a Markdown message using relay → direct → webhook, returning the chat ID that accepted it. */
-export async function dispatchTelegramMessage(
+async function dispatchTelegramMessage(
   botToken: string,
   targetChatId: string,
   webhookUrl: string,
@@ -292,7 +292,7 @@ export async function dispatchTelegramMessage(
  * Sends a document file (e.g. CSV device configuration queue) with caption to Telegram using sendDocument.
  * If document dispatch fails or is blocked, falls back gracefully to dispatchTelegramMessage.
  */
-export async function dispatchTelegramDocument(
+async function dispatchTelegramDocument(
   botToken: string,
   targetChatId: string,
   webhookUrl: string,
@@ -416,7 +416,7 @@ export async function dispatchTelegramDocument(
 
 
 /** Escapes HTML special characters for Telegram HTML parse mode */
-export function escapeHtml(str: string): string {
+function escapeHtml(str: string): string {
   return (str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -430,7 +430,7 @@ export function escapeHtml(str: string): string {
  *   preserves all characters including underscores!
  * - returns formatted `@username`
  */
-export function formatTelegramMention(raw?: string | null, staffDisplayName?: string): string {
+function formatTelegramMention(raw?: string | null, staffDisplayName?: string): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   const numericMatch = trimmed.match(/^(?:id:)?(\d{5,15})$/i);
@@ -458,7 +458,7 @@ export function generatePushTrackingId(): string {
   return `PUSH-${yy}${mm}${dd}-${rand}`;
 }
 
-export interface DeviceConfigTelegramAlertInfo {
+interface DeviceConfigTelegramAlertInfo {
   serial: string;
   type?: string;
   deviceType?: string;
@@ -482,7 +482,7 @@ export interface DeviceConfigTelegramAlertInfo {
   branches?: Branch[];
 }
 
-export interface DeviceConfigTelegramAlertResult {
+interface DeviceConfigTelegramAlertResult {
   ok: boolean;
   resolvedChatId?: string;
   groupName?: string;
@@ -534,7 +534,7 @@ export async function sendDeviceConfigTelegramAlert(
   };
 }
 
-export interface BatchDeviceConfigItem {
+interface BatchDeviceConfigItem {
   serial: string;
   type?: string;
   deviceType?: string;
@@ -551,7 +551,7 @@ export interface BatchDeviceConfigItem {
   pushTrackingId?: string;
 }
 
-export interface BatchDeviceConfigTelegramAlertInfo {
+interface BatchDeviceConfigTelegramAlertInfo {
   devices: BatchDeviceConfigItem[];
   adminOperator?: string;
   actor?: string;
@@ -565,7 +565,7 @@ export interface BatchDeviceConfigTelegramAlertInfo {
   targetStaffTelegram?: string;
 }
 
-export interface BatchDeviceConfigTelegramAlertResult {
+interface BatchDeviceConfigTelegramAlertResult {
   ok: boolean;
   totalUnits: number;
   groupsSent: number;
@@ -577,7 +577,7 @@ export interface BatchDeviceConfigTelegramAlertResult {
 /**
  * Builds a clean, comma-separated CSV string for a batch of devices in a branch queue.
  */
-export function buildDeviceConfigCsv(
+function buildDeviceConfigCsv(
   devices: BatchDeviceConfigItem[],
   branchId?: string,
   actor?: string,
@@ -779,13 +779,13 @@ export async function sendBatchDeviceConfigTelegramAlert(
 // Group chat discovery
 // -----------------------------------------------------------------------------
 
-export interface DetectedTelegramChat {
+interface DetectedTelegramChat {
   id: string;
   title: string;
   type: string;
 }
 
-export interface DetectTelegramChatsResult {
+interface DetectTelegramChatsResult {
   ok: boolean;
   botUsername: string;
   error?: string;

@@ -14,7 +14,7 @@ export interface HoTask {
   points: number;
   active: boolean;
 }
-export interface HoStaff {
+interface HoStaff {
   staffId: string;
   name: string;
   branch: string;
@@ -41,7 +41,7 @@ export interface HoEntry {
   at: string;
 }
 
-export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
+const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
 export const HO_SQL3_MSG = 'My Daily KPI needs the SQL 20261204_03_my_daily_kpi_all_users.sql. Please ask Super Admin to run it.';
 const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
 
@@ -55,7 +55,7 @@ export function hoTaskCode(name: string): string {
   return ('MV_HO_' + core).slice(0, 40).replace(/_+$/, '');
 }
 
-export interface HoSetupPayload {
+interface HoSetupPayload {
   tasks: HoTask[];
   staff: HoStaff[];
   me: HoMe | null;
@@ -216,11 +216,6 @@ export async function fetchHoEntries(days = 31, force = false): Promise<HoEntry[
   } finally {
     if (entriesInflight.get(days) === task) entriesInflight.delete(days);
   }
-}
-
-/** (6 Dec 2026, speed) Warm My Daily KPI setup + entries on sidebar hover so clicking opens immediately. */
-export function prefetchHoKpi(days = 31): Promise<void> {
-  return Promise.allSettled([fetchHoSetup(false), fetchHoEntries(days, false)]).then(() => {});
 }
 
 export async function addHoEntry(

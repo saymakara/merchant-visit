@@ -32,7 +32,7 @@ import {
 } from '../services/supabaseService';
 import { deletePhoneRecords, fetchFieldEventFull, isSlimFieldEvent, countAllPendingFieldEvents } from '../services/supabaseService';
 import { DeleteRecordsDialog, NoCell, SelectBox } from './DeleteRecordsDialog';
-import { fieldFreshKey, fieldPrefetchRunning, onFieldFirstPage, getCachedFieldEvents, isFieldCacheComplete, isFieldReviewedReady, setCachedFieldEvents } from '../services/fieldCache';
+import { fieldFreshKey, getCachedFieldEvents, isFieldCacheComplete, isFieldReviewedReady, setCachedFieldEvents } from '../services/fieldCache';
 import { onPortalSync } from '../utils/portalSync';
 import { FieldScope, normalizeFieldDeviceType, buildPhnomPenhScopeSets, isFieldEventInScope } from '../utils/fieldScope';
 import { ExportCsvButton } from './ExportCsvButton';
@@ -304,7 +304,7 @@ const CopySerialButton: React.FC<{ value: string; label?: string }> = ({ value, 
 const STOCK_KINDS = new Set(['INSTALL', 'REPLACE', 'BATTERY', 'POS_RETURN', 'SB_RETURN']);
 const canDelete = (e: FieldEvent) => !(e.status === 'APPROVED' && STOCK_KINDS.has(e.kind));
 const STOCK_LOCK = 'Approved: this already changed the stock. Fix the unit in Stock Inventory.';
-export function fieldEditFields(e: FieldEvent): EditField[] {
+function fieldEditFields(e: FieldEvent): EditField[] {
   const lock = e.status === 'APPROVED' ? STOCK_LOCK : undefined;
   const entryP = (e.payload && e.payload.entry) || {};
   const sb = e.deviceType === 'Sound Box';
@@ -542,28 +542,10 @@ export const FieldReviewTab: React.FC<Props> = ({
   useEffect(() => {
     // Reuse cached pending records for up to 15 minutes (Realtime pushes live inserts/updates/deletes row-by-row)
     const cacheReady = () => Boolean(getCachedFieldEvents(deviceType) && isFieldCacheComplete(deviceType) && isFresh(fieldFreshKey(deviceType), 900_000));
-    const running = fieldPrefetchRunning(deviceType);
-    const activeKey = deviceType || 'ALL';
     let alive = true;
     if (cacheReady()) {
       setPendingReady(true);
       if (isFieldReviewedReady(deviceType)) setReviewedReady(true);
-    } else if (running) {
-      const offFirst = onFieldFirstPage((firstPage, k) => {
-        if (alive && k === activeKey) startTransition(() => { setEvents((prev) => (prev && prev.length ? prev : [...firstPage])); });
-      });
-      void running.then(() => {
-        offFirst();
-        if (!alive) return;
-        const mem = getCachedFieldEvents(deviceType);
-        if (mem && cacheReady()) {
-          startTransition(() => {
-            setEvents((prev) => (prev && prev.length > mem.length ? prev : [...mem]));
-            setPendingReady(true);
-            if (isFieldReviewedReady(deviceType)) setReviewedReady(true);
-          });
-        } else void load(false);
-      });
     } else {
       void load(false);
     }

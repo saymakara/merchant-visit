@@ -1,6 +1,5 @@
-import { isSupabaseConfigured } from '../lib/supabase';
-import { fetchAllPendingFieldEvents, type FieldEvent } from './supabaseService';
-import { clearFresh, isFresh, markFresh } from '../utils/freshness';
+import { type FieldEvent } from './supabaseService';
+import { clearFresh } from '../utils/freshness';
 import { registerPortalCacheInvalidator } from '../utils/portalSync';
 import { clearOnUserChange } from '../utils/userScopedCache';
 
@@ -10,7 +9,7 @@ import { clearOnUserChange } from '../utils/userScopedCache';
  * (this browser tab only, never on disk) for instant re-opening without fetching the
  * other device type's queue or reviewed rows until needed.
  */
-export type FieldCacheKey = 'POS Terminal' | 'Sound Box' | 'ALL';
+type FieldCacheKey = 'POS Terminal' | 'Sound Box' | 'ALL';
 interface FieldCacheBucket {
   events: FieldEvent[] | null;
   pendingComplete: boolean;
@@ -30,7 +29,7 @@ const bucketOf = (dt?: 'POS Terminal' | 'Sound Box'): FieldCacheBucket => {
 };
 
 export const fieldFreshKey = (dt?: 'POS Terminal' | 'Sound Box') => `field:${keyOf(dt)}`;
-export const clearFieldCache = () => { buckets.clear(); };
+const clearFieldCache = () => { buckets.clear(); };
 registerPortalCacheInvalidator(['field'], () => {
   clearFresh('field');
   clearFresh('field:POS Terminal');
@@ -54,38 +53,3 @@ export const setCachedFieldEvents = (
 };
 
 clearOnUserChange(clearFieldCache);
-
-const inflightByKey = new Map<FieldCacheKey, Promise<void>>();
-export const fieldPrefetchRunning = (dt?: 'POS Terminal' | 'Sound Box'): Promise<void> | null =>
-  inflightByKey.get(keyOf(dt)) || null;
-
-const firstPageListeners = new Set<(list: FieldEvent[], key: FieldCacheKey) => void>();
-export const onFieldFirstPage = (fn: (list: FieldEvent[], key: FieldCacheKey) => void) => {
-  firstPageListeners.add(fn);
-  return () => { firstPageListeners.delete(fn); };
-};
-
-export function prefetchFieldEvents(dt?: 'POS Terminal' | 'Sound Box'): Promise<void> {
-  if (!isSupabaseConfigured) return Promise.resolve();
-  const k = keyOf(dt);
-  const b = bucketOf(dt);
-  if (b.events && b.pendingComplete && isFresh(fieldFreshKey(dt), 900_000)) return Promise.resolve();
-  const existing = inflightByKey.get(k);
-  if (existing) return existing;
-  const run = (async () => {
-    const pending = await fetchAllPendingFieldEvents((firstPage) => {
-      if (!b.events) {
-        b.events = firstPage;
-        b.pendingComplete = false;
-      }
-      firstPageListeners.forEach((fn) => { try { fn(firstPage, k); } catch { /* unmounted */ } });
-    }, dt);
-    if (pending) {
-      b.events = [...pending, ...(b.events || []).filter((e) => e.status !== 'PENDING')];
-      b.pendingComplete = true;
-      markFresh(fieldFreshKey(dt));
-    }
-  })().catch(() => {}).finally(() => { inflightByKey.delete(k); });
-  inflightByKey.set(k, run);
-  return run;
-}

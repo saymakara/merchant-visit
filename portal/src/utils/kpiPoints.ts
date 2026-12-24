@@ -166,11 +166,3 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     totalPoints,
   };
 }
-
-/** An empty set of counts. */
-export const emptyRawCounts = (): KpiRawCounts => ({
-  posInstall: 0, posReplace: 0, posBattery: 0,
-  sbInstall: 0, sbReplace: 0, sbMaint: 0, sbReturn: 0,
-  khqrInstall: 0, khqrReplace: 0, khqrMaterials: 0,
-  ccPrimary: 0, ccSupp: 0,
-});

@@ -16,7 +16,7 @@ import { emitPortalSync, onPortalSync } from './portalSync';
 export type StaffKpiLevel = 'BRANCH_STAFF' | 'HO_SUPPORT' | 'SPECIAL_SHIFT' | 'MANAGEMENT';
 export const KPI_LEVEL_LABEL: Record<StaffKpiLevel, string> = { BRANCH_STAFF: 'Branch Staff', HO_SUPPORT: 'HO Support', SPECIAL_SHIFT: 'Special Shift', MANAGEMENT: 'Management' };
 
-export interface ManagementExemptStaff {
+interface ManagementExemptStaff {
   staffId: string;
   staffName: string;
   /** MANAGEMENT (0 target) or HO_SUPPORT (full target); lists from before 20261128_02 are all MANAGEMENT */
@@ -26,7 +26,7 @@ export interface ManagementExemptStaff {
 }
 
 /** The old per-browser list (before 28 Nov 2026): read once, copied to the server, then removed. */
-export const KPI_MANAGEMENT_EXEMPT_STORAGE_KEY = 'kpi_management_exempt_staff_v1';
+const KPI_MANAGEMENT_EXEMPT_STORAGE_KEY = 'kpi_management_exempt_staff_v1';
 const CACHE_KEY = 'kpi_management_cache_v2';
 export const KPI_MANAGEMENT_EXEMPT_EVENT = 'kpi_management_exempt_changed';
 
@@ -53,9 +53,9 @@ const publish = (next: ManagementExemptStaff[]) => {
 };
 
 const isMissing = (m: string) => /kpi_management|PGRST202|does not exist|schema cache|Could not find the function/i.test(m);
-export const MANAGEMENT_SETUP_MSG = 'The database needs the update 20261128_01_sb_maintenance_and_staff_roles.sql first.';
-export const LEVEL_SETUP_MSG = 'HO Support needs the database update 20261128_02_staff_kpi_level.sql first.';
-export const SPECIAL_SHIFT_SETUP_MSG = 'Special Shift needs the database update 20261203_12_kpi_level_special_shift.sql first.';
+const MANAGEMENT_SETUP_MSG = 'The database needs the update 20261128_01_sb_maintenance_and_staff_roles.sql first.';
+const LEVEL_SETUP_MSG = 'HO Support needs the database update 20261128_02_staff_kpi_level.sql first.';
+const SPECIAL_SHIFT_SETUP_MSG = 'Special Shift needs the database update 20261203_12_kpi_level_special_shift.sql first.';
 
 /** The current list (memory). Call loadManagementList() to refresh it from the server. */
 export function getManagementExemptStaff(): ManagementExemptStaff[] {

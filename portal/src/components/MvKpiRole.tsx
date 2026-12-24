@@ -14,13 +14,13 @@ import { setMvStaffBranchReport, setMvStaffTelegram, type MvStaff } from '../ser
 import { onPortalSync } from '../utils/portalSync';
 import type { Branch } from '../types';
 
-export const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
+const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
   { v: 'BRANCH_STAFF', title: 'Branch Staff', note: 'Frontline staff at a branch · full KPI target' },
   { v: 'HO_SUPPORT', title: 'HO Support', note: 'Head Office staff supporting the branches · full KPI target' },
   { v: 'SPECIAL_SHIFT', title: 'Special Shift', note: 'Special Shift staff · full KPI target · KPI shows "100 Special Shift"' },
   { v: 'MANAGEMENT', title: 'Management Level', note: '0 KPI target, non-mandatory · figures shown, not ranked' },
 ];
-export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
+const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
   SPECIAL_SHIFT: 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]',

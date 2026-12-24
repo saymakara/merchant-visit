@@ -87,7 +87,7 @@ export function allocateShares100(values: number[]): number[] {
 }
 
 export const KPI_CAT_CARDS_ORDER_KEY = 'kpi_category_cards_order_v1';
-export const DEFAULT_KPI_CAT_ORDER: KpiViewCategory[] = [
+const DEFAULT_KPI_CAT_ORDER: KpiViewCategory[] = [
   'KHQR',
   'Booth Event',
   'Sound Box',
@@ -135,7 +135,7 @@ export const KPI_REGION_TABS: Array<{ id: KpiRegionView; label: string }> = [
   { id: 'SS', label: 'Special Shift' },
 ];
 
-export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtMonth(ym: string): string {
   const [y, m] = ym.split('-').map(Number);
   if (!y || !m) return ym;
@@ -206,7 +206,7 @@ export function pickCategoryKpiVal(
   }
 }
 
-export interface SubCategoryItem {
+interface SubCategoryItem {
   code: string;
   category: KpiViewCategory;
   label: string;
@@ -359,10 +359,10 @@ export function fmtShortDate(ymd: string): string {
   return `${MONTH_NAMES[m - 1] || parts[1]} ${String(d).padStart(2, '0')}`;
 }
 
-export const NF_PTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });   // supports 2-decimal weights like 0.78
+const NF_PTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });   // supports 2-decimal weights like 0.78
 export const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 export const fmtPts = (n: number) => NF_PTS.format(round2(n));
-export const NF_INT = new Intl.NumberFormat('en-US');
+const NF_INT = new Intl.NumberFormat('en-US');
 export const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 export const fmtInt = (n: number) => NF_INT.format(n);
 
@@ -373,7 +373,7 @@ export const fmtInt = (n: number) => NF_INT.format(n);
 export const OP_HALL_BRANCH_ID = 'OP_HALL';
 export const isOperationalHallName = (s?: string | null): boolean => /^operational\s+hall$/i.test(String(s || '').trim());
 
-export const isCodeQuery = (q: string) => /^\d+$/.test(q);
+const isCodeQuery = (q: string) => /^\d+$/.test(q);
 export function matchStaffQuery(q: string, s: { staffId?: string; staffName?: string; branchId?: string; branchName?: string; position?: string }): boolean {
   if (!q) return true;
   if (isCodeQuery(q)) return String(s.staffId || '').startsWith(q) || String(fmtBranchCode(s.branchId)).startsWith(q);
