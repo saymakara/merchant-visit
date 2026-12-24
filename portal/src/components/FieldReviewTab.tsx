@@ -124,7 +124,7 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const GRID =
-  'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_76px_84px]';
+  'grid items-center gap-x-2 grid-cols-[32px_34px_96px_150px_148px_minmax(182px,1fr)_minmax(130px,1.2fr)_minmax(138px,.8fr)_minmax(125px,1.1fr)_72px_80px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
 // one formatter, reused for every row (same text as toLocaleString with these options, ~20x faster)
@@ -949,6 +949,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     kind: (e) => KIND_LABEL[viewKind(e)],
     serial: (e) => e.serial,
     merchant: (e) => e.terminalName || e.outletName,
+    mid: (e) => e.mid,
     branch: (e) => e.branchText,
     staff: (e) => e.staffName,
     status: (e) => STATUS_LABEL[e.status],
@@ -1521,7 +1522,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden"
         aria-label="Records"
       >
-        <div className="min-w-[1185px]">
+        <div className="min-w-[1295px]">
           <div
             className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`}
             role="row"
@@ -1550,7 +1551,10 @@ export const FieldReviewTab: React.FC<Props> = ({
               Serial Number
             </SortBtn>
             <SortBtn k="merchant" sort={sort} onSort={toggleSort} className="pl-2">
-              Terminal / MID
+              Terminal Name
+            </SortBtn>
+            <SortBtn k="mid" sort={sort} onSort={toggleSort} className="pl-2">
+              MID
             </SortBtn>
             <SortBtn k="branch" sort={sort} onSort={toggleSort}>
               Staff / Branch
@@ -1885,14 +1889,15 @@ const ReviewRow = memo(function ReviewRow({
           <span className="block truncate khmer font-normal text-slate-800">
             {e.terminalName || e.outletName || '—'}
           </span>
-          {e.mid && (
-            <span
-              className="flex items-center gap-1.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400 font-normal"
-              title={howTitle('MID', e.mid, entry.mid)}
-            >
-              <span className="truncate">{e.mid}</span>
+        </span>
+        <span className="min-w-0 pl-2 flex items-center gap-1.5" title={e.mid ? howTitle('MID', e.mid, entry.mid) : undefined}>
+          {e.mid ? (
+            <>
+              <span className="truncate select-text font-mono text-xs tabular-nums font-normal text-slate-700 dark:text-slate-300">{e.mid}</span>
               <InputMethodBadge method={entry.mid} titlePrefix="MID" size="xs" />
-            </span>
+            </>
+          ) : (
+            <span className="text-slate-400">—</span>
           )}
         </span>
         <span className="truncate leading-snug" title={`${e.staffName || ''} · ${e.branchText || ''}`}>
