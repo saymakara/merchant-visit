@@ -20,6 +20,7 @@ import {
   type PerfHours,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
+import { shadeScale } from '../utils/chartShade';
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
@@ -208,18 +209,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const staffPg = usePager(staffRows.length, [period.from, period.to, branch, zoneLead, staff, search], tab);
   const boothPg = usePager(booths.length, [period.from, period.to, branch, zoneLead, staff, boothQ, boothDay], tab);
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
-  // Shade from the lowest normal working day (pale) to the highest day (strong blue).
-  const [chartMin, chartMax] = useMemo(() => {
-    const all = shown.map((c) => c.Current || 0), top = Math.max(0, ...all);
-    // Near-empty days (under a quarter of the top day) stay pale and don't stretch the scale.
-    const v = all.filter((n) => n >= top / 4 && n > 0);
-    return v.length ? [Math.min(...v), top] : [0, 1];
-  }, [shown]);
-  const barShade = (n: number) => {
-    const t = chartMax > chartMin ? Math.min(1, Math.max(0, (n - chartMin) / (chartMax - chartMin))) : 1;
-    const lo = isLight ? [171, 205, 234] : [44, 78, 110], hi = isLight ? [3, 74, 140] : [92, 200, 255];
-    return `rgb(${lo.map((v, i) => Math.round(v + (hi[i] - v) * t)).join(',')})`;
-  };
+  const barShade = useMemo(() => shadeScale(shown.map((c) => c.Current || 0), isLight), [shown, isLight]);
 
   const exportExcel = () => {
     if (!data) return;

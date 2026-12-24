@@ -6,6 +6,7 @@ import { Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ComposedChart, Referen
 import { Branch, User, UserRole } from '../types';
 import { Pager } from './Pager';
 import { usePager } from '../utils/usePager';
+import { shadeScale } from '../utils/chartShade';
 import { useLatestFn } from '../utils/useLatestFn';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import { ExportCsvButton } from './ExportCsvButton';
@@ -3688,6 +3689,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return { total, avgStaff, peakVal, peakLabel };
   }, [reversedTimeSeries, isTaskMode, granularity]);
 
+  const velocityShade = useMemo(() => shadeScale(reversedTimeSeries.map((r) => (isTaskMode ? r.totalTasks : r.totalPoints))), [reversedTimeSeries, isTaskMode]);
+
   const velocityCalendar = useMemo(() => {
     const bandsByStartIdx = new Map<
       number,
@@ -4359,12 +4362,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-slate-600">
                     <span className="inline-flex items-center gap-1.5 text-[#155484]">
-                      <span className="w-2.5 h-2.5 rounded-[3px] bg-[#155484] inline-block" aria-hidden />
+                      <span className="w-5 h-2.5 rounded-[3px] bg-gradient-to-r from-[#abcdea] to-[#034a8c] inline-block" aria-hidden />
                       <span>{isTaskMode ? 'Total Tasks (bars)' : 'Total Points (bars)'}</span>
                     </span>
                     {velocitySummary.peakLabel && (
-                      <span className="inline-flex items-center gap-1.5 text-teal-700">
-                        <span className="w-2.5 h-2.5 rounded-[3px] bg-teal-600 inline-block" aria-hidden />
+                      <span className="inline-flex items-center gap-1.5 text-[#034a8c]">
+                        <span className="w-2.5 h-2.5 rounded-[3px] bg-[#034a8c] inline-block" aria-hidden />
                         <span>Peak ({velocitySummary.peakLabel})</span>
                       </span>
                     )}
@@ -4382,14 +4385,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <MeasuredChart height={296}>{(chartW) => (
                       <ComposedChart width={chartW} height={296} data={reversedTimeSeries} margin={{ top: 28, right: 4, left: -14, bottom: 0 }}>
                         <defs>
-                          <linearGradient id="kpiVelocityBarGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#155484" />
-                            <stop offset="100%" stopColor="#5da9d9" />
-                          </linearGradient>
-                          <linearGradient id="kpiVelocityPeakGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#0d9488" />
-                            <stop offset="100%" stopColor="#14b8a6" />
-                          </linearGradient>
                           <linearGradient id="kpiVelocityWkndGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="rgba(100, 116, 139, 0.085)" />
                             <stop offset="100%" stopColor="rgba(100, 116, 139, 0.02)" />
@@ -4572,7 +4567,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 x={cx}
                                 y={numY}
                                 textAnchor="middle"
-                                fill={isPeak ? '#0f766e' : '#334155'}
+                                fill={isPeak ? '#034a8c' : '#334155'}
                                 fontSize="9.5"
                                 fontWeight={isPeak ? '800' : '700'}
                               >
@@ -4583,12 +4578,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                         >
                           {reversedTimeSeries.map((row) => {
                             const val = isTaskMode ? row.totalTasks : row.totalPoints;
-                            const isPeak = velocitySummary.peakVal > 0 && Math.abs(val - velocitySummary.peakVal) < 0.05;
-                            const fill = val <= 0
-                              ? '#cbd5e1'
-                              : isPeak
-                                ? 'url(#kpiVelocityPeakGrad)'
-                                : 'url(#kpiVelocityBarGrad)';
+                            const fill = val <= 0 ? '#cbd5e1' : velocityShade(val);   // light = low day, dark = high day, as Daily activities
                             return <Cell key={`bar-${row.period}`} fill={fill} />;
                           })}
                         </Bar>
