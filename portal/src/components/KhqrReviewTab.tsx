@@ -19,7 +19,7 @@ import { Pager } from './Pager';
 import { usePager } from '../utils/usePager';
 import { stampPP, stampSecPP } from '../utils/time';
 import {
-  QrActivity, QrAttempt, QrAttemptKind, QrEntry, QrMonthTotal, QrQuery, QrSummary, QR_ACTIVITY_LABEL,
+  QrActivity, QrAttempt, QrAttemptKind, QrEntry, QrMonthTotal, QrQuery, QrSummary, type TagFilter, QR_ACTIVITY_LABEL,
   deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
 } from '../services/supabaseService';
 import {
@@ -81,6 +81,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   const [activity, setActivity] = useState<'ALL' | QrActivity>('ALL');
   const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
+  const [tagFilter, setTagFilter] = useState<TagFilter>('');
   const [staffSel, setStaffSel] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -128,9 +129,9 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
   const from = range.from, to = range.to;
   // (28 Oct 2026) every KHQR entry is a request: no Completed / Failed Attempt split (failed attempts: the log)
-  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search }),
-    [from, to, activity, region, branchId, staffSel, search]);
-  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search]);
+  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search, tag: tagFilter }),
+    [from, to, activity, region, branchId, staffSel, search, tagFilter]);
+  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search, tagFilter]);
   const page = pg.page, pageSize = pg.pageSize;
 
   // (31 Oct 2026) Export CSV of the view below, with the same filters (all pages; KHQR details are kept for the last 2 months)
@@ -256,8 +257,8 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     };
   }, [load, loadStats, loadMonthHistory]);
 
-  const filtersActive = !!query || activity !== 'ALL' || !!branchId || !!staffSel || Boolean(dateFrom || dateTo);
-  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setBranchId(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
+  const filtersActive = !!query || activity !== 'ALL' || !!branchId || !!staffSel || !!tagFilter || Boolean(dateFrom || dateTo);
+  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setBranchId(''); setTagFilter(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
   const branchOptions = useMemo(
     () =>
       branches
@@ -471,6 +472,23 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
               >
                 <option value="">All branches</option>
                 {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.code ? `${b.code} – ${b.name}` : b.name}</option>)}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
+            </div>
+          )}
+          {view === 'entries' && (   // (failed attempts and wrong scans have no tag)
+            <div className="relative inline-flex items-center shrink-0">
+              <select
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value as TagFilter)}
+                aria-label="Tag"
+                className={`${REVIEW_SELECT_CLS} w-[104px] ${
+                  tagFilter ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
+                }`}
+              >
+                <option value="">All tags</option>
+                <option value="WITH">With tag</option>
+                <option value="NONE">No tag</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
             </div>

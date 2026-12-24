@@ -8,7 +8,7 @@ import {
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { isFresh, markFresh } from '../utils/freshness';
 import { useKeptMemo } from '../utils/useKeptMemo';
-import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2, Send } from 'lucide-react';
+import { Search, RefreshCw, CheckCircle2, Trash2, Download, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Branch, Device, UserRole } from '../types';
 import { useSort, SortState } from '../utils/sort';
@@ -22,11 +22,13 @@ import {
   getCachedBranchRegions,
   fetchAllPendingFieldEvents,
   fetchReviewedFieldEvents,
+  fetchReviewedFieldEventsPage,
+  REVIEWED_FIRST_PAGE,
+  REVIEWED_MAX,
   fetchAllFieldEvents,
   fetchFieldEventsByDateRange,
   subscribeToFieldEvents,
   approveFieldEvent,
-  rejectFieldEvent,
   recheckFieldEvent,
   recheckFieldEvents,
 } from '../services/supabaseService';
@@ -101,17 +103,17 @@ const formatKindSummarySub = (stat?: { total: number; pending: number; approved:
   const parts: string[] = [];
   if (stat.pending > 0 || (stat.approved === 0 && stat.rejected === 0)) parts.push(`${stat.pending.toLocaleString()} waiting`);
   if (stat.approved > 0) parts.push(`${stat.approved.toLocaleString()} approved`);
-  else if (stat.rejected > 0) parts.push(`${stat.rejected.toLocaleString()} rejected`);
+  else if (stat.rejected > 0) parts.push(`${stat.rejected.toLocaleString()} closed`);
   return parts.join(' · ');
 };
 const STATUS_LABEL: Record<string, string> = {
   PENDING: 'Waiting',
   APPROVED: 'Approved',
-  REJECTED: 'Rejected',
+  REJECTED: 'Closed',
   SUPERSEDED: 'Replaced by a newer edit',
   CANCELLED: 'Withdrawn in the phone app',
 };
-type Filter = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
+type Filter = 'PENDING' | 'APPROVED' | 'ALL';
 type TypeFilter = 'ALL' | 'POS Terminal' | 'Sound Box';
 type RecordTypeFilter = 'ALL' | ViewKind | 'INSTALL_INTEG';
 /** (21 Nov 2026) Integrated Installation: an Installation the phone app marked "Integrated Installation" (payload.entry.request_type,
@@ -300,7 +302,10 @@ const CopySerialButton: React.FC<{ value: string; label?: string }> = ({ value, 
 
 /* (7 Nov 2026) Edit: the fields of a record for the edit window. An approved record changed the stock: its serials, MID,
    TID and batteries are shown locked. */
-const STOCK_LOCK = 'Approved: this already changed the stock. Reject and redo the entry, or fix the unit in Stock Inventory.';
+/** Approved records of these kinds changed the stock: they cannot be deleted (same list as admin_delete_phone_records). */
+const STOCK_KINDS = new Set(['INSTALL', 'REPLACE', 'BATTERY', 'POS_RETURN', 'SB_RETURN']);
+const canDelete = (e: FieldEvent) => !(e.status === 'APPROVED' && STOCK_KINDS.has(e.kind));
+const STOCK_LOCK = 'Approved: this already changed the stock. Fix the unit in Stock Inventory.';
 export function fieldEditFields(e: FieldEvent): EditField[] {
   const lock = e.status === 'APPROVED' ? STOCK_LOCK : undefined;
   const entryP = (e.payload && e.payload.entry) || {};
@@ -353,9 +358,9 @@ export const FieldReviewTab: React.FC<Props> = ({
 
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
   const isSuper = role === 'SUPER_ADMIN';
-  // (4 Nov 2026) Admins select waiting records to approve / reject; a Super Admin can also select rejected, withdrawn and
-  // replaced records to delete them for good. Approved records are never selectable (they changed the stock).
-  const selectable = useCallback((e: FieldEvent) => (isAdmin && e.status === 'PENDING') || (isSuper && e.status !== 'APPROVED'), [isAdmin, isSuper]);
+  // Admins select waiting records (to approve) and approved ones (to export); a Super Admin also closed ones. Delete is for a
+  // Super Admin only and never takes an approval that changed the stock (the database refuses it too).
+  const selectable = useCallback((e: FieldEvent) => isSuper || (isAdmin && (e.status === 'PENDING' || e.status === 'APPROVED')), [isAdmin, isSuper]);
   const [delOpen, setDelOpen] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   const storageKey = deviceType ? `${CACHE_KEY}_${deviceType === 'Sound Box' ? 'sb' : 'pos'}` : CACHE_KEY;
@@ -374,6 +379,8 @@ export const FieldReviewTab: React.FC<Props> = ({
   }, []);
   const initialSnapshot = useMemo(() => readSnapshot(deviceType), [readSnapshot, deviceType]);
   const [events, setEvents] = useState<FieldEvent[] | null>(initialSnapshot.events);
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const [pendingReady, setPendingReady] = useState<boolean>(initialSnapshot.complete);
   const [reviewedReady, setReviewedReady] = useState<boolean>(initialSnapshot.reviewed);
   const [reviewedLoading, setReviewedLoading] = useState(false);
@@ -397,9 +404,8 @@ export const FieldReviewTab: React.FC<Props> = ({
   const [opts, setOpts] = useState<Record<number, RowOpt>>({});
   const [busyIds, setBusyIds] = useState<Set<number>>(new Set());
   const [rowErr, setRowErr] = useState<Record<number, string>>({});
-  const [bulkNote, setBulkNote] = useState('');
   const [bulkAck, setBulkAck] = useState(false);
-  const [bulkBusy, setBulkBusy] = useState<'' | 'approve' | 'reject'>('');
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkReport, setBulkReport] = useState<string[]>([]);
   const [regions, setRegions] = useState<Record<string, string>>(() => getCachedBranchRegions() || {});
   const [regionsReady, setRegionsReady] = useState<boolean>(() => Boolean(getCachedBranchRegions()));
@@ -419,6 +425,8 @@ export const FieldReviewTab: React.FC<Props> = ({
       reviewedCapHitRef.current = false;
       oldestReviewedYmdRef.current = '';
       fetchedDateRangesRef.current.clear();
+      reviewedInflightRef.current = null;                              // a load of the other device does not block this one
+      setReviewedLoading(false);
     }
   }, [deviceType, readSnapshot]);
 
@@ -448,15 +456,32 @@ export const FieldReviewTab: React.FC<Props> = ({
   return () => window.clearTimeout(t);
   }, [events, pendingReady, storageKey]);
 
+  const deviceRef = useRef(deviceType);
+  deviceRef.current = deviceType;
+  const reviewedHeadRef = useRef<{ at: number; p: Promise<FieldEvent[] | null> } | null>(null);
   const reviewedInflightRef = useRef<Promise<void> | null>(null);
   const loadReviewed = useCallback(async (force = false) => {
     if (!force && (isFieldReviewedReady(deviceType) || reviewedInflightRef.current)) return;
     setReviewedLoading(true);
     const run = (async () => {
       try {
-        const reviewed = await fetchReviewedFieldEvents(1000, 0, deviceType);
-        if (!reviewed) return;
-        reviewedCapHitRef.current = reviewed.length >= 1000;
+        const before = new Set((eventsRef.current || []).filter((e) => e.status !== 'PENDING').map((e) => e.id));
+        const showFirst = (rows: FieldEvent[]) => {
+          if (deviceRef.current !== deviceType) return;
+          const ids = new Set(rows.map((e) => e.id));
+          setEvents((prev) => [...(prev || []).filter((e) => !ids.has(e.id)), ...rows]);
+        };
+        const head = force ? null : reviewedHeadRef.current;
+        reviewedHeadRef.current = null;
+        const fresh = head && Date.now() - head.at < 60_000;
+        if (head && !fresh) void head.p.then((rows) => { if (rows && reviewedInflightRef.current) showFirst(rows); });   // shown at once, read again below
+        const reviewed = await fetchReviewedFieldEvents(deviceType, showFirst, fresh ? head.p : null);
+        if (deviceRef.current !== deviceType) return;                  // the other device's page was opened meanwhile
+        if (!reviewed) {
+          setLoadError('The approved records could not be loaded. Please check the connection and tap Refresh.');
+          return;
+        }
+        reviewedCapHitRef.current = reviewed.length >= REVIEWED_MAX;
         let oldest = '';
         for (const ev of reviewed) {
           if (!ev.receivedAt) continue;
@@ -469,14 +494,17 @@ export const FieldReviewTab: React.FC<Props> = ({
         fetchedDateRangesRef.current.clear();
         startTransition(() => {
           setEvents((prev) => {
-            const keepPending = (prev || []).filter((e) => e.status === 'PENDING');
-            return [...keepPending, ...reviewed];
+            // keep the waiting records and those decided while this was loading; drop reviewed ones that are gone
+            const ids = new Set(reviewed.map((e) => e.id));
+            return [...(prev || []).filter((e) => !ids.has(e.id) && (e.status === 'PENDING' || !before.has(e.id))), ...reviewed];
           });
           setReviewedReady(true);
         });
       } finally {
-        setReviewedLoading(false);
-        reviewedInflightRef.current = null;
+        if (deviceRef.current === deviceType) {
+          setReviewedLoading(false);
+          reviewedInflightRef.current = null;
+        }
       }
     })();
     reviewedInflightRef.current = run;
@@ -487,7 +515,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     setLoadError('');
     try {
       // Load ONLY PENDING records for the active deviceType (~60-75% less Supabase egress).
-      // Reviewed records load lazily when the user opens Approved / Rejected / All or a date filter.
+      // Reviewed records load lazily when the user opens Approved / All or a date filter.
       const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
         startTransition(() => {
           setEvents((prev) => (prev && prev.length ? prev : [...firstPage]));
@@ -511,13 +539,22 @@ export const FieldReviewTab: React.FC<Props> = ({
     }
   }, [deviceType, loadReviewed]);
 
-  // Lazy-load reviewed rows ONLY when the user switches to Approved / Rejected / All or picks a date filter
+  // Lazy-load reviewed rows ONLY when the user switches to Approved / All or picks a date filter
   useEffect(() => {
     if (reviewedReady) return;
     if (filter !== 'PENDING' || Boolean(dateFrom || dateTo)) {
       void loadReviewed(false);
     }
   }, [filter, dateFrom, dateTo, reviewedReady, loadReviewed]);
+
+  // (24 Dec 2026, speed) once the waiting list is here, ask for the first 100 reviewed records, so Approved opens at once
+  useEffect(() => {
+    if (!pendingReady || reviewedReady) return;
+    const t = window.setTimeout(() => {
+      if (!reviewedHeadRef.current && !reviewedInflightRef.current) reviewedHeadRef.current = { at: Date.now(), p: fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType).catch(() => null) };
+    }, 1200);
+    return () => { window.clearTimeout(t); reviewedHeadRef.current = null; };
+  }, [pendingReady, reviewedReady, deviceType]);
 
   useEffect(() => {
     // Reuse cached pending records for up to 15 minutes (Realtime pushes live inserts/updates/deletes row-by-row)
@@ -725,7 +762,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     return m;
   }, [events]);
 
-  // If user selects an older date beyond the initial 1,000 reviewed cap, load that date window on demand
+  // If user selects an older date beyond the reviewed records kept on the screen, load that date window on demand
   useEffect(() => {
     if (!hasDateFilter) return;
     const needsFetch =
@@ -771,11 +808,11 @@ export const FieldReviewTab: React.FC<Props> = ({
   }, [scoped, hasDateFilter, effRange, dateById]);
 
   const counts = useMemo(() => {
-    const c = { PENDING: 0, APPROVED: 0, REJECTED: 0, ALL: 0 };
+    const c = { PENDING: 0, APPROVED: 0, ALL: 0 };
     dateScoped.forEach((e) => {
       if (deviceType && devType(e) !== deviceType) return;
       c.ALL++;
-      if (e.status === 'PENDING' || e.status === 'APPROVED' || e.status === 'REJECTED') c[e.status]++;
+      if (e.status === 'PENDING' || e.status === 'APPROVED') c[e.status]++;
     });
     return c;
   }, [dateScoped, deviceType]);
@@ -920,7 +957,19 @@ export const FieldReviewTab: React.FC<Props> = ({
 
   const pg = usePager(shown.length, [filter, typeFilter, recordTypeFilter, deferredQuery, activeScope, effRange.from, effRange.to, sort]);
 
-  // (31 Oct 2026) Export CSV: every record on the server that matches the filters (the screen keeps the latest 1,000)
+  const saveCsv = (list: FieldEvent[]) => {
+    if (!list.length) return 0;
+    downloadCsv(`Merchant_App_Review_${typeFilter === 'Sound Box' ? 'Sound_Box' : typeFilter === 'POS Terminal' ? 'POS_Terminal' : 'All'}`,
+      ['Record ID', 'Device No', 'Revision', 'Date Sent', 'Recorded At', 'Device Type', 'Record Type', 'Serial', 'Old Serial', 'Old Battery', 'New Battery',
+        'MID', 'TID', 'Terminal Name', 'Outlet Name', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Latitude', 'Longitude', 'Warnings',
+        'Status', 'Reviewed By', 'Reviewed At', 'Review Note', 'Remarks'],
+      list.map((e) => [e.sourceRecordId, e.unitNo, e.revision, csvTime(e.receivedAt), csvTime(e.recordedAt), devType(e), KIND_LABEL[viewKind(e)] || e.kind,
+        e.serial, e.oldSerial, e.oldBattery, e.newBattery, e.mid, e.tid, e.terminalName, e.outletName, e.staffId, e.staffName, e.branchText, e.branchId,
+        e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '), STATUS_LABEL[e.status] || e.status, e.reviewedByName,
+        csvTime(e.reviewedAt), e.reviewNote, e.remarks]));
+    return list.length;
+  };
+  // (31 Oct 2026) Export CSV: every record on the server that matches the filters (the screen keeps the latest 10,000)
   const exportCsv = useCallback(async () => {
     const all = hasDateFilter
       ? (await fetchFieldEventsByDateRange(effRange.from || undefined, effRange.to || undefined, filter === 'ALL' ? 'ALL' : filter)) || []
@@ -942,25 +991,17 @@ export const FieldReviewTab: React.FC<Props> = ({
       .filter((e) => typeFilter === 'ALL' || devType(e) === typeFilter)
       .filter((e) => !q || [e.serial, e.oldSerial, e.sourceRecordId, e.mid, e.tid, e.outletName, e.terminalName, e.staffName, e.staffId, e.branchText]
         .some((v) => String(v || '').toLowerCase().includes(q)));
-    if (!list.length) return 0;
-    downloadCsv(`Merchant_App_Review_${typeFilter === 'Sound Box' ? 'Sound_Box' : typeFilter === 'POS Terminal' ? 'POS_Terminal' : 'All'}`,
-      ['Record ID', 'Device No', 'Revision', 'Date Sent', 'Recorded At', 'Device Type', 'Record Type', 'Serial', 'Old Serial', 'Old Battery', 'New Battery',
-        'MID', 'TID', 'Terminal Name', 'Outlet Name', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Latitude', 'Longitude', 'Warnings',
-        'Status', 'Reviewed By', 'Reviewed At', 'Review Note', 'Remarks'],
-      list.map((e) => [e.sourceRecordId, e.unitNo, e.revision, csvTime(e.receivedAt), csvTime(e.recordedAt), devType(e), KIND_LABEL[viewKind(e)] || e.kind,
-        e.serial, e.oldSerial, e.oldBattery, e.newBattery, e.mid, e.tid, e.terminalName, e.outletName, e.staffId, e.staffName, e.branchText, e.branchId,
-        e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '), STATUS_LABEL[e.status] || e.status, e.reviewedByName,
-        csvTime(e.reviewedAt), e.reviewNote, e.remarks]));
-    return list.length;
+    return saveCsv(list);
   }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to]);
 
   const shownPending = useMemo(() => shown.filter(selectable), [shown, selectable]);   // (the selectable rows shown)
   const selectedAll = useMemo(() => shownPending.filter((e) => selected.has(e.id)), [shownPending, selected]);
-  const selectedShown = useMemo(() => selectedAll.filter((e) => e.status === 'PENDING'), [selectedAll]);   // approve / reject: waiting only
+  const selectedShown = useMemo(() => selectedAll.filter((e) => e.status === 'PENDING'), [selectedAll]);   // approve: waiting only
+  const selectedDel = useMemo(() => (isSuper ? selectedAll.filter(canDelete) : []), [selectedAll, isSuper]);
   const allSelected = shownPending.length > 0 && selectedAll.length === shownPending.length;
 
   const runDelete = async (reason: string) => {
-    const list = selectedAll.filter((e) => e.status !== 'APPROVED');
+    const list = selectedDel;
     if (!list.length) return;
     setDelBusy(true);
     try {
@@ -1032,16 +1073,6 @@ export const FieldReviewTab: React.FC<Props> = ({
       return m;
     }
   };
-  const rejectOne = async (e: FieldEvent, reason: string): Promise<string> => {
-    if (!reason.trim()) return 'write the reason to reject';
-    try {
-      await rejectFieldEvent(e.id, reason.trim());
-      markDone(e.id, 'REJECTED');
-      return '';
-    } catch (x) {
-      return x instanceof Error ? x.message : String(x);
-    }
-  };
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
   const approveRow = useCallback(
@@ -1062,27 +1093,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     [triggerToast, onApplied]
   );
 
-  const rejectRow = useCallback(
-    async (e: FieldEvent) => {
-      const note = resolve(e, optsRef.current[e.id]).note;
-      if (!note.trim()) {
-        setOpen(e.id);
-        setRowErr((p) => ({ ...p, [e.id]: 'Write the reason to reject, then tap Reject again.' }));
-        return;
-      }
-      setRowErr((p) => ({ ...p, [e.id]: '' }));
-      setBusy(e.id, true);
-      const err = await rejectOne(e, note);
-      setBusy(e.id, false);
-      if (err) setRowErr((p) => ({ ...p, [e.id]: cap(err) }));
-      else triggerToast(`Rejected · ${recName(e)}`);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    },
-    [triggerToast]
-  );
   // (26 Nov 2026) the list holds records without their full app entry: opening or editing one reads it (one small read)
-  const eventsRef = useRef(events);
-  eventsRef.current = events;
   const loadFull = useCallback(async (id: number): Promise<FieldEvent | null> => {
     const cur = (eventsRef.current || []).find((x) => x.id === id) || null;
     if (cur && !isSlimFieldEvent(cur)) return cur;
@@ -1102,29 +1113,24 @@ export const FieldReviewTab: React.FC<Props> = ({
     void loadFull(e.id).then((full) => setEditing(full || e));
   }, [loadFull]);
 
-  const runBulk = async (mode: 'approve' | 'reject') => {
+  const runBulkApprove = async () => {
     const list = selectedShown.slice();
     if (!list.length) return;
-    if (mode === 'reject' && !bulkNote.trim()) {
-      setBulkReport(['Write the reason to reject the selected records.']);
-      return;
-    }
-    setBulkBusy(mode);
+    setBulkBusy(true);
     setBulkReport([]);
     let ok = 0;
     const problems: string[] = [];
     for (const e of list) {
-      const err = mode === 'approve' ? await approveOne(e, bulkAck) : await rejectOne(e, bulkNote);
+      const err = await approveOne(e, bulkAck);
       if (err) problems.push(`${recName(e)}: ${err}`);
       else ok += 1;
     }
-    setBulkBusy('');
-    setBulkReport([`${ok} of ${list.length} ${mode === 'approve' ? 'approved' : 'rejected'}.`, ...problems]);
+    setBulkBusy(false);
+    setBulkReport([`${ok} of ${list.length} approved.`, ...problems]);
     if (ok) {
-      triggerToast(`${ok} record(s) ${mode === 'approve' ? 'approved · stock updated' : 'rejected'}`);
-      if (mode === 'approve') onApplied();
+      triggerToast(`${ok} record(s) approved · stock updated`);
+      onApplied();
     }
-    if (!problems.length) setBulkNote('');
   };
 
   const typePill = (t: TypeFilter, label: string, n: number) => {
@@ -1201,8 +1207,8 @@ export const FieldReviewTab: React.FC<Props> = ({
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">
               {deviceType === 'Sound Box'
-                ? 'Sound Box records from the Merchant Visit app: installations, replacements, maintenance and returns. Approve to update the stock, or reject with a reason.'
-                : 'Merchant Visit app records. Approve to update stock, or reject with a reason.'}
+                ? 'Sound Box records from the Merchant Visit app: installations, replacements, maintenance and returns. Approve to update the stock.'
+                : 'Merchant Visit app records. Approve to update stock.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1323,7 +1329,6 @@ export const FieldReviewTab: React.FC<Props> = ({
             {([
               { f: 'PENDING' as Filter, label: 'Waiting', Icon: Clock, accent: 'text-amber-500' },
               { f: 'APPROVED' as Filter, label: 'Approved', Icon: CheckCircle2, accent: 'text-emerald-600' },
-              { f: 'REJECTED' as Filter, label: 'Rejected', Icon: XCircle, accent: 'text-rose-600' },
               { f: 'ALL' as Filter, label: 'All', Icon: ScanLine, accent: 'text-[#002F4A]' },
             ]).map(({ f, label, Icon, accent }) => {
               const isActive = filter === f;
@@ -1442,14 +1447,6 @@ export const FieldReviewTab: React.FC<Props> = ({
               </span>
               {selectedShown.length > 0 && (
                 <>
-                  <input
-                    value={bulkNote}
-                    onChange={(e) => setBulkNote(e.target.value)}
-                    maxLength={500}
-                    placeholder="Reason (to reject)"
-                    aria-label="Reason for the selected records"
-                    className="w-[120px] xl:w-[140px] px-2 py-1 rounded-lg border border-slate-200 text-xs font-normal text-slate-800 outline-none focus:border-slate-400 bg-white"
-                  />
                   {selectedShown.some(hasWarn) && (
                     <label className="flex items-center gap-1 text-[11px] font-normal text-slate-700 cursor-pointer whitespace-nowrap">
                       <input type="checkbox" checked={bulkAck} onChange={(e) => setBulkAck(e.target.checked)} /> Checked
@@ -1457,24 +1454,11 @@ export const FieldReviewTab: React.FC<Props> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => runBulk('reject')}
-                    disabled={!!bulkBusy}
-                    className="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold border border-rose-200/90 text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 flex items-center gap-1 cursor-pointer shadow-2xs transition-all active:scale-[0.985] whitespace-nowrap"
-                  >
-                    {bulkBusy === 'reject' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <XCircle className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
-                    )}{' '}
-                    Reject {selectedShown.length}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => runBulk('approve')}
-                    disabled={!!bulkBusy}
+                    onClick={() => void runBulkApprove()}
+                    disabled={bulkBusy}
                     className="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow border border-emerald-600/30 disabled:opacity-50 flex items-center gap-1 cursor-pointer transition-all active:scale-[0.985] whitespace-nowrap"
                   >
-                    {bulkBusy === 'approve' ? (
+                    {bulkBusy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
                       <CheckCircle2 className="w-3.5 h-3.5 text-white" aria-hidden="true" />
@@ -1483,14 +1467,21 @@ export const FieldReviewTab: React.FC<Props> = ({
                   </button>
                 </>
               )}
-              {isSuper && (
+              <button
+                type="button"
+                onClick={() => triggerToast(`${saveCsv(selectedAll).toLocaleString()} record(s) exported`)}
+                className="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1 cursor-pointer shadow-2xs active:scale-[0.985] whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" /> Export {selectedAll.length}
+              </button>
+              {selectedDel.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setDelOpen(true)}
-                  disabled={!!bulkBusy || delBusy}
+                  disabled={bulkBusy || delBusy}
                   className="btn-press px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-60 flex items-center gap-1 cursor-pointer shadow-2xs active:scale-[0.985] whitespace-nowrap"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Delete {selectedAll.length}
+                  <Trash2 className="w-3.5 h-3.5" /> Delete {selectedDel.length}
                 </button>
               )}
             </div>
@@ -1504,10 +1495,13 @@ export const FieldReviewTab: React.FC<Props> = ({
       </section>
       <DeleteRecordsDialog
         open={delOpen}
-        count={selectedAll.length}
+        count={selectedDel.length}
         what={deviceType === 'Sound Box' ? 'Sound Box records' : deviceType === 'POS Terminal' ? 'POS Terminal records' : 'phone app records'}
-        sample={selectedAll.map((e) => e.sourceRecordId + (e.unitNo > 1 ? ' #' + e.unitNo : ''))}
-        note={selectedAll.some((e) => e.status === 'PENDING') ? 'Waiting records are deleted without a review decision; the staff member is not told.' : undefined}
+        sample={selectedDel.map((e) => e.sourceRecordId + (e.unitNo > 1 ? ' #' + e.unitNo : ''))}
+        note={[
+          selectedAll.length > selectedDel.length ? `${selectedAll.length - selectedDel.length} selected record(s) already changed the stock and are kept.` : '',
+          selectedDel.some((e) => e.status === 'PENDING') ? 'Waiting records are deleted without a review decision; the staff member is not told.' : '',
+        ].filter(Boolean).join(' ') || undefined}
         busy={delBusy}
         onCancel={() => setDelOpen(false)}
         onConfirm={runDelete}
@@ -1538,7 +1532,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                   light
                   checked={allSelected}
                   onChange={() => setSelected(allSelected ? new Set() : new Set(shownPending.map((e) => e.id)))}
-                  label={allSelected ? 'Unselect all' : shownPending.every((x) => x.status === 'PENDING') ? 'Select all waiting' : 'Select all (not approved)'}
+                  label={allSelected ? 'Unselect all' : filter === 'PENDING' ? 'Select all waiting' : filter === 'APPROVED' ? 'Select all approved' : 'Select all'}
                 />
               )}
             </span>
@@ -1605,7 +1599,7 @@ export const FieldReviewTab: React.FC<Props> = ({
 
           <div
             data-page-content
-            className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${(Boolean(events) && (dateLoading || (filter !== 'PENDING' && reviewedLoading && !reviewedReady))) || query !== deferredQuery ? 'is-loading' : ''}`}
+            className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${(Boolean(events) && (dateLoading || (filter !== 'PENDING' && reviewedLoading && !reviewedReady && !shown.length))) || query !== deferredQuery ? 'is-loading' : ''}`}
           >
             {visibleRows.map((e, idx) => (
                 <ReviewRow
@@ -1619,7 +1613,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                   checked={selected.has(e.id)}
                   selectable={selectable(e)}
                   isOpen={open === e.id}
-                  busy={busyIds.has(e.id) || !!bulkBusy}
+                  busy={busyIds.has(e.id) || bulkBusy}
                   err={rowErr[e.id] || ''}
                   device={deviceBySerial.get(e.serial.toUpperCase())}
                   oldDevice={e.oldSerial ? deviceBySerial.get(e.oldSerial.toUpperCase()) : undefined}
@@ -1627,7 +1621,6 @@ export const FieldReviewTab: React.FC<Props> = ({
                   onCheck={toggle}
                   onToggle={toggleOpen}
                   onApprove={approveRow}
-                  onReject={rejectRow}
                   onOpenWorkflow={onOpenWorkflow}
                   onEdit={isAdmin ? openEdit : undefined}
                 />
@@ -1759,7 +1752,6 @@ interface RowProps {
   onCheck: (id: number) => void;
   onToggle: (id: number) => void;
   onApprove: (e: FieldEvent) => void;
-  onReject: (e: FieldEvent) => void;
   onOpenWorkflow?: (serial: string) => void;
   onEdit?: (e: FieldEvent) => void;
 }
@@ -1782,7 +1774,6 @@ const ReviewRow = memo(function ReviewRow({
   onCheck,
   onToggle,
   onApprove,
-  onReject,
   onOpenWorkflow,
   onEdit,
 }: RowProps) {
@@ -2107,7 +2098,7 @@ const ReviewRow = memo(function ReviewRow({
                     </label>
                   )}
                   <label className="flex flex-col gap-1 text-slate-600 font-normal">
-                    Reason (required to reject)
+                    Note (optional)
                     <input
                       value={r.note}
                       onChange={(x) => onOpt(e.id, { note: x.target.value })}
@@ -2131,15 +2122,6 @@ const ReviewRow = memo(function ReviewRow({
                     </div>
                   )}
                   <div className="flex items-center gap-2 pt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onReject(e)}
-                      disabled={busy}
-                      className="btn-press inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-normal border transition-all cursor-pointer bg-rose-50 hover:bg-rose-100/90 text-rose-700 border-rose-200/90 hover:border-rose-300 active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
-                    >
-                      <X className="w-3.5 h-3.5 text-rose-600 stroke-[2.4]" aria-hidden="true" />
-                      Reject
-                    </button>
                     <button
                       type="button"
                       onClick={() => onApprove(e)}

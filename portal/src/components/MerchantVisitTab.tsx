@@ -15,7 +15,7 @@ import { downloadCsv, collectAll, csvTime } from '../utils/exportCsv';
 import { Pager } from './Pager';
 import { usePager } from '../utils/usePager';
 import { stampSecPP } from '../utils/time';
-import { MvVisit, MvVisitQuery, MvVisitSummary, fetchMvVisitsPage, fetchMvVisitSummary, deletePhoneRecords } from '../services/supabaseService';
+import { MvVisit, MvVisitQuery, MvVisitSummary, type TagFilter, fetchMvVisitsPage, fetchMvVisitSummary, deletePhoneRecords } from '../services/supabaseService';
 import { getMvPage, setMvPage, getMvSummary, setMvSummary, clearMvCache, mvKey, afterMvPrefetch } from '../services/mvCache';
 import { DeleteRecordsDialog, NoCell, SelectBox, useRecordSelection } from './DeleteRecordsDialog';
 import { PhoneRecordEditDialog, EditField } from './PhoneRecordEditDialog';
@@ -60,6 +60,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   const [activity, setActivity] = useState('');
   const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
+  const [tagFilter, setTagFilter] = useState<TagFilter>('');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [search, setSearch] = useState('');
@@ -82,14 +83,14 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   const range = useMemo(() => reviewDateIsoRange(dateFrom, dateTo), [dateFrom, dateTo]);
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
   const from = range.from, to = range.to;
-  const filters = useMemo<MvVisitQuery>(() => ({ from, to, activity: activity || undefined, region, branchId: branchId || undefined, search }),
-    [from, to, activity, region, branchId, search]);
-  const pg = usePager(total, [from, to, activity, region, branchId, search]);
+  const filters = useMemo<MvVisitQuery>(() => ({ from, to, activity: activity || undefined, region, branchId: branchId || undefined, search, tag: tagFilter }),
+    [from, to, activity, region, branchId, search, tagFilter]);
+  const pg = usePager(total, [from, to, activity, region, branchId, search, tagFilter]);
   const page = pg.page, pageSize = pg.pageSize;
 
   const load = useCallback(async (force = false, silent = false) => {
     const my = ++seq.current;
-    const key = mvKey({ from, to }, activity, region, branchId, search, page, pageSize);
+    const key = mvKey({ from, to }, activity, region, branchId, search, page, pageSize, tagFilter);
     const hit = getMvPage(key);
     if (hit) { setRows(hit.rows); setTotal(hit.total); }               // the last answer at once; the fresh one replaces it
     if (hit && force !== true && isFresh('mv:p:' + key)) { setLoading(false); return; }   // (5 Nov 2026) fetched moments ago
@@ -108,7 +109,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [filters, page, pageSize, from, to, activity, region, branchId, search]);
+  }, [filters, page, pageSize, from, to, activity, region, branchId, search, tagFilter]);
   const loadStats = useCallback(async (force = false) => {
     const k = `${from}|${to}`;
     const hit = getMvSummary(k);
@@ -145,7 +146,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     () => branches.filter((b) => isBranchInRegionScope(b, 'PHNOM_PENH')),
     [branches]
   );
-  const filtered = !!(activity || branchId || query);
+  const filtered = !!(activity || branchId || tagFilter || query);
 
   const exportCsv = useCallback(async () => {
     const list = await collectAll((p1) => fetchMvVisitsPage({ ...filters, page: p1, pageSize: 1000 }));
@@ -280,6 +281,21 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
             </div>
           )}
+          <div className="relative inline-flex items-center shrink-0">
+            <select
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value as TagFilter)}
+              aria-label="Tag"
+              className={`${REVIEW_SELECT_CLS} w-[104px] ${
+                tagFilter ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
+              }`}
+            >
+              <option value="">All tags</option>
+              <option value="WITH">With tag</option>
+              <option value="NONE">No tag</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
+          </div>
           <div className="relative w-full sm:w-[260px] lg:w-[290px] shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
             <input
@@ -300,7 +316,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               </button>
             )}
           </div>
-          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setBranchId(''); setQuery(''); }} />
+          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setBranchId(''); setTagFilter(''); setQuery(''); }} />
         </div>
 
         {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
