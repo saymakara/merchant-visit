@@ -18,7 +18,7 @@ import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRec
 import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, KHANS, khanName, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
@@ -723,7 +723,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
 
         {tab === 'booth' && (
           <BoothPanel strip={strip('booth')} rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight} answerOf={answerOf}
-            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', map_link: b.map_link || '', note: b.note || '' })}
+            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: khanName(b.khan), map_link: b.map_link || '', note: b.note || '' })}
             onRemove={(b) => void doRemoveBooth(b)} sel={boothSel} onRemoveMany={doRemoveBooths} removing={removing} />
         )}
 
@@ -1159,7 +1159,12 @@ const BoothModal: React.FC<{
           <label className="flex flex-col text-xs gap-1">Opens *<input type="time" value={open || ''} onChange={(e) => setHours(e.target.value, close || '')} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Closes *<input type="time" value={close || ''} onChange={(e) => setHours(open || '', e.target.value)} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Location<input value={booth.location || ''} maxLength={200} onChange={set('location')} className={field} /></label>
-          <label className="flex flex-col text-xs gap-1">Khan<input value={booth.khan || ''} maxLength={80} onChange={set('khan')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1">Khan
+            <select value={booth.khan || ''} onChange={set('khan')} className={field}>
+              <option value="">Select Khan</option>
+              {booth.khan && !KHANS.includes(booth.khan) && <option value={booth.khan}>{booth.khan}</option>}
+              {KHANS.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select></label>
           <label className="flex flex-col text-xs gap-1 sm:col-span-2">Google Map<input value={booth.map_link || ''} maxLength={600} inputMode="url" placeholder="Paste the Google Maps link, e.g. https://maps.app.goo.gl/…"
             onChange={set('map_link')} aria-invalid={mapBad} className={field} />
             {mapBad && <span className="text-amber-700 dark:text-amber-300">This is not a Google Maps link. In Google Maps, tap Share, then Copy link.</span>}</label>
