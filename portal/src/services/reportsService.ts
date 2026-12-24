@@ -194,6 +194,15 @@ export type BoothScheduleInput = {
   id?: number; tag: string; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
   location?: string; khan?: string; map_link?: string; staff_ids: string[]; target_khqr?: string | number | null; note?: string;
 };
+/** The Khan list of the Merchant Visit app (its Fields sheet), with the same spelling: the app fills in the Khan only when it matches. */
+export const KHANS = ['Boeng Keng Kang', 'Chamkar Mon', 'Chbar Ampov', 'Chroy Changvar', 'Dangkao', 'Doun Penh', 'Kamboul', 'Mean Chey',
+  'Pou Senchey', 'Praek Pnov', 'Prampir Meakkakra', 'Russey Keo', 'Saensokh', 'Tuol Kouk'];
+const KHAN_ALIAS: Record<string, string> = { daunpenh: 'Doun Penh', '7makara': 'Prampir Meakkakra', toulkork: 'Tuol Kouk' };
+/** A Khan typed before the list ("Daun Penh", "Meanchey") as the list writes it; an unknown name stays as it is. */
+export const khanName = (v?: string | null) => {
+  const n = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, ''), k = n(v || '');
+  return KHANS.find((x) => n(x) === k) || KHAN_ALIAS[k] || (v || '');
+};
 /** "Phnom Penh, Daun Penh": the place of a booth, without a map link (it has its own field since SQL 47). */
 export const boothPlace = (b: { location: string | null; khan: string | null }) =>
   [/https?:\/\//i.test(b.location || '') ? '' : b.location, b.khan].filter(Boolean).join(', ');
