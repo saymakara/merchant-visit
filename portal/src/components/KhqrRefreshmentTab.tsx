@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, Building2, CalendarRange, Check, FileSpreadsheet, LayoutGrid, Lock, MapPinned, Pencil, Plus, RefreshCw,
+  AlertTriangle, Building2, CalendarRange, Check, FileSpreadsheet, LayoutGrid, Lock, MapPin, MapPinned, Pencil, Plus, RefreshCw,
   Search, Store, Trash2, X,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
@@ -18,7 +18,7 @@ import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRec
 import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
@@ -26,6 +26,7 @@ import {
 import { RequestReview, RequestStrip, decisionText, hoursOnDay, teamOnDay, type OpenRequest, type SchedKind, type SchedLine } from './ScheduleRequests';
 import { TEAM_REQ_CHANGED } from '../utils/teamRequests';
 import { dayLong, rangeLong } from '../utils/reportPeriods';
+import { safeMapLink } from '../utils/mapLink';
 import { addDaysYmd, todayPP } from '../utils/time';
 import { usePager, type Pager as PagerState } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
@@ -371,7 +372,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         { t: 'Team', s: 16 }, { t: 'Days Done', s: 16 }, { t: 'Days Missed', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Replaced', s: 16 }, { t: 'Target (KHQR)', s: 16 }, { t: 'Target Achieved %', s: 16 }, { t: 'Merchant Visits', s: 16 }] }];
       boothRows.forEach((b, i) => {
         const pr = boothProgress(b);
-        bs2.push({ s: 12, w: 17, c: [{ n: i + 1, s: 20 }, b.name, b.tag, boothOwnerLabel(b), dayLong(b.start_date), dayLong(b.end_date), b.hours, [b.location, b.khan].filter(Boolean).join(', '), b.status,
+        bs2.push({ s: 12, w: 17, c: [{ n: i + 1, s: 20 }, b.name, b.tag, boothOwnerLabel(b), dayLong(b.start_date), dayLong(b.end_date), b.hours, boothPlace(b), b.status,
           { n: b.staff_ids.length }, { n: b.days.filter((d) => d.status === 'Done').length }, { n: b.days.filter((d) => d.status === 'Missed').length },
           { n: b.qr_new }, { n: b.qr_rep }, b.target_khqr == null ? '' : { n: b.target_khqr }, pr == null ? '—' : { n: pr, s: 13 }, { n: b.visits }] });
       });
@@ -540,7 +541,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <button type="button" className={btnPrimary} onClick={() => setEditMarket({ market_type: 'Local', active: true })}><Plus className="w-4 h-4" aria-hidden="true" />Add Market</button>
             )}
             {booths?.can_edit && tab === 'booth' && (
-              <button type="button" className={btnPrimary} onClick={() => setEditBooth({ owner: 'Branch', start_date: todayPP(), end_date: todayPP(), hours: '08:00–16:00', staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Booth</button>
+              <button type="button" className={btnPrimary} onClick={() => setEditBooth({ owner: 'Branch', start_date: todayPP(), end_date: todayPP(), hours: '08:00–16:00', location: 'Phnom Penh', staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Booth</button>
             )}
             {canEdit && tab === 'schedule' && (
               <button type="button" className={btnPrimary} onClick={() => setEditLine({ start_date: todayPP(), end_date: todayPP(), staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Schedule</button>
@@ -722,7 +723,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
 
         {tab === 'booth' && (
           <BoothPanel strip={strip('booth')} rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight} answerOf={answerOf}
-            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', note: b.note || '' })}
+            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: b.khan || '', map_link: b.map_link || '', note: b.note || '' })}
             onRemove={(b) => void doRemoveBooth(b)} sel={boothSel} onRemoveMany={doRemoveBooths} removing={removing} />
         )}
 
@@ -1012,23 +1013,22 @@ const BoothPanel: React.FC<{
         <table className="w-full text-center">
           <thead><tr>
             <th className={`${th} w-[76px]`}><NoCell header box={canEdit && page.length > 0 && <SelectBox light checked={all} onChange={flipPage} label={all ? 'Unselect this page' : 'Select this page'} />} onBoxClick={canEdit && page.length > 0 ? flipPage : undefined}>No.</NoCell></th>
-            <th className={thc}>Booth</th><th className={thc}>Tag</th><th className={thc}>Owner</th><th className={thc}>Location</th><th className={thc}>Dates · Hours</th><th className={thc}>Status</th>{answerOf && <th className={thc}>Today</th>}<th className={thc}>Team</th>
+            <th className={`${th} text-left`}>Booth Name</th><th className={thc}>Tag</th><th className={thc}>Owner</th><th className={thc}>Location</th><th className={thc}>Dates · Hours</th><th className={thc}>Status</th>{answerOf && <th className={thc}>Today</th>}<th className={thc}>Team</th>
             <th className={thc}>KHQR New</th><th className={thc}>Replaced</th><th className={thc}>Visits</th>
             <th className={thc}>Target</th>{canEdit && <th className={thc}>Actions</th>}
           </tr></thead>
           <tbody>
             {rows.slice(pg.start, pg.drawEnd).map((b, i) => {
             const pr = boothProgress(b), isOpen = open === b.id;
-            const loc = [b.location, b.khan].filter(Boolean).join(', ');
             return (
               <React.Fragment key={b.id}>
                 <tr className={`${rowLine} cursor-pointer ${isLight ? 'hover:bg-slate-50' : 'hover:bg-white/[0.03]'}`} onClick={() => setOpen(isOpen ? null : b.id)} aria-expanded={isOpen}>
                   <td className={td}><NoCell className={muted} onBoxClick={canEdit ? () => sel.toggle(b.id, '') : undefined}
                     box={canEdit && <SelectBox checked={sel.sel.has(b.id)} onChange={() => sel.toggle(b.id, '')} label={`Select ${b.name}`} />}>{pg.start + i + 1}</NoCell></td>
-                  <td className={`${td} font-medium`}>{b.name}</td>
+                  <td className={`${td} font-medium text-left pl-[12px]`}>{b.name}</td>
                   <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
                   <td className={td}>{boothOwnerLabel(b) || '—'}</td>
-                  <td className={td}>{loc || '—'}</td>
+                  <td className={td}>{boothPlace(b) || '—'}</td>
                   <td className={`${td} text-xs`}>{rangeLong(b.start_date, b.end_date)}<div className={muted}>{b.hours}</div></td>
                   <td className={td}>
                     <span className={boothPill(b.status)}>{b.status}</span>
@@ -1085,6 +1085,8 @@ const BoothPanel: React.FC<{
                         </tbody>
                       </table>
                       {b.note && <p className={`text-xs mt-2 ${muted}`}>Note: {b.note}</p>}
+                      {safeMapLink(b.map_link) && <a href={safeMapLink(b.map_link)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold mt-2 underline underline-offset-2">
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />Open Google Map</a>}
                     </td>
                   </tr>
                 )}
@@ -1137,7 +1139,8 @@ const BoothModal: React.FC<{
     return { ...b, staff_ids: [...x] };
   });
   const field = `${inset} rounded-lg px-2.5 py-2 text-sm`;
-  const ready = !!(booth.tag?.trim() && booth.name?.trim() && booth.owner && (booth.owner !== 'Others' || booth.owner_other?.trim())
+  const mapText = String(booth.map_link || '').trim(), mapBad = !!mapText && !safeMapLink(mapText.match(/https:\/\/\S+/i)?.[0]);
+  const ready = !mapBad && !!(booth.tag?.trim() && booth.name?.trim() && booth.owner && (booth.owner !== 'Others' || booth.owner_other?.trim())
     && booth.start_date && booth.end_date && open && close && close > open && picked.size);
   return (
     <Modal title={booth.id ? 'Edit Booth' : 'Add Booth'} onClose={onClose} isLight={isLight}>
@@ -1157,6 +1160,9 @@ const BoothModal: React.FC<{
           <label className="flex flex-col text-xs gap-1">Closes *<input type="time" value={close || ''} onChange={(e) => setHours(open || '', e.target.value)} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Location<input value={booth.location || ''} maxLength={200} onChange={set('location')} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Khan<input value={booth.khan || ''} maxLength={80} onChange={set('khan')} className={field} /></label>
+          <label className="flex flex-col text-xs gap-1 sm:col-span-2">Google Map<input value={booth.map_link || ''} maxLength={600} inputMode="url" placeholder="Paste the Google Maps link, e.g. https://maps.app.goo.gl/…"
+            onChange={set('map_link')} aria-invalid={mapBad} className={field} />
+            {mapBad && <span className="text-amber-700 dark:text-amber-300">This is not a Google Maps link. In Google Maps, tap Share, then Copy link.</span>}</label>
           <label className="flex flex-col text-xs gap-1">Target: KHQR New + Replaced<input value={String(booth.target_khqr ?? '')} inputMode="numeric" placeholder="Whole booth, e.g. 50"
             onChange={(e) => setBooth((b) => ({ ...b, target_khqr: e.target.value.replace(/\D/g, '').slice(0, 6) }))} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Note<input value={booth.note || ''} maxLength={500} onChange={set('note')} className={field} /></label>
