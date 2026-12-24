@@ -111,7 +111,7 @@ import {
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
   SimCardTab, MerchantVisitTab, PerformanceReportTab, KhqrRefreshmentTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
-  DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad, markStockLoaded,
+  DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad,
   STORAGE_KEY_DEVICES, STORAGE_KEY_REQS, STORAGE_KEY_BRANCHES, STORAGE_KEY_USERS, STORAGE_KEY_LOGS,
   STORAGE_KEY_WEBHOOKS, STORAGE_KEY_NOTIFS, STORAGE_KEY_HISTORICAL_MERCHANTS, STORAGE_KEY_STAGE_SUMMARY,
   STORAGE_KEY_SETTINGS, STORAGE_KEY_AUTH_SESSION, STORAGE_KEY_PUSHED_CONFIGURING, STORAGE_KEY_PUSH_TRACKING,
@@ -163,7 +163,7 @@ function buildRequisitionNotification(req: Requisition): SystemNotification {
   };
 }
 
-export function App({ profile }: { profile?: AppProfile | null } = {}) {
+function App({ profile }: { profile?: AppProfile | null } = {}) {
   // (22 Oct 2026) with the shared database the session is the server profile (never the browser's stored copy)
   const bootSession = React.useRef<StoredAuthSession | null | undefined>(undefined);
   if (bootSession.current === undefined) bootSession.current = profile ? sessionFromProfile(profile) : getInitialAuthSession();
@@ -985,7 +985,6 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     const start = () => reloadFromServerOnce(opts);
     const p: Promise<boolean> = (cur ? cur.p.catch(() => false).then(start) : start()).finally(() => {
       if (reloadInFlight.current?.p === p) reloadInFlight.current = null;
-      markStockLoaded();                                                  // (13 Nov 2026) the other screens' data may come now
     });
     reloadInFlight.current = { p, full: wantFull };
     return p;

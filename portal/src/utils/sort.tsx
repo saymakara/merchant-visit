@@ -8,7 +8,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
  */
 export type SortDir = 'asc' | 'desc';
 export interface SortState { key: string; dir: SortDir }
-export type Accessors<T> = Record<string, (row: T) => string | number | null | undefined>;
+type Accessors<T> = Record<string, (row: T) => string | number | null | undefined>;
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const isEmpty = (v: unknown) => v === null || v === undefined || v === '' || v === '—';
@@ -54,7 +54,7 @@ function fastNaturalCompare(sa: string, sb: string): number {
   return (la - i) - (lb - j);
 }
 
-export function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
+function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
   if (!sort || !acc[sort.key]) return rows;
   const get = acc[sort.key];
   const sign = sort.dir === 'asc' ? 1 : -1;

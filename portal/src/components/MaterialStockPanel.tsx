@@ -38,7 +38,7 @@ import { useMvStaff } from '../services/mvStaffService';
 import { createRefreshScheduler, onPortalSync } from '../utils/portalSync';
 import type { StaffAccount } from '../services/supabaseService';
 
-export type ProductView = 'UNITS' | 'PUSH';
+type ProductView = 'UNITS' | 'PUSH';
 
 /* (7 Nov 2026 / updated 14 Nov 2026) Ultra-smooth switching without flicker or jump.
    Only Units and Push Configuring tabs exist; Material is filtered in-place inside Units.
@@ -46,7 +46,7 @@ export type ProductView = 'UNITS' | 'PUSH';
 const lastPill: Partial<Record<DeviceGroup, { x: number; w: number }>> = {};
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export interface MaterialSummaryMetric {
+interface MaterialSummaryMetric {
   code: MaterialCode;
   name: string;
   adminStock: number;
@@ -58,7 +58,7 @@ export interface MaterialSummaryMetric {
   total: number;
 }
 
-export const ProductViewToggle: React.FC<{
+const ProductViewToggle: React.FC<{
   view: ProductView;
   onViewChange: (v: ProductView) => void;
   group: DeviceGroup;
@@ -203,7 +203,7 @@ export const ProductViewToggle: React.FC<{
   );
 };
 
-export interface HardwareSummaryMetric {
+interface HardwareSummaryMetric {
   total: number;
   adminStock: number;
   branchReserve: number;
@@ -1832,7 +1832,7 @@ const MaterialStockPanelComponent: React.FC<{
   );
 };
 
-export const LostMaterialsSection: React.FC<{
+const LostMaterialsSection: React.FC<{
   codes: MaterialCode[]; title: string; branches: Branch[]; isAdmin: boolean; triggerToast: (m: string) => void; onChanged?: () => void;
 }> = ({ codes, title, branches, isAdmin, triggerToast, onChanged }) => {
   const key = codes.slice().sort().join(',');
@@ -1862,7 +1862,7 @@ export const LostMaterialsSection: React.FC<{
 };
 
 /** (23 Dec 2026) Recovered / Write off / Blocked with carrier on a lost item, with its dialog: the Lost Materials table and the SIM Card table. */
-export const useLostActions = (branches: Branch[], triggerToast: (m: string) => void, onChanged: () => void) => {
+const useLostActions = (branches: Branch[], triggerToast: (m: string) => void, onChanged: () => void) => {
   const [act, setAct] = useState<{ item: LostItem; action: 'RECOVER' | 'WRITE_OFF' } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1894,7 +1894,7 @@ export const useLostActions = (branches: Branch[], triggerToast: (m: string) => 
   return { busy, run, ask, dialog };
 };
 
-export const LostTable: React.FC<{
+const LostTable: React.FC<{
   title: string; rows: LostItem[] | null; branches: Branch[]; isAdmin: boolean; filter: 'OPEN' | ''; onFilter: (f: 'OPEN' | '') => void;
   onChanged: () => void; triggerToast: (m: string) => void;
 }> = ({ title, rows, branches, isAdmin, filter, onFilter, onChanged, triggerToast }) => {
@@ -2225,5 +2225,5 @@ const OpeningDialog: React.FC<{ open: boolean; branches: Branch[]; onClose: () =
 };
 
 
-export const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
+const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
 export const ProductStockPage = React.memo(ProductStockPageComponent);

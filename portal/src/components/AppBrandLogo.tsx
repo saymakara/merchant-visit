@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 export type LogoPresetId = 'quantum-sound';
 
-export interface AppBrandLogoProps {
+interface AppBrandLogoProps {
   logoUrl?: string;
   presetId?: LogoPresetId;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -35,7 +35,7 @@ const EQ_BARS = [
 ];
 const pct = (v: number) => `${(v / 48) * 100}%`;
 
-export const SvgQuantumSound: React.FC<{ className?: string; animated?: boolean }> = ({
+const SvgQuantumSound: React.FC<{ className?: string; animated?: boolean }> = ({
   className = 'w-full h-full',
   animated = true,
 }) => (

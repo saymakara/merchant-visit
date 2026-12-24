@@ -2,7 +2,7 @@
 import { addDaysYmd, diffDaysYmd, todayPP } from './time';
 
 export type PeriodId = 'today' | 'yesterday' | 'week' | 'lastweek' | 'month' | 'lastmonth' | 'custom';
-export interface Period { id: PeriodId; from: string; to: string; pfrom: string; pto: string; label: string; vs: string }
+interface Period { id: PeriodId; from: string; to: string; pfrom: string; pto: string; label: string; vs: string }
 
 export const PERIOD_CHIPS: Array<{ id: PeriodId; label: string }> = [
   { id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' }, { id: 'week', label: 'This Week' },

@@ -1,7 +1,6 @@
 import { Device } from '../types';
-export const TID_REGEX = /^(?:TID|KHQR)-(\d{3})(\d{2,5})$/;
 
-export interface MidConflictGroup {
+interface MidConflictGroup {
   mid: string;
   serials: string[];
   devices: Device[];

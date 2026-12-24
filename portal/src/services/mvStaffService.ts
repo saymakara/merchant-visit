@@ -30,7 +30,7 @@ export interface MvStaff {
   branchReport: boolean;
 }
 
-export interface MvStaffSyncState {
+interface MvStaffSyncState {
   requestedAt: string | null;
   requestedBy: string | null;
   lastSyncAt: string | null;
@@ -43,14 +43,14 @@ export interface MvStaffSyncState {
   lastPoll: { version: string; staff: number | null; error: string } | null;
 }
 
-export interface MvStaffData {
+interface MvStaffData {
   staff: MvStaff[];
   state: MvStaffSyncState;
   /** false: the database function is not there yet (SQL of 2 Dec 2026 not run) */
   ready: boolean;
 }
 
-export const MV_STAFF_EVENT = 'portal:mv-staff';
+const MV_STAFF_EVENT = 'portal:mv-staff';
 const LS_KEY = 'mv_staff_v1';
 const EMPTY_STATE: MvStaffSyncState = { requestedAt: null, requestedBy: null, lastSyncAt: null, lastCount: null, lastRegional: null, lastResult: null, lastPollAt: null, lastPoll: null };
 
@@ -230,13 +230,6 @@ export function mvTelegramMap(d: MvStaffData | null): Map<string, string> {
     m.set(s.staffId.toLowerCase(), s.telegram);
     if (s.name) m.set(s.name.toLowerCase(), s.telegram);
   });
-  return m;
-}
-
-/** staff ID (lower case) → region, for every staff member in the list (also those no longer in the Staff tab). */
-export function mvStaffRegionMap(d: MvStaffData | null): Map<string, MvRegion> {
-  const m = new Map<string, MvRegion>();
-  (d?.staff || []).forEach((s) => m.set(s.staffId.toLowerCase(), s.region));
   return m;
 }
 

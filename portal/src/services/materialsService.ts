@@ -13,7 +13,7 @@ import { clearOnUserChange } from '../utils/userScopedCache';
 
 export type MaterialCode = 'SIM' | 'BATTERY' | 'POS_ADAPTOR' | 'STAND' | 'DOCK' | 'SB_ADAPTOR';
 export type DeviceGroup = 'POS' | 'SB';
-export interface MaterialType { code: MaterialCode; name: string; short: string; deviceType: DeviceGroup | 'BOTH'; tracking: 'SERIAL' | 'QTY'; kitRule: 'DEFAULT' | 'OPTIONAL' | 'CONNECTION' }
+interface MaterialType { code: MaterialCode; name: string; short: string; deviceType: DeviceGroup | 'BOTH'; tracking: 'SERIAL' | 'QTY'; kitRule: 'DEFAULT' | 'OPTIONAL' | 'CONNECTION' }
 
 /** The catalogue (the same six rows as public.material_types). */
 export const MATERIALS: MaterialType[] = [
@@ -33,7 +33,7 @@ export const kitMaterials = (g: DeviceGroup) => MATERIALS.filter((m) => m.device
 export const deviceGroup = (type: string): DeviceGroup => (type === 'Sound Box' ? 'SB' : 'POS');
 
 /** A SIM number in its standard form ("096 555 0142"), or '' when it is not a valid number. Same rule as the database. */
-export function normSim(raw: string): string {
+function normSim(raw: string): string {
   let d = String(raw || '').replace(/\D/g, '');
   if (d.startsWith('855') && d.length >= 11) d = '0' + d.slice(3);
   if (!/^0\d{8,9}$/.test(d)) return '';
@@ -111,7 +111,7 @@ export function clearMaterialsCache(): void {
 
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
 // Requests already on their way may hold the earlier figures, so they are not shared any more.
-export function markMaterialsStale(): void {
+function markMaterialsStale(): void {
   inflightSerialPages.clear();
   inflightStatusCounts.clear();
   inflightBalances = null;
@@ -153,7 +153,7 @@ const mapSerial = (r: any): MaterialSerial => ({
   code: r.material_code, serial: r.serial, status: r.status, branchId: String(r.branch_id), deviceSerial: r.device_serial ?? null, mid: r.mid ?? null,
   merchantName: r.merchant_name ?? null, reqId: r.req_id ?? null, blocked: !!r.blocked_with_carrier, note: r.note ?? null, updatedAt: r.updated_at, updatedBy: r.updated_by ?? null,
 });
-export interface SerialQuery {
+interface SerialQuery {
   code?: MaterialCode;
   codes?: MaterialCode[];
   status?: SerialStatus | '';
@@ -366,7 +366,7 @@ export const kitReturn = (p: { device_serial: string; items: { code: MaterialCod
 export const kitReplace = (p: { device_serial: string; code: MaterialCode; old_serial?: string; old_result: 'RETURNED' | 'LOST' | 'FAULTY'; remark?: string; new_serial?: string; qty?: number }) =>
   rpc('admin_kit_replace', p);
 
-export interface AdminSimUpdatePayload {
+interface AdminSimUpdatePayload {
   serial: string;
   new_serial?: string;
   status?: SerialStatus;
@@ -394,12 +394,6 @@ export async function adminSimUpdate(p: AdminSimUpdatePayload): Promise<any> {
 
 export const placeName = (branchId: string, branches: { id: string; name: string }[]) =>
   branchId === '100' ? 'Head Office' : `${branchId} · ${branches.find((b) => b.id === branchId)?.name || 'Branch ' + branchId}`;
-
-export function prefetchSims(): void {
-  if (!isSupabaseConfigured) return;
-  void fetchSerialsPage({ code: 'SIM', status: '', page: 1, pageSize: 1000 }).catch(() => {});
-  void fetchSerialStatusCounts('SIM').catch(() => {});
-}
 
 /** Derive kit material items (batteries, adaptors, stands, docks) from active hardware devices. */
 export function deriveDeviceKitMaterials(devices: Device[], group?: DeviceGroup): MaterialSerial[] {

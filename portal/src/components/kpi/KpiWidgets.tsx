@@ -57,7 +57,7 @@ export const TaskPtsCell: React.FC<{
 TaskPtsCell.displayName = 'TaskPtsCell';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const KpiTooltipCategories: React.FC<{ row: any; isTasks: boolean }> = ({ row, isTasks }) => {
+const KpiTooltipCategories: React.FC<{ row: any; isTasks: boolean }> = ({ row, isTasks }) => {
   const fmt = (tasks: number, pts: number) => (isTasks ? `${fmtInt(tasks || 0)} tasks` : `${fmtPts(pts || 0)} pts`);
   const mvVal = isTasks ? (row.mvTasks ?? 0) : (row.mvPoints ?? 0);
   const boothVal = isTasks ? (row.boothTasks ?? 0) : (row.boothPoints ?? 0);
@@ -207,7 +207,7 @@ export const KpiChartsSkeleton: React.FC = () => (
   </section>
 );
 
-export const KPI_SKEL_WIDTHS = ['76%', '84%', '78%', '66%', '80%', '72%', '82%', '68%'] as const;
+const KPI_SKEL_WIDTHS = ['76%', '84%', '78%', '66%', '80%', '72%', '82%', '68%'] as const;
 
 export const KpiTableSkeleton: React.FC<{ rows?: number }> = ({ rows = 8 }) => (
   <div className="divide-y divide-slate-100 loading-in" role="status" aria-label="Loading performance rows">
@@ -388,7 +388,7 @@ export const SortableHeader: React.FC<{
  * small state); the page's category filter follows in a transition, so on a slow computer the highlight no longer waits for
  * every KPI table to redraw (~200 ms at 4x slower CPU before).
  */
-export type SubCatTabItem = { id: 'ALL' | KpiViewCategory; label: string; catStyle: { dot: string } | null; count: number };
+type SubCatTabItem = { id: 'ALL' | KpiViewCategory; label: string; catStyle: { dot: string } | null; count: number };
 export const SubCatCategoryTabs = React.memo(function SubCatCategoryTabs({ value, onChange, items }: {
   value: 'ALL' | KpiViewCategory;
   onChange: (next: 'ALL' | KpiViewCategory) => void;
@@ -439,17 +439,17 @@ export const SubCatCategoryTabs = React.memo(function SubCatCategoryTabs({ value
 export type InstantTabItem<T extends string> = { id: T; title?: string; render: (active: boolean) => React.ReactNode };
 /** Run `fn` once the browser has painted the next frame, so a highlight set just before shows first (the KPI page's
  *  own redraw is one long piece of work that cannot pause for a paint). */
-export function runAfterPaint(fn: () => void) {
+function runAfterPaint(fn: () => void) {
   if (typeof requestAnimationFrame !== 'function') { fn(); return; }
   requestAnimationFrame(() => fn());
 }
-export function useInstantValue<T>(value: T): [T, (v: T) => void] {
+function useInstantValue<T>(value: T): [T, (v: T) => void] {
   const [shown, setShown] = useState(value);
   const [seen, setSeen] = useState(value);
   if (seen !== value) { setSeen(value); setShown(value); }
   return [shown, setShown];
 }
-export function InstantPillTabsInner<T extends string>({ value, onChange, items, ariaLabel, trackCls, btnCls, layoutId, transition, trackRef }: {
+function InstantPillTabsInner<T extends string>({ value, onChange, items, ariaLabel, trackCls, btnCls, layoutId, transition, trackRef }: {
   value: T;
   onChange: (next: T) => void;
   items: InstantTabItem<T>[];

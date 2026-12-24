@@ -16,8 +16,8 @@ import {
 import { clearOnUserChange, cacheOwner, shareInflight, hasEarly, takeEarly } from '../utils/userScopedCache';
 
 /** Batch size and inter-batch delay for CSV / bulk device inserts (prevents connection pool exhaustion & payload timeouts). */
-export const CSV_BATCH_SIZE = 250;
-export const CSV_BATCH_DELAY_MS = 30;
+const CSV_BATCH_SIZE = 250;
+const CSV_BATCH_DELAY_MS = 30;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -26,11 +26,11 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Commas and brackets would split the filter, a trailing backslash makes the LIKE pattern invalid (the search then
  * fails with an error), and % * act as wildcards: all become a space, and repeated spaces are collapsed.
  */
-export function cleanSearchTerm(raw: string | null | undefined): string {
+function cleanSearchTerm(raw: string | null | undefined): string {
   return String(raw ?? '').replace(/[,()%*\\"]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export interface PaginatedResult<T> {
+interface PaginatedResult<T> {
   rows: T[];
   total: number;
   page: number;
@@ -501,7 +501,7 @@ const posBatteryMemCache = new Map<string, { data: PosBatterySummary; at: number
 const posBatteryInflight = new Map<string, Promise<PosBatterySummary | null>>();
 let posBatteryRpcSupported: boolean | null = null;
 
-export function clearPosBatterySummaryCache(): void {
+function clearPosBatterySummaryCache(): void {
   posBatteryMemCache.clear();
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -700,7 +700,7 @@ export async function fetchDevicesPageFromSupabase(
 }
 
 let configuringCache: Device[] | null = null;
-export function clearConfiguringCache(): void {
+function clearConfiguringCache(): void {
   configuringCache = null;
   clearFresh('devices:configuring');
 }
@@ -1236,7 +1236,7 @@ function friendlyDbError(msg: string, serial?: string): string {
   return msg;
 }
 
-export interface SaveResult {
+interface SaveResult {
   error: string;
   stale: boolean;
   versions: Map<string, number>;
@@ -1373,7 +1373,7 @@ export async function saveDevicesStrict(
 
 /** (22 Nov 2026) One problem the server found in an uploaded stock file. `row` is the 1-based position in the rows sent. */
 export interface StockBatchRowError { row: number; column: string; message: string }
-export interface StockBatchResult {
+interface StockBatchResult {
   ok: boolean;
   /** Set when the whole call failed (network, access, incomplete upload). Nothing was saved. */
   error?: string;
@@ -1597,22 +1597,6 @@ export async function deleteHistoricalMerchantsOnServer(
     if (aErr) console.warn('Merchant History delete: audit line not written', aErr.message);
   }
   return Array.from(gone);
-}
-
-/** Super Admin: delete all Merchant History records (Error-Only Logging). */
-export async function deleteAllHistoricalMerchantsOnServer(): Promise<string> {
-  if (!isSupabaseConfigured) return '';
-  try {
-    const { error } = await supabase.from('historical_merchants').delete().not('record_id', 'is', null);
-    if (error) {
-      throw error;
-    }
-    emitPortalSync(['requisitions'], { broadcast: true });
-    return '';
-  } catch (err) {
-    await reportCaughtError('deleteAllHistoricalMerchantsOnServer', err);
-    return err instanceof Error ? err.message : String((err as any)?.message || 'Network error');
-  }
 }
 
 export async function dispatchRequisitionOnServer(
@@ -1917,27 +1901,6 @@ export async function fetchFieldEventFull(id: number): Promise<FieldEvent | null
 /** True when the record was read for a list (its full entry not here yet). */
 export const isSlimFieldEvent = (e: FieldEvent | null | undefined): boolean => Boolean(e && e.payload && e.payload.__slim);
 
-/** Waiting records fetched with strict server-side limit() and range(offset, offset + limit - 1). */
-export async function fetchPendingFieldEvents(limit = 1000, offset = 0): Promise<FieldEvent[] | null> {
-  const safeLimit = Math.max(1, Math.min(limit, 1000));
-  const safeOffset = Math.max(0, offset);
-  try {
-    const { data, error } = await supabase
-      .from('field_events')
-      .select(FIELD_EVENT_COLUMNS)
-      .eq('status', 'PENDING')
-      .order('received_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
-    if (error) throw error;
-    return (data || []).map(mapFieldEvent);
-  } catch (err) {
-    await reportCaughtError('fetchPendingFieldEvents', err, { showPopup: false });
-    return null;
-  }
-}
-
 /**
  * Fetches every PENDING record across 1,000-row pages so >1,000 waiting items are never truncated.
  * Calls `onFirstPage` immediately once page 1 arrives, then fetches any remaining pages in parallel.
@@ -2138,20 +2101,6 @@ export async function fetchReviewedFieldEvents(
   }
 }
 
-export async function countPendingFieldEvents(): Promise<number | null> {
-  try {
-    const { count, error } = await supabase
-      .from('field_events')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'PENDING');
-    if (error) throw error;
-    return count || 0;
-  } catch (err) {
-    await reportCaughtError('countPendingFieldEvents', err, { showPopup: false });
-    return null;
-  }
-}
-
 let pendingGroupsRpcSupported: boolean | null = null;
 // (24 Dec 2026) the page opening, the branch list arriving and an approval ask for the same groups within a moment: they
 // share one read. Any change of the records empties it, so a count after a change always asks the database.
@@ -2299,7 +2248,7 @@ export interface MonthlyInstallSessionBucket {
   pendingSb: number;
 }
 
-export interface MonthlyInstallWindowTotals {
+interface MonthlyInstallWindowTotals {
   pos: number;
   sb: number;
   pendingTotal: number;
@@ -2544,7 +2493,7 @@ export function setCachedMonthlyInstallBuckets(
   } catch { /* ignore storage quota errors */ }
 }
 
-export function clearMonthlyInstallFieldEventsCache(): void {
+function clearMonthlyInstallFieldEventsCache(): void {
   fieldInstallsDeltaFrom = null;
   fieldInstallsCache = null;
   fieldInstallsCacheAt = 0;
@@ -2888,17 +2837,6 @@ export async function approveFieldEvent(
   }
 }
 
-export async function rejectFieldEvent(id: number, note: string): Promise<void> {
-  try {
-    const { error } = await supabase.rpc('field_reject', { p_id: id, p_note: note });
-    if (error) throw error;
-    emitPortalSync(['field', 'kpi'], { broadcast: true });
-  } catch (err) {
-    await reportCaughtError('rejectFieldEvent', err, { target: String(id) });
-    throw new Error(err instanceof Error ? err.message : String((err as any)?.message || err));
-  }
-}
-
 /* ---------------------------------------------------------------------------------------------------------------------
  * (28 Oct 2026) KHQR entries from the Merchant Visit phone app: New Installation and QR Replacement.
  * Written only by the phone app's server (qr_submit / qr_log_attempt); the dashboard reads them page by page (50 or
@@ -2971,7 +2909,7 @@ const qrColumns = () => (qrHasTag ? QR_COLUMNS + ',tag' : QR_COLUMNS);
 const isMissingTagCol = (err: any) => qrHasTag && /\btag\b/i.test(String(err?.message || '')) && (err?.code === '42703' || /does not exist|could not find/i.test(String(err?.message || '')));
 
 const num = (v: any): number | null => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
-export function mapQrEntry(r: any): QrEntry {
+function mapQrEntry(r: any): QrEntry {
   const attempts = Array.isArray(r.attempts) ? r.attempts : [];
   return {
     id: Number(r.id),
@@ -3012,8 +2950,8 @@ export function mapQrEntry(r: any): QrEntry {
 // ============================== PERMANENT DELETE (4 Nov 2026) ==============================
 // Phone App Review: a Super Admin deletes records for good. The server refuses approved POS / Sound Box records (they
 // changed the stock) and keeps the Record IDs so the Merchant Visit app never sends them again.
-export type PhoneRecordSource = 'FIELD' | 'KHQR' | 'KHQR_ATTEMPT' | 'CC' | 'VISIT';
-export interface PhoneDeleteResult {
+type PhoneRecordSource = 'FIELD' | 'KHQR' | 'KHQR_ATTEMPT' | 'CC' | 'VISIT';
+interface PhoneDeleteResult {
   deleted: number;
   refused: { id: number; record: string; why: string }[];
   notFound: number;

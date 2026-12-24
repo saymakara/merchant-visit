@@ -23,7 +23,7 @@ import {
   deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
 } from '../services/supabaseService';
 import {
-  clearKhqrCache, periodRange, attemptsKey, getCachedAttempts, setCachedAttempts, entriesKey, getCachedEntries, setCachedEntries, totalKey, getKnownTotal, setKnownTotal, getCachedSummary, setCachedSummary, getCachedHistory, setCachedHistory, afterKhqrPrefetch, hasCachedShared, getCachedShared, setCachedShared,
+  clearKhqrCache, periodRange, attemptsKey, getCachedAttempts, setCachedAttempts, entriesKey, getCachedEntries, setCachedEntries, totalKey, getKnownTotal, setKnownTotal, getCachedSummary, setCachedSummary, getCachedHistory, setCachedHistory, hasCachedShared, getCachedShared, setCachedShared,
 } from '../services/khqrCache';
 import { CopyableRecordId } from './CopyableRecordId';
 import { DeleteRecordsDialog, NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRecordsDialog';
@@ -185,7 +185,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     setCachedShared(fk, sm);
     if (sum) markFresh(fk);
   }, [from, to]);
-  useEffect(() => { afterKhqrPrefetch('stats', loadStats); }, [loadStats]);
+  useEffect(() => { void loadStats(); }, [loadStats]);
 
   const loadMonthHistory = useCallback(async (force = false) => {
     const kept = getCachedHistory();
@@ -193,7 +193,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     const hist = await fetchQrMonthHistory(1);
     if (hist) { setCachedHistory(hist.slice(0, 1)); setHistory(hist.slice(0, 1)); markFresh('qr:hist'); }
   }, []);
-  useEffect(() => { afterKhqrPrefetch('hist', loadMonthHistory); }, [loadMonthHistory]);
+  useEffect(() => { void loadMonthHistory(); }, [loadMonthHistory]);
 
   const reqSeq = useRef(0);
   const load = useCallback(async (force = false, silent = false) => {
@@ -226,7 +226,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       if (seq === reqSeq.current) setLoading(false);
     }
   }, [filters, page, pageSize]);
-  useEffect(() => { afterKhqrPrefetch('entries', load); }, [load]);   // (25 Nov 2026) a read already on its way is waited for, not repeated
+  useEffect(() => { void load(); }, [load]);
 
   // Live: new entries are announced (the list does not jump while someone reads it) – "Show" loads them.
   // (20 Nov 2026) The figures (summary, same MID by 2+ staff, this month) are worked out again at most once a minute
@@ -964,7 +964,7 @@ const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string
 };
 
 /* (7 Nov 2026) Edit: the merchant, MID, type and place of a KHQR entry (the scanned QR themselves stay as scanned). */
-export function qrEditFields(e: QrEntry): EditField[] {
+function qrEditFields(e: QrEntry): EditField[] {
   return [
     { key: 'activity', label: 'Type', value: e.activity, options: ['NEW_INSTALLATION', 'QR_REPLACEMENT'], hint: 'NEW_INSTALLATION = New Installation · QR_REPLACEMENT = QR Replacement' },
     { key: 'merchant_name', label: 'Merchant name', value: e.merchantName },

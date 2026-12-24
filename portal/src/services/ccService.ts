@@ -65,7 +65,7 @@ export interface CcCounts {
   pendingAll: number;
   waitingDocs?: number;
 }
-export interface CcQuery { from: string | null; to: string | null; review?: CcFilter | ''; region?: FieldScope; branchId?: string; search?: string; page: number; pageSize: number }
+interface CcQuery { from: string | null; to: string | null; review?: CcFilter | ''; region?: FieldScope; branchId?: string; search?: string; page: number; pageSize: number }
 
 const map = (r: any): CcEntry => ({
   id: Number(r.id), recordId: r.record_id, requestType: r.request_type || '', cardStatus: r.card_status ?? null, failReason: r.fail_reason ?? null,
@@ -181,28 +181,7 @@ export function patchCachedCcEntry(recordId: string, next: Partial<CcEntry>): vo
     }
   });
 }
-export function clearCcCache(): void { listCache.clear(); countsCache.clear(); born.clear(); lastPrefetch = 0; }
+export function clearCcCache(): void { listCache.clear(); countsCache.clear(); born.clear(); }
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
-export function markCcStale(): void { born.clear(); lastPrefetch = 0; }
+function markCcStale(): void { born.clear(); }
 registerPortalCacheInvalidator(['cc'], markCcStale);
-
-/** Warms the default Credit Card view (all time, all entries, page 1) and counts in the background so opening the tab is 0ms. */
-let inflightPrefetch: Promise<CcCounts | null> | null = null;
-let lastPrefetch = 0;
-export function prefetchCc(force = false): Promise<CcCounts | null> {
-  if (inflightPrefetch) return inflightPrefetch;
-  if (!force && Date.now() - lastPrefetch < 300_000 && countsCache.has('|')) {
-    return Promise.resolve(countsCache.get('|') || null);
-  }
-  const q: CcQuery = { from: null, to: null, review: '', branchId: '', search: '', page: 1, pageSize: 50 };
-  inflightPrefetch = Promise.all([
-    fetchCcCounts(null, null, force ? 0 : 120_000).catch(() => null),
-    fetchCcList(q, force ? 0 : 120_000).catch(() => null),
-  ]).then(([c]) => {
-    lastPrefetch = Date.now();
-    return c;
-  }).finally(() => {
-    inflightPrefetch = null;
-  });
-  return inflightPrefetch;
-}

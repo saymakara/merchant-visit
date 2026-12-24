@@ -63,7 +63,7 @@ export interface PerfHours { cur: Array<{ h: number; n: number }>; prev: Array<{
 export const fetchPerfHours = (r: PerfReport) => call<PerfHours>('perf_hours', { p: { ...r.period, staff_ids: r.staff.map((s) => s.id) } });
 
 /** The lines of the report, by section, as the app's message (Style A). sub: counted inside another line, not in the total. */
-export type PerfLine = { k: PerfKey; label: string; sub?: boolean };
+type PerfLine = { k: PerfKey; label: string; sub?: boolean };
 /** total: the keys of the section's own figure (default: its lines that are not sub). mv: the Merchant Visit activities come first. */
 export const PERF_SECTIONS: Array<{ title: string; short: string; lines: PerfLine[]; total?: PerfKey[]; mv?: boolean }> = [
   { title: 'POS Terminal Operation', short: 'POS Terminal', lines: [

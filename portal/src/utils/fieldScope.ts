@@ -4,7 +4,7 @@ import { extractEmpIdFromName, getStaffAliases, normalizeStaffName } from './sta
 export type FieldScope = 'PHNOM_PENH' | 'REGIONAL' | 'ALL';
 
 /** Explicit Phnom Penh Branch Codes (100 Head Office incl. Special Shift + 101..135 incl. GDT + 801 Central Market). */
-export const PHNOM_PENH_BRANCH_CODES = new Set([
+const PHNOM_PENH_BRANCH_CODES = new Set([
   '100', '101', '102', '103', '104', '105', '106', '107', '108', '109',
   '110', '111', '112', '113', '114', '115', '116', '117', '118', '119',
   '120', '121', '122', '123', '124', '125', '126', '127', '128', '129',
@@ -13,14 +13,14 @@ export const PHNOM_PENH_BRANCH_CODES = new Set([
 export const PHNOM_PENH_BRANCH_CODE_LIST: readonly string[] = Array.from(PHNOM_PENH_BRANCH_CODES);
 
 /** Explicit Provincial / Regional keywords that must NEVER pass when querying Phnom Penh Staff only. */
-export const REGIONAL_KEYWORD_REGEX =
+const REGIONAL_KEYWORD_REGEX =
   /province|provincial|regional|district|krong|sihanouk|kampong|kompong|takeo|takéo|kampot|kep|siem\s*reap|battambang|kandal|ta\s*khmau|poipet|banteay|svay\s*rieng|ba\s*vet|prey\s*veng|kratie|ratanakiri|mondulkiri|pursat|koh\s*kong|pailin|oddar|preah\s*vihear|stung\s*treng|tbong|suong|bati|angkor\s*chey|kiri\s*vong|chbar\s*mon|moung\s*russei|kamrieng|peam|memot|snoul|skun|prey\s*nob|sre\s*ambel|tram\s*kak|kiri\s*rom|odongk|basedth|chhuk|kampong\s*trach|banteay\s*meas/i;
 
 /** Positive Phnom Penh branch name patterns when no numeric code is present. */
-export const PHNOM_PENH_NAME_REGEX =
+const PHNOM_PENH_NAME_REGEX =
   /phnom\s*penh|head\s*office|\bhq\b|gdt\s*branch|borei\s*keyla|mao\s*tse\s*toung|stade\s*chas|tuek\s*thla|tek\s*thla|toul\s*kork|tuol\s*kork|central\s*branch|central\s*market|stung\s*mean\s*chey|stueng\s*mean\s*chey|independent\s*monument|independence\s*monument|chbar\s*ampov|chaom\s*chau|choam\s*chao|samdach\s*sothearos|sothearos|ou\s*baek\s*k|obek\s*kaom|saensokh|sen\s*sok|russey\s*keo|russei\s*keo|phsar\s*derm\s*thkov|ph?sar\s*d(a|e)?e?u?r?m\s*th?kov|special\s*shift|psar\s*ដើមថ្កូវ|santhor\s*mok|chamkar\s*doung|chraoy\s*changvar|chroy\s*changvar|samdach\s*monireth|monireth|mittapheap|boeng\s*trabaek|boeng\s*trabek|samraong\s*kraom|grand\s*phnom\s*penh|praek\s*pnov|prek\s*pnov|kamboul|kambol|chamkar\s*mon|nirouth|niroth|bkk|daun\s*penh|7\s*makara|prampir\s*makara|dangkao|mean\s*chey|por\s*senchey|pur\s*senchey|chbar\s*ampov/i;
 
-export interface FieldScopeTarget {
+interface FieldScopeTarget {
   branchId?: string | null;
   branchText?: string | null;
   staffId?: string | null;
@@ -185,9 +185,9 @@ export function getControlledBranches(
   });
 }
 
-export const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
+const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
 
-export function loadStaffLocationOverrides(): Record<string, string> {
+function loadStaffLocationOverrides(): Record<string, string> {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STAFF_LOCATION_KEY) : null;
     if (!raw) return {};
@@ -198,7 +198,7 @@ export function loadStaffLocationOverrides(): Record<string, string> {
   }
 }
 
-export interface DirectoryStaffLike {
+interface DirectoryStaffLike {
   empId: string;
   name: string;
   branchId: string;
@@ -209,12 +209,12 @@ export interface DirectoryStaffLike {
 const SYSTEM_PLACEHOLDER_STAFF_RE =
   /^(?:-|—|unassigned|n\/?a|none|null|unknown|system|system\s*admin|admin|hq|head\s*office|branch\s*staff|assigned\s*branch\s*staff|staff)$/i;
 
-export function isSystemPlaceholderStaff(raw?: string | null): boolean {
+function isSystemPlaceholderStaff(raw?: string | null): boolean {
   const s = String(raw || '').trim();
   return !s || SYSTEM_PLACEHOLDER_STAFF_RE.test(s);
 }
 
-export interface PpDirectoryMemberRef {
+interface PpDirectoryMemberRef {
   empId: string;
   name: string;
   branchId: string;
@@ -223,7 +223,7 @@ export interface PpDirectoryMemberRef {
 }
 
 /** (2 Dec 2026) A Merchant Visit staff member (Staff tab), for the Dashboard / KPI scope */
-export interface MvStaffLike {
+interface MvStaffLike {
   staffId: string;
   name: string;
   branchId: string;
@@ -235,7 +235,7 @@ export interface MvStaffLike {
 /** (2 Dec 2026) which staff a screen shows: Phnom Penh (the stock screens), Regional, or both (Dashboard "All") */
 export type StaffRegionScope = 'PHNOM_PENH' | 'REGIONAL' | 'ALL';
 
-export interface PpDirectoryScope {
+interface PpDirectoryScope {
   hasDirectory: boolean;
   eligibleEmpIds: Set<string>;
   eligibleNames: Set<string>;
@@ -262,7 +262,7 @@ export interface PpDirectoryScope {
  * Stock Requests, Branch Codes). Phone App Review deliberately stays independent.
  */
 /** (03 Dec 2026) Branch id / code -> branch, for the region rule below. */
-export function branchLookup(branches: Branch[]): Map<string, Branch> {
+function branchLookup(branches: Branch[]): Map<string, Branch> {
   const m = new Map<string, Branch>();
   branches.forEach((b) => {
     if (b.id) m.set(String(b.id).trim(), b);
@@ -278,7 +278,7 @@ export function branchLookup(branches: Branch[]): Map<string, Branch> {
  * else the staff form's Location (anything but Phnom Penh / Head Office = Regional).
  * `mvRegion` keys are lower-case Employee IDs.
  */
-export function isRegionalStaff(
+function isRegionalStaff(
   empId: string,
   branchId: string,
   location: string,

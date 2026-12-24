@@ -25,7 +25,7 @@ import {
 import { Branch, Device, UserRole } from '../types';
 import { MaterialSerial, SerialStatus, materialByCode, materialName, placeName } from '../services/materialsService';
 
-export interface ManageMaterialModalProps {
+interface ManageMaterialModalProps {
   item: MaterialSerial | null;
   isOpen: boolean;
   onClose: () => void;

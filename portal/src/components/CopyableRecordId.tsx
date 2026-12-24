@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 
-export interface CopyableRecordIdProps {
+interface CopyableRecordIdProps {
   id: string;
   label?: string;
   title?: string;
