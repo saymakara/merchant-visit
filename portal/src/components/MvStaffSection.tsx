@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
 import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import { KPI_LEVEL_LABEL } from '../utils/kpiManagementUtils';
-import { KpiRoleBadges, LEVEL_RANK, MvKpiRoleDialog, TelegramTag, useKpiRoles } from './MvKpiRole';
+import { KpiRoleBadges, LEVEL_RANK, MvKpiRoleDialog, useKpiRoles } from './MvKpiRole';
 import {
   PillMotion,
   CAPSULE_TRACK_COMPACT_CLS,
@@ -110,6 +110,7 @@ export const MvStaffSection: React.FC<{
   const { sorted, sort, toggle } = useSort<MvStaff>(matched, {
     id: (s) => s.staffId,
     name: (s) => s.name,
+    telegram: (s) => s.telegram || '',
     branch: (s) => branchName.get(s.branchId) || s.branchText,
     // Management first, then Team leads, then frontline staff
     kpi: (s) => LEVEL_RANK[levelOf(s.staffId)] * 2 + (teamLeadOf(s.staffId) ? 0 : 1),
@@ -332,12 +333,13 @@ export const MvStaffSection: React.FC<{
       </div>
 
       <div className="overflow-x-auto">
-        <table className={`w-full text-left border-collapse min-w-[860px] text-[12.5px]`}>
+        <table className={`w-full text-left border-collapse min-w-[1020px] text-[12.5px]`}>
           <thead>
             <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
               <th className="px-3 py-2.5 w-12 text-center">No.</th>
               <SortTh k="id" sort={sort} onSort={toggle} className="px-3 py-2.5">Staff ID</SortTh>
               <SortTh k="name" sort={sort} onSort={toggle} className="px-3 py-2.5">Name</SortTh>
+              <SortTh k="telegram" sort={sort} onSort={toggle} className="px-3 py-2.5">Telegram</SortTh>
               <SortTh k="branch" sort={sort} onSort={toggle} className="px-3 py-2.5">Branch</SortTh>
               <SortTh k="kpi" sort={sort} onSort={toggle} className="px-3 py-2.5">KPI Role</SortTh>
               <th className="px-3 py-2.5">Access</th>
@@ -350,11 +352,9 @@ export const MvStaffSection: React.FC<{
               <tr key={s.staffId} className={`hover:bg-slate-50/70 ${s.inSheet ? '' : 'opacity-55'}`} data-mv-staff-row={s.staffId}>
                 <td className="px-3 py-2 text-center font-figure tabular-nums text-slate-400" data-mv-staff-no>{pg.start + i + 1}</td>
                 <td className="px-3 py-2 font-figure tabular-nums text-slate-700">{s.staffId}</td>
-                <td className="px-3 py-2 text-slate-900">
-                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span>{s.name || '—'}</span>
-                    {s.telegram && <TelegramTag handle={s.telegram} />}
-                  </span>
+                <td className="px-3 py-2 text-slate-900">{s.name || '—'}</td>
+                <td className="px-3 py-2 text-slate-600 whitespace-nowrap" data-mv-telegram>
+                  {s.telegram ? `@${s.telegram}` : <span className="text-slate-300">—</span>}
                 </td>
                 <td className="px-3 py-2 text-slate-700">
                   {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
@@ -408,7 +408,7 @@ export const MvStaffSection: React.FC<{
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-3 py-8 text-center text-xs text-slate-500">
+                <td colSpan={9} className="px-3 py-8 text-center text-xs text-slate-500">
                   {all.length === 0 ? 'No Merchant Visit staff yet. Press "Sync from Merchant Visit".' : 'No staff match these filters.'}
                 </td>
               </tr>

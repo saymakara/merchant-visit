@@ -471,7 +471,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
             }`}
           >
             <colgroup>
-              <col className="w-[46px]" />
+              <col className="w-[54px]" />
               <col className="w-[144px]" />
               {serverMode && <col className="w-[192px]" />}
               {serverMode && <col className="w-[114px]" />}

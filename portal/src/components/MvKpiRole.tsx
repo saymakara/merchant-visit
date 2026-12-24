@@ -84,13 +84,6 @@ export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamL
   </span>
 );
 
-export const TelegramTag: React.FC<{ handle: string }> = ({ handle }) => (
-  <span title="Telegram handle: @mention in push messages" data-mv-telegram
-    className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
-    @{handle}
-  </span>
-);
-
 /** Edit KPI role + Telegram of one Merchant Visit staff member (Admin) */
 export const MvKpiRoleDialog: React.FC<{
   staff: MvStaff;

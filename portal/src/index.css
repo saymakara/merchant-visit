@@ -861,6 +861,18 @@ table thead th {
 }
 table thead th.col-no { width: 52px; text-align: center; }
 
+/* (24 Dec 2026) One column spacing for every table: 12px each side of a cell, 16px at the outer edges, the same in the
+   heading and the rows, so text always starts under its heading. Not for the dense KPI matrix, Top 10 and Branch Codes
+   tables (own fitted widths below), full-width cells (colspan) and indented sub-rows (pl-7, pl-9). */
+table:not(.kpi-matrix-table, .top10-table, .branches-table) > :is(tbody, tfoot) > tr > :is(td, th):not([colspan], .pl-7, .pl-9) {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+table:not(.kpi-matrix-table, .top10-table, .branches-table) > thead > tr > th:first-child { padding-left: 16px !important; }
+table:not(.kpi-matrix-table, .top10-table, .branches-table) > thead > tr > th:last-child { padding-right: 16px !important; }
+table:not(.kpi-matrix-table, .top10-table, .branches-table) > :is(tbody, tfoot) > tr > :is(td, th):first-child:not([colspan], .pl-7, .pl-9) { padding-left: 16px; }
+table:not(.kpi-matrix-table, .top10-table, .branches-table) > :is(tbody, tfoot) > tr > :is(td, th):last-child:not([colspan]) { padding-right: 16px; }
+
 /* Clean & Readable KPI Daily Matrix Table Header & Cells */
 .kpi-matrix-table thead th {
   padding: 8px 6px !important;
@@ -907,6 +919,7 @@ table thead th.col-no { width: 52px; text-align: center; }
   letter-spacing: 0.015em !important;
   box-sizing: border-box !important;
 }
+.top10-table tbody td { padding-left: 7px; padding-right: 7px; }   /* as the headings */
 .top10-table thead th:first-child,
 .top10-table tbody td:first-child {
   padding-left: 10px !important;
@@ -944,18 +957,18 @@ table thead th.col-no { width: 52px; text-align: center; }
 
 /* Crisp uniform column padding & single-line scannability for Audit Trail Table */
 .audit-table thead th {
-  padding: 9px 10px !important;
+  padding: 9px 12px !important;
   font-size: 10.5px !important;
   letter-spacing: 0.03em !important;
   box-sizing: border-box !important;
 }
 .audit-table tbody td {
-  padding: 9px 10px !important;
+  padding: 9px 12px !important;
   box-sizing: border-box !important;
 }
 .audit-table thead th:first-child,
 .audit-table tbody td:first-child {
-  padding-left: 12px !important;
+  padding-left: 16px !important;
 }
 .audit-table thead th:last-child,
 .audit-table tbody td:last-child {
