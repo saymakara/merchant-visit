@@ -474,17 +474,17 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
 
   const Cnt: React.FC<{ c: KrpCounts }> = ({ c }) => (
     <>
-      <td className={`${td} text-right tabular-nums font-semibold`}>{c.visited}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.replaced}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.good}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.new}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.competitor}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.issue}</td>
-      <td className={`${td} text-right tabular-nums`}>{c.declined}</td>
+      <td className={`${td} text-center tabular-nums font-semibold`}>{c.visited}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.replaced}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.good}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.new}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.competitor}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.issue}</td>
+      <td className={`${td} text-center tabular-nums`}>{c.declined}</td>
     </>
   );
   const CntHead = () => (
-    <>{['Visited', 'Replaced', 'Good QR', 'New QR', 'Competitor', 'KHQR Issue', 'Declined'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}</>
+    <>{['Visited', 'Replaced', 'Good QR', 'New QR', 'Competitor', 'KHQR Issue', 'Declined'].map((h) => <th key={h} className={`${th} text-center`}>{h}</th>)}</>
   );
 
   return (
@@ -619,13 +619,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             {!chart.length && <p className={`text-sm text-center ${muted}`}>{loading ? 'Loading…' : 'No scheduled markets yet. Add markets and a schedule to see results.'}</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead><tr><th className={th}>Outcome / Category</th><th className={`${th} text-right`}>Count</th><th className={`${th} text-right`}>Share of visited</th></tr></thead>
+                <thead><tr><th className={th}>Outcome / Category</th><th className={`${th} text-center`}>Count</th><th className={`${th} text-center`}>Share of visited</th></tr></thead>
                 <tbody>
                   {KRP_OUTCOMES.map((o) => (
                     <tr key={o.k} className={rowLine}>
                       <td className={td}>{o.label}</td>
-                      <td className={`${td} text-right tabular-nums`}>{(totals[o.k] || 0).toLocaleString()}</td>
-                      <td className={`${td} text-right tabular-nums ${muted}`}>{totals.visited ? pct((totals[o.k] || 0) / totals.visited) : '—'}</td>
+                      <td className={`${td} text-center tabular-nums`}>{(totals[o.k] || 0).toLocaleString()}</td>
+                      <td className={`${td} text-center tabular-nums ${muted}`}>{totals.visited ? pct((totals[o.k] || 0) / totals.visited) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -639,30 +639,30 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={`${th} text-right`}>No.</th><th className={th}>Market</th><th className={th}>Type</th><th className={th}>Tag</th><th className={th}>Nearest Branch</th><th className={th}>Status</th><th className={th}>Dates</th>
-                  <th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Estimate</th>{areaOf && ['Merchants in Area', 'Tasks in Area', 'To Review'].map((h) => <th key={h} className={thc}>{h}</th>)}<CntHead /><th className={`${th} text-right`}>Coverage</th>{canEdit && <th className={th} />}
+                  <th className={`${th} text-center`}>No.</th><th className={th}>Market</th><th className={thc}>Type</th><th className={thc}>Tag</th><th className={th}>Nearest Branch</th><th className={thc}>Status</th><th className={thc}>Dates</th>
+                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th>{areaOf && ['Merchants in Area', 'Tasks in Area', 'To Review'].map((h) => <th key={h} className={thc}>{h}</th>)}<CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={th} />}
                 </tr></thead>
                 <tbody>
                   {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
                     <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
-                      <td className={`${td} text-right tabular-nums ${muted}`}>{marketsPg.start + i + 1}</td>
+                      <td className={`${td} text-center tabular-nums ${muted}`}>{marketsPg.start + i + 1}</td>
                       <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
-                      <td className={`${td} text-xs`}>{m.market_type || '—'}</td>
-                      <td className={`${td} font-mono text-xs`}>{m.tag}</td>
+                      <td className={`${td} text-center text-xs`}>{m.market_type || '—'}</td>
+                      <td className={`${td} text-center font-mono text-xs`}>{m.tag}</td>
                       <td className={td}>{m.branch_name || '—'}{m.branch_code ? <span className={`text-[11px] ${muted}`}> ({m.branch_code})</span> : null}</td>
-                      <td className={td}><span className={statusPill(m.status)}>{m.status}</span>{m.zone_lead && <div className={`text-[11px] ${muted}`}>{m.zone_lead}</div>}</td>
-                      <td className={`${td} text-xs`}>{m.start ? rangeLong(m.start, m.end || m.start) : '—'}</td>
-                      <td className={`${td} text-right tabular-nums`}>{m.staff}</td>
-                      <td className={`${td} text-right tabular-nums`}>{m.estimate ?? '—'}</td>
+                      <td className={`${td} text-center`}><span className={statusPill(m.status)}>{m.status}</span>{m.zone_lead && <div className={`text-[11px] ${muted}`}>{m.zone_lead}</div>}</td>
+                      <td className={`${td} text-center text-xs`}>{m.start ? rangeLong(m.start, m.end || m.start) : '—'}</td>
+                      <td className={`${td} text-center tabular-nums`}>{m.staff}</td>
+                      <td className={`${td} text-center tabular-nums`}>{m.estimate ?? '—'}</td>
                       {areaOf && ((a) => (a?.ring
                         ? <>
                           <td className={`${td} text-center tabular-nums font-semibold`}>{a.merchants.toLocaleString()}</td>
                           <td className={`${td} text-center tabular-nums`}><button type="button" className="underline underline-offset-2 cursor-pointer" aria-label={`View entries in ${m.name}`} onClick={() => setAreaView({ market: a, first: 'in' })}>{a.tasks.toLocaleString()}</button></td>
                           <td className={`${td} text-center tabular-nums`}>{a.near + a.check ? <button type="button" className="underline underline-offset-2 cursor-pointer" aria-label={`Review entries of ${m.name}`} onClick={() => setAreaView({ market: a, first: a.near ? 'near' : 'check' })}>{(a.near + a.check).toLocaleString()}</button> : 0}</td>
                         </>
-                        : <td colSpan={3} className={`${td} text-center text-xs ${muted}`}>{m.active ? 'No coordinates yet' : '—'}</td>))(areaOf.get(m.id))}
+                        : ['—', m.active ? 'No coordinates yet' : '—', '—'].map((t, k) => <td key={k} className={`${td} text-center text-xs ${muted}`}>{t}</td>)))(areaOf.get(m.id))}
                       <Cnt c={m} />
-                      <td className={`${td} text-right tabular-nums font-semibold`}>{pct(krpCoverage(m, m.estimate))}</td>
+                      <td className={`${td} text-center tabular-nums font-semibold`}>{pct(krpCoverage(m, m.estimate))}</td>
                       {canEdit && (
                         <td className={td}>
                           <button type="button" aria-label={`Edit ${m.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
@@ -738,12 +738,12 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
           <div className="flex flex-col">
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead><tr><th className={th}>Branch (Staff Directory)</th><th className={th}>Zone Lead</th><th className={`${th} text-right`}>Staff</th><th className={`${th} text-right`}>Markets</th><CntHead /></tr></thead>
+                <thead><tr><th className={th}>Branch (Staff Directory)</th><th className={th}>Zone Lead</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Markets</th><CntHead /></tr></thead>
                 <tbody>
                   {branches.slice(branchPg.start, branchPg.drawEnd).map((b) => (
                     <tr key={b.branch} className={rowLine}>
                       <td className={`${td} font-medium`}>{b.branch}</td><td className={td}>{b.zone_lead || '—'}</td>
-                      <td className={`${td} text-right tabular-nums`}>{b.staff}</td><td className={`${td} text-right tabular-nums`}>{b.markets}</td><Cnt c={b} />
+                      <td className={`${td} text-center tabular-nums`}>{b.staff}</td><td className={`${td} text-center tabular-nums`}>{b.markets}</td><Cnt c={b} />
                     </tr>
                   ))}
                   {!branches.length && <tr><td colSpan={11} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results yet.'}</td></tr>}
