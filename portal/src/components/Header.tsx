@@ -55,6 +55,7 @@ import {
   Trophy,
   Briefcase,
   BarChart3,
+  Map as MapIcon,
   MapPinned,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
@@ -147,6 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           ? [
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
               { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined },
+              { id: 'market_map', label: 'Market Map', icon: MapIcon },
             ]
           : []),
         {
