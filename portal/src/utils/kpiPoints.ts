@@ -166,3 +166,47 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     totalPoints,
   };
 }
+
+export type ChannelId = 'khqr' | 'sb' | 'pos' | 'mv' | 'cc';
+export interface ChannelPart { code: string; label: string; count: number; sharePct: number }
+
+const CATEGORY_CHANNEL: Record<string, ChannelId> = { 'POS Terminal': 'pos', 'Sound Box': 'sb', 'Credit Card': 'cc', KHQR: 'khqr', 'Merchant Visit': 'mv' };
+const PREFIX_CHANNEL: [string, ChannelId][] = [['MV_', 'mv'], ['POS_', 'pos'], ['SB_', 'sb'], ['CC_', 'cc'], ['KHQR_', 'khqr']];
+/** the task types counted in their own field: [channel, field, rule code, name]; the ones marked true give way to `extra` */
+const DIRECT: [ChannelId, keyof KpiRawCounts, string, string, boolean?][] = [
+  ['pos', 'posInstall', 'POS_INSTALL', 'POS New Installation'], ['pos', 'posReplace', 'POS_REPLACE', 'POS Replacement'], ['pos', 'posBattery', 'POS_BATTERY', 'POS Battery Replacement'],
+  ['pos', 'posMaint', 'POS_MAINT', 'POS Operational Support', true], ['pos', 'posInactive', 'POS_INACTIVE', 'POS In-Active Maintenance', true], ['pos', 'posReturn', 'POS_RETURN', 'POS Return & Terminate', true],
+  ['pos', 'posAdaptor', 'POS_ADAPTOR', 'POS AC Adaptor Delivery', true], ['pos', 'posStand', 'POS_STAND', 'POS Stand Setup', true], ['pos', 'posDock', 'POS_DOCK', 'Charging Dock Installation', true],
+  ['sb', 'sbInstall', 'SB_INSTALL', 'Sound Box New Installation'], ['sb', 'sbReplace', 'SB_REPLACE', 'Sound Box Replacement'], ['sb', 'sbMaint', 'SB_MAINT', 'Sound Box Operational Support'],
+  ['sb', 'sbReturn', 'SB_RETURN', 'Sound Box Return / Recovery'], ['sb', 'sbAdaptor', 'SB_ADAPTOR', 'Sound Box AC Adaptor Delivery', true],
+  ['khqr', 'khqrInstall', 'KHQR_INSTALL', 'KHQR New Installation'], ['khqr', 'khqrReplace', 'KHQR_REPLACE', 'KHQR Replacement'],
+  ['cc', 'ccPrimary', 'CC_PRIMARY', 'Primary Credit Card'], ['cc', 'ccSupp', 'CC_SUPP', 'Supplementary Card'],
+];
+
+/** (25 Dec 2026) Channel Mix: the sub-categories inside each channel, largest first. Counted exactly as computeKpiPoints
+ *  counts the channel, so the parts always add up to the channel's tasks, and the shares to 100%. */
+export function channelParts(c: KpiRawCounts, ruleMap: Map<string, KpiPointRule>): Record<ChannelId, ChannelPart[]> {
+  const out: Record<ChannelId, Map<string, ChannelPart>> = { khqr: new Map(), sb: new Map(), pos: new Map(), mv: new Map(), cc: new Map() };
+  const add = (ch: ChannelId, code: string, count: number, name?: string) => {
+    if (!count) return;
+    const had = out[ch].get(code);
+    if (had) had.count += count;
+    else out[ch].set(code, { code, count, sharePct: 0, label: ruleMap.get(code)?.subCategory || name || code.replace(/^(MV|POS|SB|CC|KHQR)_/, '').replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase()) });
+  };
+  for (const [ch, field, code, name, yields] of DIRECT) if (!yields || !c.extra?.[code]) add(ch, code, Number(c[field]) || 0, name);
+  for (const [code, raw] of Object.entries(c.extra || {})) {
+    const rule = ruleMap.get(code);
+    const ch = isBoothEventCode(code) ? 'mv' : rule?.active ? CATEGORY_CHANNEL[rule.category] : PREFIX_CHANNEL.find(([p]) => code.startsWith(p))?.[1];
+    if (ch) add(ch, code, Number(raw) || 0);
+  }
+  const list = (m: Map<string, ChannelPart>) => {
+    const parts = [...m.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)), total = parts.reduce((n, p) => n + p.count, 0);
+    // tenths of a percent, the remainder to the largest fractions: the shares shown add up to 100.0
+    const tenths = parts.map((p) => (p.count / total) * 1000), low = tenths.map(Math.floor);
+    let left = 1000 - low.reduce((n, v) => n + v, 0);
+    tenths.map((v, i) => ({ i, f: v - low[i] })).sort((a, b) => b.f - a.f).forEach(({ i }) => { if (left-- > 0) low[i]++; });
+    parts.forEach((p, i) => { p.sharePct = low[i] / 10; });
+    return parts;
+  };
+  return { khqr: list(out.khqr), sb: list(out.sb), pos: list(out.pos), mv: list(out.mv), cc: list(out.cc) };
+}
