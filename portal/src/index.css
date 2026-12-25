@@ -1748,3 +1748,16 @@ tbody > tr {
 /* (18 Dec 2026) Performance Report: thin loading bar while new results load over the old ones */
 @keyframes perfbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .animate-\[perfbar_1\.1s_ease-in-out_infinite\] { animation: none; } }
+
+/* (25 Dec 2026) Market Map */
+.mm-map { font-family: inherit; background: #eef0ec; }
+.mm-adding, .mm-adding .leaflet-interactive { cursor: crosshair; }
+.leaflet-tooltip.mm-label { animation: none !important; background: #fff; border: 1px solid #0f766e; border-radius: 999px; color: #134e4a; font-weight: 600; font-size: 12px; padding: 2px 10px; box-shadow: none; opacity: .94 !important; }
+.leaflet-tooltip.mm-label::before { display: none; }
+.leaflet-tooltip.mm-label.mm-on { background: #17558a; border-color: #17558a; color: #fff; }
+.mm-label b { margin-left: 5px; }
+.leaflet-marker-icon.mm-group { display: flex; align-items: center; justify-content: center; border-radius: 999px; background: #d3e0ebe6; border: 2px solid #fff; color: #17405f; font-size: 11.5px; font-weight: 700; }
+.mm-corner { background: #fff; border: 3px solid #17558a; border-radius: 4px; }
+.mm-corner.mm-picked { background: #f5b942; }
+.mm-corner.mm-close { background: #0f766e; border-color: #fff; box-shadow: 0 0 0 2px #0f766e; border-radius: 999px; }
+.mm-mid { background: #fff; border: 2px solid #17558a; border-radius: 999px; opacity: .8; }

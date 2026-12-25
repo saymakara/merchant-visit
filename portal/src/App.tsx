@@ -109,7 +109,7 @@ import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerSt
 import {
   isNetworkFailure, prefetchTabs, InventoryTab, ProductStockPage, WorkflowModal, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
-  SimCardTab, MerchantVisitTab, PerformanceReportTab, KhqrRefreshmentTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
+  SimCardTab, MerchantVisitTab, PerformanceReportTab, KhqrRefreshmentTab, MarketMapTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
   DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad,
   STORAGE_KEY_DEVICES, STORAGE_KEY_REQS, STORAGE_KEY_BRANCHES, STORAGE_KEY_USERS, STORAGE_KEY_LOGS,
@@ -1510,7 +1510,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
       triggerToast('Access Restricted: Settings is only accessible by Super Admin.');
       return;
     }
-    if ((tabId === 'performance_report' || tabId === 'khqr_refreshment') && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+    if ((tabId === 'performance_report' || tabId === 'khqr_refreshment' || tabId === 'market_map') && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
       triggerToast('Access Restricted: this page is only for Admin HQ and Super Admin.');   // (18 Dec 2026)
       return;
     }
@@ -1543,7 +1543,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
   useEffect(() => {
     if ((activeTab === 'settings' || activeTab === 'brand_logo') && role !== 'SUPER_ADMIN') {
       setActiveTabRaw('dashboard');
-    } else if ((activeTab === 'performance_report' || activeTab === 'khqr_refreshment') && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+    } else if ((activeTab === 'performance_report' || activeTab === 'khqr_refreshment' || activeTab === 'market_map') && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
       setActiveTabRaw('dashboard');                                       // (18 Dec 2026) Admin HQ / Super Admin pages
     } else if (activeTab === 'brand_logo') {
       setSettingsSubTab('brand_logo');
@@ -5479,6 +5479,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     <KhqrRefreshmentTab role={role} theme={theme} triggerToast={triggerToast} openTab={krpOpen} onSeen={seenTeamRequests}
                       newRequests={{ market: newTeamRequests.filter((r) => r.kind === 'market').length, booth: newTeamRequests.filter((r) => r.kind === 'booth').length }} />
                   )}
+                  {shownTab === 'market_map' && isSupabaseConfigured && <MarketMapTab role={role} triggerToast={triggerToast} />}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
                     <BackOfficeKpiTab
                       role={role}

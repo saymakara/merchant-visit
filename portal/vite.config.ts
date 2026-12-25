@@ -44,7 +44,7 @@ export default defineConfig(() => {
       modulePreload: {
         resolveDependencies: (_filename, deps) => {
           // Keep heavy vendor-charts on-demand so initial entry avoids downloading the 401kB Recharts bundle upfront
-          return deps.filter((dep) => !dep.includes('vendor-charts'));
+          return deps.filter((dep) => !dep.includes('vendor-charts') && !dep.includes('vendor-map'));
         },
       },
       rolldownOptions: {
@@ -60,6 +60,7 @@ export default defineConfig(() => {
               { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler|react-is|use-sync-external-store)[\\/]/, priority: 50 },
               { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|internmap|decimal\.js-light|es-toolkit|redux|redux-thunk|@reduxjs|react-redux|reselect|immer|eventemitter3|tiny-invariant)[\\/]/, priority: 40 },
               { name: 'vendor-motion', test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 30 },
+              { name: 'vendor-map', test: /node_modules[\\/]leaflet[\\/]/, priority: 25 },   // (25 Dec 2026) only the Market Map page loads it
               { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/, priority: 20 },
               { name: 'vendor-libs', test: /node_modules[\\/]/, priority: 10 },
             ],
