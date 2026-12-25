@@ -3644,7 +3644,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
         {/* 4 Inset iOS KPI Squircles inside Unified White Hero Backdrop */}
         <section
-          className="relative z-10 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+          className="relative z-10 grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5"
           aria-label="Key portal metrics"
         >
           {/* KPI 1: Field Tasks */}
@@ -3675,7 +3675,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <span
                       data-kpi-delta="tasks"
                       title={kpiSparklines.tasks.tooltip}
-                      className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
+                      className="mt-1.5 max-md:whitespace-nowrap max-md:shrink-0 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.tasks.colorHex,
                         backgroundColor: `${kpiSparklines.tasks.colorHex}18`,
@@ -3744,7 +3744,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <span
                       data-kpi-delta="deployments"
                       title={kpiSparklines.deployments.tooltip}
-                      className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
+                      className="mt-1.5 max-md:whitespace-nowrap max-md:shrink-0 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.deployments.colorHex,
                         backgroundColor: `${kpiSparklines.deployments.colorHex}18`,
@@ -3839,7 +3839,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <span
                       data-kpi-delta="queue"
                       title={kpiSparklines.queue.tooltip}
-                      className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
+                      className="mt-1.5 max-md:whitespace-nowrap max-md:shrink-0 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.queue.colorHex,
                         backgroundColor: `${kpiSparklines.queue.colorHex}18`,
@@ -3983,7 +3983,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         <span
                           data-kpi-delta={`mix-${activeMix.id}`}
                           title={mixSpark.tooltip}
-                          className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none transition-colors duration-200"
+                          className="mt-1.5 max-md:whitespace-nowrap max-md:shrink-0 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none transition-colors duration-200"
                           style={{
                             color: mixSpark.colorHex,
                             backgroundColor: `${mixSpark.colorHex}18`,

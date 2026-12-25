@@ -312,7 +312,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             The KHQR tables are not set up in the database yet. Apply the migration <span className="font-mono text-xs">20261028_02_khqr_installation.sql</span>, then refresh.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3.5 mt-6 pt-6 border-t border-slate-200/90">
+          <div className="phone-two grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-3.5 mt-4 pt-4 sm:mt-6 sm:pt-6 border-t border-slate-200/90">
             <BigKpiCard
               label="KHQR entries"
               value={summary?.total}

@@ -1748,3 +1748,80 @@ tbody > tr {
 /* (18 Dec 2026) Performance Report: thin loading bar while new results load over the old ones */
 @keyframes perfbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .animate-\[perfbar_1\.1s_ease-in-out_infinite\] { animation: none; } }
+
+/* ==========================================================================
+   15. (25 Dec 2026) Phone view (portrait phones only; a computer or tablet screen is unchanged)
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* --- Phone cards: a wide table or row list is read as one card per row (marks set by utils/phoneCards.ts) --- */
+  [data-cards] { min-width: 0 !important; width: 100% !important; }
+  table[data-cards], table[data-cards] > tbody { display: block; }
+  table[data-cards] > colgroup { display: none; }
+  table[data-cards] > thead { display: block; position: static !important; }
+  /* the heading strip keeps only what can be used: select all and the sort buttons */
+  table[data-cards] > thead > tr, [data-cards="grid"] > .glass-table-thead {
+    display: flex !important; align-items: center; gap: 4px; overflow-x: auto; padding: 0 8px !important; min-height: 40px; scrollbar-width: none; }
+  table[data-cards] > thead > tr::-webkit-scrollbar, [data-cards="grid"] > .glass-table-thead::-webkit-scrollbar { display: none; }
+  table[data-cards] > thead > tr > th:not([data-k]), [data-cards="grid"] > .glass-table-thead > :not([data-k]) { display: none !important; }
+  table[data-cards] > thead > tr > th[data-k], [data-cards="grid"] > .glass-table-thead > [data-k] {
+    display: inline-flex !important; align-items: center; flex: 0 0 auto; width: auto !important; min-width: 0 !important; max-width: none !important;
+    position: static !important; padding: 8px !important; white-space: nowrap; }
+  table[data-cards] > thead:not(:has([data-k])), [data-cards="grid"] > .glass-table-thead:not(:has(> [data-k])) { display: none !important; }
+
+  [data-cards] [data-row] {
+    display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 8px 12px !important; align-items: start !important;
+    width: auto !important; min-width: 0 !important; height: auto !important; padding: 12px 14px !important; text-align: left; }
+  table[data-cards] > tbody > [data-row] { border-bottom: 1px solid #e2e8f0; }
+  [data-cards] [data-row="1"] { contain-intrinsic-size: auto 230px !important; }
+  [data-cards] [data-row="wide"] { display: block !important; padding: 12px 14px !important; }
+  [data-cards] [data-row="wide"] > td { display: block; width: auto !important; padding: 0 !important; border: 0 !important; }
+
+  [data-cards] [data-row="1"] > * {
+    display: block !important; grid-column: span 3; position: static !important; width: auto !important; min-width: 0 !important; max-width: none !important;
+    height: auto !important; padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important;
+    text-align: left !important; white-space: normal !important; overflow: visible; overflow-wrap: anywhere; }
+  [data-cards] [data-row="1"] > * > * { text-align: left; margin-left: 0; }
+  [data-cards] [data-row="1"] > * .truncate { white-space: normal; overflow: visible; }
+  [data-cards] [data-row="1"] > [data-l]::before {
+    content: attr(data-l); display: block; margin-bottom: 1px; font: 500 11px/1.35 var(--font-sans); letter-spacing: 0; text-transform: none; color: #64748b; }
+  [data-cards] [data-row="1"] > [data-r="sm"] { grid-column: span 2; }
+  [data-cards] [data-row="1"] > [data-e], [data-cards] [data-row="1"] > [data-l=""][data-r=""] { display: none !important; }
+  /* first line: tick box and number, then what the card is about */
+  [data-cards] [data-row="1"] > [data-r="no"] { order: -2; grid-column: 1 / span 1; }
+  [data-cards] [data-row="1"] > [data-r="title"] { order: -1; grid-column: 2 / -1; font-size: 15px; font-weight: 600; }
+  [data-cards] [data-row="1"] > [data-r="title"] > :first-child { font-weight: 600; }
+  [data-cards] [data-row="1"]:not(:has(> [data-r="no"])) > [data-r="title"] { grid-column: 1 / -1; }
+  [data-cards] [data-row="1"] > :is([data-r="no"], [data-r="title"], [data-r="act"], [data-r="more"])::before { display: none; }
+  /* a cell that lines up an icon and a text keeps them on one line, under its label */
+  [data-cards] [data-row="1"] > :is([class~="flex"], [class~="inline-flex"]) { display: flex !important; flex-wrap: wrap; align-items: center; justify-content: flex-start; column-gap: 6px; }
+  [data-cards] [data-row="1"] > :is([class~="flex"], [class~="inline-flex"])[data-l]::before { flex: 0 0 100%; }
+  [data-cards] [data-row="1"] > .justify-center:not([data-r]), [data-cards] [data-row="1"] > [data-r=""] .justify-center.flex-wrap { justify-content: flex-start; }
+  [data-cards] [data-row="1"] > svg[data-r="more"] { width: 20px !important; height: 20px !important; }
+  table[data-fit] { min-width: 0 !important; }
+  table[data-fit] :is(th, td) { white-space: normal !important; padding-left: 6px !important; padding-right: 6px !important; font-size: 13px; }
+  table[data-fit] th { font-size: 10.5px !important; letter-spacing: 0 !important; }
+  table[data-fit] td:first-child { overflow-wrap: anywhere; }
+  [data-cards] [data-row="1"] > [data-r="more"] { order: -1; grid-column: 6 / -1; justify-self: end; }
+  [data-cards] [data-row="1"] > :is([data-r="no"], [data-r="title"], [data-r="more"]) { grid-row: 1; }
+  [data-cards] [data-row="1"]:has(> [data-r="more"]) > [data-r="title"] { grid-column-end: 6; }
+  /* last line: the buttons, big enough for a finger */
+  [data-cards] [data-row="1"] > [data-r="act"] { order: 9; grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+  [data-cards] [data-row="1"] > [data-r="act"] * { white-space: nowrap; }
+  [data-cards] [data-row="1"] > [data-r="act"] button { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+
+  header button:has(> svg:only-child) { display: inline-flex; align-items: center; justify-content: center; }
+
+  /* the notification and search panels use the full width of the screen */
+  .phone-panel { position: fixed !important; left: 10px !important; right: 10px !important; top: calc(66px + env(safe-area-inset-top, 0px)) !important; width: auto !important; min-width: 0 !important; max-width: none !important; margin: 0 !important; }
+
+  main [role="tab"][aria-label^="Show "] { min-height: 0; }   /* the small dots of the Dashboard card stay dots */
+
+  /* --- Page tops take less room, so the list is reached sooner --- */
+  main h1 { font-size: 1.25rem !important; line-height: 1.3 !important; }
+  main p.leading-relaxed[class*="sm:text-base"] { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* a group of controls never gets wider than the screen (it wraps instead of being cut off) */
+  .phone-two .truncate { white-space: normal; overflow: visible; }
+  .phone-two .justify-between:not(:first-child) { flex-wrap: wrap; row-gap: 4px; }
+  .phone-two .justify-between > * { min-width: 0; }
+  main .flex-wrap.shrink-0 { flex-shrink: 1; min-width: 0; max-width: 100%; }
+}
