@@ -1787,7 +1787,12 @@ tbody > tr {
   [data-cards] [data-row="1"] > [data-r="sm"] { grid-column: span 2; }
   [data-cards] [data-row="1"] > [data-e], [data-cards] [data-row="1"] > [data-l=""][data-r=""] { display: none !important; }
   /* first line: tick box and number, then what the card is about */
-  [data-cards] [data-row="1"] > [data-r="no"] { order: -2; grid-column: 1 / span 1; }
+  [data-cards] [data-row="1"] > [data-r="no"] { order: -2; grid-column: 1 / span 1; white-space: nowrap !important; }
+  [data-cards] [data-row="1"] > [data-r="no"] > * { flex-wrap: nowrap; }
+  [data-cards] [data-row="1"] > [data-r="no"] ~ [data-r="no"] { margin-left: 24px !important; }   /* tick box and number in two cells */
+  [data-cards] [data-row="1"] > [data-r="no"]:has(+ [data-r="no"]) { justify-self: start; }
+  [data-cards] [data-row="1"] > [data-r="no"]:has(+ [data-r="no"]) > * { display: flex; width: auto; height: auto; min-height: 0; margin: 0; padding: 3px 0 0; justify-content: flex-start; position: relative; }
+  [data-cards] [data-row="1"] > [data-r="no"]:has(+ [data-r="no"]) > *::after { content: ''; position: absolute; inset: -10px -14px -12px -12px; }   /* finger-size tap area */
   [data-cards] [data-row="1"] > [data-r="title"] { order: -1; grid-column: 2 / -1; font-size: 15px; font-weight: 600; }
   [data-cards] [data-row="1"] > [data-r="title"] > :first-child { font-weight: 600; }
   [data-cards] [data-row="1"]:not(:has(> [data-r="no"])) > [data-r="title"] { grid-column: 1 / -1; }

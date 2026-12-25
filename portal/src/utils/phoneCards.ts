@@ -18,8 +18,10 @@ export function columnRoles(labels: string[], sample: string[][]): string[] {
     const vals = sample.map((r) => r[i] || '');
     return vals.length && vals.every((v) => v.length <= 7) && vals.some((v) => /^[\d.,%+\-–—/ ]+$/.test(v)) ? 'sm' : '';
   });
+  // a column that is often empty (a unit in stock has no merchant) is no heading for a card
+  const filled = (i: number) => sample.filter((r) => EMPTY.test(r[i] || '')).length <= sample.length / 5;
   let t = -1;
-  for (const re of TITLE) { t = labels.findIndex((l, i) => roles[i] === '' && re.test(l)); if (t >= 0) break; }
+  for (const re of TITLE) { t = labels.findIndex((l, i) => roles[i] === '' && re.test(l) && filled(i)); if (t >= 0) break; }
   if (t < 0) t = roles.indexOf('');
   if (t >= 0) roles[t] = 'title';
   return roles;
