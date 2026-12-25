@@ -384,7 +384,7 @@ const SimCardTabComponent: React.FC<{
 
         {/* 3-Step Lifecycle & Status Filter Pills */}
         <div className="mt-5 pt-5 border-t border-slate-200/90">
-          <div className={`${CAPSULE_TRACK_CLS} flex-wrap`} role="tablist" aria-label="Status">
+          <div className={`${CAPSULE_TRACK_CLS} flex-wrap max-md:flex-nowrap max-md:flex max-md:overflow-x-auto max-md:max-w-full max-md:whitespace-nowrap max-md:[&>*]:shrink-0`} role="tablist" aria-label="Status">
             <button
               type="button"
               role="tab"
@@ -446,7 +446,7 @@ const SimCardTabComponent: React.FC<{
         {/* Hardware Type Selector Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 mt-3.5 pt-3.5 border-t border-slate-200/90">
           <div
-            className={`${CAPSULE_TRACK_CLS} flex-wrap`}
+            className={`${CAPSULE_TRACK_CLS} flex-wrap max-md:flex-nowrap max-md:flex max-md:overflow-x-auto max-md:max-w-full max-md:whitespace-nowrap max-md:[&>*]:shrink-0`}
             role="tablist"
             aria-label="Select Device Type"
           >

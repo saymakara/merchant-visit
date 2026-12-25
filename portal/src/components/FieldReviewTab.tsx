@@ -1223,7 +1223,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setRecordTypeFilter((prev) => (prev === k ? 'ALL' : k))}
-                className={`group w-full text-left px-3 py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${
+                className={`group w-full text-left px-3 py-1.5 sm:py-2.5 rounded-xl transition-all duration-200 cursor-pointer ${
                   isActive
                     ? 'bg-white shadow-sm ring-1 ring-[#004e75]/30'
                     : 'hover:bg-white/70'

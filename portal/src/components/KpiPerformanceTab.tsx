@@ -1,3 +1,4 @@
+import { PHONE_QUERY } from '../utils/phoneCards';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -4031,7 +4032,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
         <div
           data-testid="kpi-summary-cards"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 mt-4 pt-4 border-t border-slate-200/90"
+          className="phone-two grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 mt-4 pt-4 border-t border-slate-200/90"
         >
           {loading && !data ? (
             Array.from({ length: 4 }).map((_, i) => <KpiCardSkeleton key={i} />)
@@ -4385,7 +4386,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           dataKey="label"
                           axisLine={{ stroke: '#cbd5e1' }}
                           tickLine={false}
-                          interval={granularity === 'daily' ? 0 : Math.max(0, Math.ceil(chronologicalTimeSeries.length / 15) - 1)}
+                          interval={granularity === 'daily' ? (window.matchMedia(PHONE_QUERY).matches ? 2 : 0) : Math.max(0, Math.ceil(chronologicalTimeSeries.length / 15) - 1)}
                           tick={(tickProps: { x?: number | string; y?: number | string; payload?: { value?: string | number; index?: number } }) => {
                             const tx = Number(tickProps.x || 0);
                             const ty = Number(tickProps.y || 0);
@@ -5655,7 +5656,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   </>
                 )}
               </span>
-              <span className="text-slate-500 font-medium normal-case text-xs">
+              <span className="text-slate-500 font-medium normal-case text-xs max-md:hidden">
                 {isTaskMode ? 'ranked by total task count' : 'ranked by total KPI points'}
               </span>
             </div>

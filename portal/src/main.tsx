@@ -11,12 +11,14 @@ import './index.css';
 import { startFilterMarks } from './utils/filterMarks';
 import { startPerfMonitor } from './utils/perfMonitor';
 import { startClickGuard } from './utils/clickGuard';
+import { startPhoneCards } from './utils/phoneCards';
 
 // (31 Oct 2026) speed and error figures for Settings → System Health (kept in this tab's memory only)
 startPerfMonitor();
 // (31 Oct 2026) a double-click on a save-type button sends it once
 startClickGuard();
 startFilterMarks();
+startPhoneCards(); // tables as cards on a phone
 const warmApp = () => { loadApp().catch(() => {}); };
 // Preload App immediately at t=0 if the user already has an active cached staff profile
 try {
