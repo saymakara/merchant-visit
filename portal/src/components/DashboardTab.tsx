@@ -56,6 +56,9 @@ import {
   KpiPointRule,
   kpiPeriodRange,
   computeKpiPoints,
+  channelParts,
+  type ChannelId,
+  type ChannelPart,
   addExtraCounts,
   fetchKpiSummary,
   getCachedKpiSummary,
@@ -511,6 +514,7 @@ interface ChannelMixCardProps {
   isLight: boolean;
   cardClass: string;
   donutSlices: ChannelSliceItem[];
+  parts: Record<ChannelId, ChannelPart[]>;
   leadChannel: ChannelSliceItem | undefined;
   totalTasks: number;
   ccSubmittedShow: number;
@@ -546,10 +550,54 @@ function formatChannelLabel(shortLabel: string): string {
   return shortLabel;
 }
 
+/** (25 Dec 2026) Channel Mix, one channel opened: each sub-category's share of that channel, largest first */
+const ChannelPartsView: React.FC<{ isLight: boolean; slice: ChannelSliceItem; parts: ChannelPart[]; onBack: () => void; onOpenPage?: () => void }> = ({ isLight, slice, parts, onBack, onOpenPage }) => {
+  const color = !isLight && slice.id === 'khqr' ? '#38bdf8' : slice.hexColor;
+  const name = formatChannelLabel(slice.shortLabel);
+  const btn = `inline-flex items-center gap-0.5 text-[11.5px] font-semibold cursor-pointer whitespace-nowrap ${isLight ? 'text-[#004e75] hover:text-[#002F4A]' : 'text-sky-400 hover:text-sky-300'}`;
+  return (
+    <div data-testid="channel-parts" className="w-full max-w-[500px] aspect-[468/356] min-h-0 px-3.5 pt-1 pb-2 flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape') onBack(); }}>
+      <div className="flex items-center justify-between gap-2 pr-1.5">
+        <button type="button" autoFocus onClick={onBack} className={btn}><ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" /> All channels</button>
+        {onOpenPage && <button type="button" onClick={onOpenPage} className={btn}>Open {name} <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" /></button>}
+      </div>
+      <div className="flex items-end justify-between gap-3 pr-1.5">
+        <span className={`inline-flex items-center gap-2 text-[15px] font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+          <i className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />{name}
+        </span>
+        <span className={`text-[11.5px] font-figure tabular-nums ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+          {fmtNum(slice.primaryValue)} tasks · {slice.sharePct}% of all
+        </span>
+      </div>
+      {parts.length ? (
+        <ul className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto pr-1.5">
+          {parts.map((p) => (
+            <li key={p.code} data-part={p.code} className="shrink-0">
+              <div className="flex items-baseline justify-between gap-3 text-[11.5px]">
+                <span className={`font-medium truncate ${isLight ? 'text-slate-700' : 'text-slate-200'}`} title={p.label}>{p.label}</span>
+                <span className="font-figure tabular-nums whitespace-nowrap shrink-0">
+                  <strong className={isLight ? 'text-slate-900' : 'text-white'}>{p.sharePct || '<0.1'}%</strong>
+                  <span className={isLight ? 'text-slate-500' : 'text-slate-400'}> · {fmtNum(p.count)}</span>
+                </span>
+              </div>
+              <div className={`mt-1 h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-slate-800'}`}>
+                <div className="h-full rounded-full" style={{ width: `${Math.max(p.sharePct, 0.8)}%`, backgroundColor: color }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`py-10 text-center text-[12px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>No {name} tasks in this period.</p>
+      )}
+    </div>
+  );
+};
+
 const ChannelMixCard = React.memo<ChannelMixCardProps>(({
   isLight,
   cardClass,
   donutSlices,
+  parts,
   leadChannel,
   totalTasks,
   ccSubmittedShow,
@@ -557,6 +605,11 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
   onNavigateTab,
 }) => {
   const [hoveredChannelId, setHoveredChannelId] = useState<string | null>(null);
+  // (25 Dec 2026) click a channel: its sub-categories, in the same card
+  const [openId, setOpenId] = useState<string | null>(null);
+  const opened = openId ? donutSlices.find((s) => s.id === openId) : undefined;
+  const openParts = opened ? parts[opened.id as ChannelId] || [] : [];
+  const openChannel = (id: string) => { setHoveredChannelId(null); setOpenId(id); };
   const focusedChannel = useMemo(
     () => (hoveredChannelId ? donutSlices.find((s) => s.id === hoveredChannelId) : undefined) || leadChannel,
     [hoveredChannelId, donutSlices, leadChannel]
@@ -688,7 +741,7 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
             Channel Mix
           </h3>
           <p className="text-[11.5px] text-slate-500 truncate">
-            5-channel share
+            {opened ? `${formatChannelLabel(opened.shortLabel)} by sub-category` : '5-channel share · click a channel for details'}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -729,6 +782,14 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
               </div>
             </div>
           </div>
+        ) : opened ? (
+          <ChannelPartsView
+            isLight={isLight}
+            slice={opened}
+            parts={openParts}
+            onBack={() => setOpenId(null)}
+            onOpenPage={onNavigateTab ? () => onNavigateTab(opened.tab) : undefined}
+          />
         ) : (
         /* Style 1: Slim Enlarged Donut + Curved Leaders + Floating Pill Callouts */
         <div className="relative w-full max-w-[500px] aspect-[468/356] flex items-center justify-center">
@@ -769,7 +830,7 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
                   className="cursor-pointer transition-all duration-150"
                   onMouseEnter={() => setHoveredChannelId(activeSlices[0].id)}
                   onMouseLeave={() => setHoveredChannelId(null)}
-                  onClick={() => onNavigateTab?.(activeSlices[0].tab)}
+                  onClick={() => openChannel(activeSlices[0].id)}
                 />
               )}
 
@@ -799,7 +860,7 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
                       className="cursor-pointer"
                       onMouseEnter={() => setHoveredChannelId(slice.id)}
                       onMouseLeave={() => setHoveredChannelId(null)}
-                      onClick={() => onNavigateTab?.(slice.tab)}
+                      onClick={() => openChannel(slice.id)}
                     >
                       <title>{`${slice.label}: ${fmtNum(slice.primaryValue)} (${slice.sharePct}%)`}</title>
                     </path>
@@ -915,7 +976,7 @@ const ChannelMixCard = React.memo<ChannelMixCardProps>(({
                 onMouseLeave={() => setHoveredChannelId(null)}
                 onFocus={() => setHoveredChannelId(c.slice.id)}
                 onBlur={() => setHoveredChannelId(null)}
-                onClick={() => onNavigateTab?.(c.slice.tab)}
+                onClick={() => openChannel(c.slice.id)}
                 style={{
                   ...posStyle,
                   ...(isHovered
@@ -2889,6 +2950,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     };
   }, [velocitySeries]);
 
+  const channelPartsMap = useMemo(() => channelParts(scopedKpiTotals.raw, ruleMap), [scopedKpiTotals.raw, ruleMap]);
+
   const { donutSlices, leadChannel } = useMemo(() => {
     const total = channelActivity.totalTasks;
     let accOffset = 0;
@@ -4187,6 +4250,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           isLight={isLight}
           cardClass={iosCardClass}
           donutSlices={donutSlices}
+          parts={channelPartsMap}
           leadChannel={leadChannel}
           totalTasks={channelActivity.totalTasks}
           ccSubmittedShow={channelActivity.ccSubmittedShow}
