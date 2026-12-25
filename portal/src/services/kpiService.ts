@@ -259,7 +259,7 @@ export interface KpiDashboardData {
 }
 
 // (27 Nov 2026) the points calculation lives in utils/kpiPoints (no database import, so it can be unit-tested)
-export { computeKpiPoints, channelParts, rulePts, isBoothEventCode, type ComputedPoints, type ChannelId, type ChannelPart } from '../utils/kpiPoints';
+export { computeKpiPoints, rulePts, isBoothEventCode, type ComputedPoints } from '../utils/kpiPoints';
 
 // ───────────── In-memory & Session cache (0ms instant tab opening & instant switching) ─────────────
 interface KpiSeriesBundle {
