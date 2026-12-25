@@ -170,6 +170,7 @@ export const krpCoverage = (c: KrpCounts, estimate: number | null | undefined) =
 
 export const fetchKrpData = () => call<KrpData>('krp_data');
 export const saveKrpMarket = (m: Partial<KrpMarket>) => call<KrpMarket>('krp_market_save', { p: m });
+export const removeKrpMarket = (id: number) => call<{ id: number; removed: boolean }>('krp_market_remove', { p: { id } });   // SQL 59
 export const saveKrpSchedule = (s: { id?: number; market_id: number; start_date: string; end_date: string; staff_ids: string[]; note?: string }) =>
   call<KrpScheduleLine>('krp_schedule_save', { p: s });
 export const removeKrpSchedule = (id: number) => call<{ id: number; removed: boolean }>('krp_schedule_remove', { p: { id } });

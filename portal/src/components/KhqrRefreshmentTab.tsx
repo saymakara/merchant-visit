@@ -18,7 +18,7 @@ import { MeasuredChart } from './MeasuredChart';
 import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRecordsDialog';
 import { Pager } from './Pager';
 import {
-  KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpSchedule,
+  KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpMarket, removeKrpSchedule,
   saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothRole, type BoothScheduleInput, type BoothStatus,
@@ -250,6 +250,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       triggerToast?.(`Market saved: ${editMarket.name}`);
       setEditMarket(null); await load(true);
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setSaving(false); }
+  };
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const doRemoveMarket = async (m: { id: number; name: string; tag: string }) => {
+    if (deleting !== null) return;
+    if (!window.confirm(`Delete this market?\n\n${m.name} · ${m.tag}\n\nIt leaves the portal and the staff Tag list, with its saved area. Submitted entries are kept. This cannot be undone.`)) return;
+    setDeleting(m.id);
+    try { await removeKrpMarket(m.id); triggerToast?.(`Market deleted: ${m.name}`); await load(true); } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setDeleting(null); }
   };
   const doSaveLine = async () => {
     if (!editLine) return;
@@ -640,7 +647,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <table className="w-full text-left">
                 <thead><tr>
                   <th className={`${th} text-center`}>No.</th><th className={th}>Market</th><th className={thc}>Type</th><th className={thc}>Tag</th><th className={th}>Nearest Branch</th><th className={thc}>Status</th><th className={thc}>Dates</th>
-                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th>{areaOf && ['Merchants in Area', 'Tasks in Area', 'To Review'].map((h) => <th key={h} className={thc}>{h}</th>)}<CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={th} />}
+                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th>{areaOf && ['Merchants in Area', 'Tasks in Area', 'To Review'].map((h) => <th key={h} className={thc}>{h}</th>)}<CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={thc}>Actions</th>}
                 </tr></thead>
                 <tbody>
                   {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
@@ -667,6 +674,8 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                         <td className={td}>
                           <button type="button" aria-label={`Edit ${m.name}`} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
                             onClick={() => openMarket({ ...(data?.markets.find((x) => x.id === m.id) || m) })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+                          <button type="button" aria-label={`Delete ${m.name}`} disabled={deleting !== null} className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 cursor-pointer disabled:opacity-40"
+                            onClick={() => void doRemoveMarket(m)}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
                         </td>
                       )}
                     </tr>
