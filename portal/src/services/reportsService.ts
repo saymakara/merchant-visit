@@ -58,6 +58,17 @@ export function fetchPerfReport(args: { from: string; to: string; pfrom: string;
   return call<PerfReport>('perf_report', { p: args });
 }
 
+/** Without SQL 63 the pages use the calls they used before. */
+const noFastPages = (e: any) => String(e?.message || '') === NOT_READY;
+
+/** (26 Dec 2026, SQL 63) quick = the last result of this view, if there is one, with its age in seconds; otherwise fresh figures (age 0). */
+export async function fetchPerfPage(args: Parameters<typeof fetchPerfReport>[0], quick: boolean): Promise<{ age: number; r: PerfReport }> {
+  try { return await call('perf_page', { p: { ...args, quick } }); } catch (e) {
+    if (!noFastPages(e)) throw e;
+    return { age: 0, r: await fetchPerfReport(args) };
+  }
+}
+
 /** (23 Dec 2026, SQL 41) Total Activities by hour of submission (Phnom Penh time), for the people and dates of an open report. */
 export interface PerfHours { cur: Array<{ h: number; n: number }>; prev: Array<{ h: number; n: number }> }
 export const fetchPerfHours = (r: PerfReport) => call<PerfHours>('perf_hours', { p: { ...r.period, staff_ids: r.staff.map((s) => s.id) } });
@@ -217,6 +228,19 @@ export const boothOwnerLabel = (b: { owner: string; owner_other: string | null }
 export const boothProgress = (b: { qr_new: number; qr_rep: number; target_khqr: number | null }) =>
   b.target_khqr && b.target_khqr > 0 ? (b.qr_new + b.qr_rep) / b.target_khqr : null;
 export const fetchBoothPlan = (from?: string, to?: string) => call<BoothPlan>('booth_plan', { p: { from: from || '', to: to || '' } });
+
+/** (26 Dec 2026, SQL 63) the whole KHQR Refreshment Plan page in one call; quick as in fetchPerfPage. */
+export interface KrpPage { age: number; data: KrpData; report: KrpReport; booths: BoothPlan | null; booth_error: string }
+export async function fetchKrpPage(from: string, to: string, quick: boolean): Promise<KrpPage> {
+  try { return await call('krp_page', { p: { from, to, quick } }); } catch (e) {
+    if (!noFastPages(e)) throw e;
+    let booths: BoothPlan | null = null, booth_error = '';
+    const bp = fetchBoothPlan(from, to).then((x) => { booths = x; }, (err: any) => { booth_error = String(err?.message || err); });
+    const [data, report] = await Promise.all([fetchKrpData(), fetchKrpReport(from, to)]);
+    await bp;
+    return { age: 0, data, report, booths, booth_error };
+  }
+}
 export const saveBoothSchedule = (b: BoothScheduleInput) => call<BoothPlanLine>('booth_schedule_save', { p: b });
 export const removeBoothSchedule = (id: number) => call<{ id: number; removed: boolean }>('booth_schedule_remove', { p: { id } });
 

@@ -18,8 +18,8 @@ import { MeasuredChart } from './MeasuredChart';
 import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRecordsDialog';
 import { Pager } from './Pager';
 import {
-  KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpData, fetchKrpLog, fetchKrpReport, krpCoverage, krpOutcomeLabel, removeKrpMarket, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, fetchBoothPlan, removeBoothSchedule, saveBoothSchedule,
+  KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpLog, fetchKrpPage, krpCoverage, krpOutcomeLabel, removeKrpMarket, removeKrpSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothRole, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
@@ -127,15 +127,16 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       setLoading(true); setError('');
     }
     try {
-      // (Booth Events: its own SQL 18 - the rest of the page works without it)
-      let b: BoothPlan | null = null, be = '';
-      const bp = fetchBoothPlan(range.from, range.to).then((x) => { b = x; }, (e: any) => { be = String(e?.message || e); });
-      const [d, r] = await Promise.all([fetchKrpData(), fetchKrpReport(range.from, range.to)]);
-      if (my === seq.current) { setData(d); setReport(r); }
-      await bp;
-      krpCache.delete(key); krpCache.set(key, { at: Date.now(), data: d, report: r, booths: b, boothErr: be });
-      if (krpCache.size > 12) krpCache.delete(krpCache.keys().next().value as string);
-      if (my === seq.current) { setBooths(b); setBoothErr(be); }
+      // (26 Dec 2026) first open of a date range: the last result from the database shows at once; an older one is then
+      // refreshed (the Refresh button says Loading until the fresh figures are in)
+      let got = await fetchKrpPage(range.from, range.to, !fresh && !hit);
+      const show = () => {
+        krpCache.delete(key); krpCache.set(key, { at: Date.now() - got.age * 1000, data: got.data, report: got.report, booths: got.booths, boothErr: got.booth_error });
+        if (krpCache.size > 12) krpCache.delete(krpCache.keys().next().value as string);
+        if (my === seq.current) { setData(got.data); setReport(got.report); setBooths(got.booths); setBoothErr(got.booth_error); }
+      };
+      show();
+      if (got.age * 1000 >= KRP_CACHE_MS && my === seq.current) { got = await fetchKrpPage(range.from, range.to, false); show(); }
     } catch (e: any) { if (my === seq.current) setError(String(e?.message || e)); } finally { if (my === seq.current) setLoading(false); }
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
@@ -145,7 +146,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const areaSeq = useRef(0);
   const areasWanted = tab === 'markets';
   useEffect(() => {
-    if (!allowed || !data || !areasWanted) return;
+    if (!allowed || !data || !areasWanted || loading) return;   // once per load, after the fresh figures
     const k = krpKey(range), hit = areaCache.get(k), my = ++areaSeq.current;
     if (hit) { setAreas(hit.list); if (Date.now() - hit.at < KRP_CACHE_MS) return; }
     fetchMarketAreas(range).then(({ markets: list }) => {
@@ -153,7 +154,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       areaCache.set(k, { at: Date.now(), list });
       if (my === areaSeq.current) setAreas(list);
     }, () => { if (my === areaSeq.current && !hit) setAreas(null); });
-  }, [allowed, data, range, areasWanted]);
+  }, [allowed, data, range, areasWanted, loading]);
   const areaOf = useMemo(() => (areas ? new Map(areas.map((a) => [a.id, a])) : null), [areas]);
 
   // (22 Dec 2026, SQL 33) Today's answers from the app: read with the page, then every minute while Schedule or Booth
