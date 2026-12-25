@@ -7,6 +7,7 @@ import { newRecordId } from '../utils/ids';
 import type { SettingsSubTab } from '../components/SettingsTab';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchAuditLogs, StaffAccount } from '../services/supabaseService';
+import { tabDataById } from '../utils/tabData';
 
 
 /** (31 Oct 2026) True when a save failed because there is no connection (not because the server refused it). */
@@ -35,7 +36,8 @@ function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ defau
 /** Pre-downloads a specific tab's static JS chunk on sidebar hover/pointerdown/focus so click is 0ms instant. */
 export function prefetchTabChunk(tabId: string): void {
   const fn = tabLoaderById.get(tabId);
-  if (fn) void fn().catch(() => {});
+  // (26 Dec 2026) the two report pages also read their last result, so it is there when the page opens
+  if (fn) void fn().then(() => tabDataById.get(tabId)?.()).catch(() => {});
 }
 export function prefetchTabs(): void {
   // (24 Nov 2026, speed) Preload only static JS chunks in fast idle batches (most-used tabs first) so switching

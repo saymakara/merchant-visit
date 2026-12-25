@@ -22,7 +22,7 @@ import {
   saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothRole, type BoothScheduleInput, type BoothStatus,
-  type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpReport, type KrpScheduleLine, type KrpStaff,
+  type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpPage, type KrpReport, type KrpScheduleLine, type KrpStaff,
 } from '../services/reportsService';
 import { RequestReview, RequestStrip, decisionText, hoursOnDay, teamOnDay, type OpenRequest, type SchedKind, type SchedLine } from './ScheduleRequests';
 import { TEAM_REQ_CHANGED } from '../utils/teamRequests';
@@ -31,6 +31,8 @@ import { PIN_KINDS, fetchAreaEntries, fetchMarketAreas, saveArea, type AreaMarke
 import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { safeMapLink } from '../utils/mapLink';
 import { addDaysYmd, todayPP } from '../utils/time';
+import { shareRequest, tabDataById } from '../utils/tabData';
+import { ReportStatus } from './ReportStatus';
 import { usePager, type Pager as PagerState } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
@@ -57,6 +59,30 @@ const areaCache = new Map<string, { at: number; list: AreaMarket[] }>();   // ma
 // (20 Dec 2026) first open lands on Markets; after that the last tab and date range are remembered while the portal is open.
 const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'markets', rangeId: 'all', custom: null };
 const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
+function keepKrp(key: string, got: KrpPage): number {
+  const at = Date.now() - got.age * 1000;
+  krpCache.delete(key); krpCache.set(key, { at, data: got.data, report: got.report, booths: got.booths, boothErr: got.booth_error });
+  if (krpCache.size > 12) krpCache.delete(krpCache.keys().next().value as string);
+  return at;
+}
+let krpSaves = 0;   // a result asked for before a save is not kept
+const quickKrp = (r: { from: string; to: string }) => shareRequest(`krp|${krpKey(r)}`, async () => {
+  const n = krpSaves, got = await fetchKrpPage(r.from, r.to, true);
+  if (n === krpSaves) keepKrp(krpKey(r), got);
+  return got;
+});
+function krpRange(id: RangeId, custom: { from: string; to: string }): { from: string; to: string } {
+  const t = todayPP(), [Y, M] = t.split('-').map(Number);
+  const first = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-01`;
+  if (id === 'month') return { from: first(Y, M), to: t };
+  if (id === 'lastmonth') { const y = M === 1 ? Y - 1 : Y, m = M === 1 ? 12 : M - 1; return { from: first(y, m), to: addDaysYmd(first(Y, M), -1) }; }
+  if (id === 'custom') return custom.from <= custom.to ? custom : { from: custom.to, to: custom.from };
+  return { from: '', to: '' };
+}
+tabDataById.set('khqr_refreshment', () => {   // the pointer is on the menu item: read the dates the page will open with
+  const r = krpRange(krpView.rangeId, krpView.custom || { from: todayPP().slice(0, 8) + '01', to: todayPP() });
+  if (!krpCache.has(krpKey(r))) quickKrp(r).catch(() => {});
+});
 
 interface Props {
   role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void;
@@ -80,6 +106,8 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [report, setReport] = useState<KrpReport | null>(null);
   const [log, setLog] = useState<KrpLogRow[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);   // any read on the way, also a quiet one
+  const [shown, setShown] = useState<{ key: string; at: number } | null>(null);   // the dates the figures on the page belong to
   const [logLoading, setLogLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -100,14 +128,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [areaView, setAreaView] = useState<{ market: AreaMarket; first: EntryList } | null>(null);
   const [kmlOpen, setKmlOpen] = useState(false);
 
-  const range = useMemo(() => {
-    const t = todayPP(), [Y, M] = t.split('-').map(Number);
-    const first = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-01`;
-    if (rangeId === 'month') return { from: first(Y, M), to: t };
-    if (rangeId === 'lastmonth') { const y = M === 1 ? Y - 1 : Y, m = M === 1 ? 12 : M - 1; return { from: first(y, m), to: addDaysYmd(first(Y, M), -1) }; }
-    if (rangeId === 'custom') return custom.from <= custom.to ? custom : { from: custom.to, to: custom.from };
-    return { from: '', to: '' };
-  }, [rangeId, custom]);
+  const range = useMemo(() => krpRange(rangeId, custom), [rangeId, custom]);
 
   // fresh = true (Refresh, Try again, after a save): always ask the server, with the loading signs.
   // Otherwise a kept result shows at once; one older than 2 minutes is refreshed in the background without loading signs.
@@ -120,24 +141,25 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     setLog(null);
     const hit = krpCache.get(key);
     if (!fresh && hit) {
-      setData(hit.data); setReport(hit.report); setBooths(hit.booths); setBoothErr(hit.boothErr); setError(''); setLoading(false);
-      if (Date.now() - hit.at < KRP_CACHE_MS) return;
+      setData(hit.data); setReport(hit.report); setBooths(hit.booths); setBoothErr(hit.boothErr); setError(''); setLoading(false); setShown({ key, at: hit.at });
+      if (Date.now() - hit.at < KRP_CACHE_MS) { setBusy(false); return; }
     } else {
-      if (fresh) { krpCache.clear(); areaCache.clear(); } // a save can change every date range, so none of the kept results is used again
+      if (fresh) { krpSaves++; krpCache.clear(); areaCache.clear(); } // a save can change every date range, so none of the kept results is used again
       setLoading(true); setError('');
     }
+    setBusy(true);
     try {
       // (26 Dec 2026) first open of a date range: the last result from the database shows at once; an older one is then
       // refreshed (the Refresh button says Loading until the fresh figures are in)
-      let got = await fetchKrpPage(range.from, range.to, !fresh && !hit);
+      let got = !fresh && !hit ? await quickKrp(range) : await fetchKrpPage(range.from, range.to, false);
       const show = () => {
-        krpCache.delete(key); krpCache.set(key, { at: Date.now() - got.age * 1000, data: got.data, report: got.report, booths: got.booths, boothErr: got.booth_error });
-        if (krpCache.size > 12) krpCache.delete(krpCache.keys().next().value as string);
-        if (my === seq.current) { setData(got.data); setReport(got.report); setBooths(got.booths); setBoothErr(got.booth_error); }
+        if (my !== seq.current) return;   // (a newer read, for example after a save, has taken over)
+        setShown({ key, at: keepKrp(key, got) });
+        setData(got.data); setReport(got.report); setBooths(got.booths); setBoothErr(got.booth_error);
       };
       show();
       if (got.age * 1000 >= KRP_CACHE_MS && my === seq.current) { got = await fetchKrpPage(range.from, range.to, false); show(); }
-    } catch (e: any) { if (my === seq.current) setError(String(e?.message || e)); } finally { if (my === seq.current) setLoading(false); }
+    } catch (e: any) { if (my === seq.current) setError(String(e?.message || e)); } finally { if (my === seq.current) { setLoading(false); setBusy(false); } }
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
 
@@ -193,6 +215,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   useEffect(() => { if (tab === 'log' && log === null && !logLoading && report) void loadLog(); }, [tab, log, logLoading, report, loadLog]);
 
   const canEdit = !!data?.can_edit;
+  const sameView = shown?.key === krpKey(range), dim = data && !sameView ? 'opacity-60' : '';   // only figures of other dates are dimmed
   const staffById = useMemo(() => new Map((data?.staff || []).map((s) => [s.id, s])), [data]);
   const marketById = useMemo(() => new Map((data?.markets || []).map((m) => [m.id, m])), [data]);
   const zones = useMemo(() => [...new Set((data?.staff || []).map((s) => s.zone_lead).filter(Boolean) as string[])].sort(), [data]);
@@ -238,7 +261,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   }, [log, logOutcome, search]);
 
   // ---------------------------------------------------------------- saving
-  const openMarket = (m: Partial<KrpMarket>) => { setAreaDraft(null); setEditMarket(m); };
+  // an earlier result is on the page and the fresh one is on its way: a line opened now could hold values someone has changed since
+  const waitFresh = () => {
+    if (!busy || !shown || Date.now() - shown.at < KRP_CACHE_MS) return false;
+    triggerToast?.('The latest figures are loading. Please try again in a moment.');
+    return true;
+  };
+  const openMarket = (m: Partial<KrpMarket>) => { if (m.id && waitFresh()) return; setAreaDraft(null); setEditMarket(m); };
   const doSaveMarket = async () => {
     if (!editMarket) return;
     setSaving(true);
@@ -563,7 +592,8 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" aria-busy={loading}>
+      <ReportStatus busy={busy} at={shown?.at ?? null} sameView={sameView} muted={muted} />
+      <div className={`grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 transition-opacity duration-200 ${dim}`} aria-busy={loading}>
         {[
           { label: 'Markets Scheduled', v: `${totals.scheduled}`, sub: `${totals.completed} completed · ${markets.length} markets` },
           { label: 'Merchants Visited', v: totals.visited.toLocaleString(), sub: `of ${totals.estimate.toLocaleString()} estimated` },
@@ -580,7 +610,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         ))}
       </div>
 
-      <div className={`${card} rounded-2xl overflow-hidden`}>
+      <div className={`${card} rounded-2xl overflow-hidden transition-opacity duration-200 ${dim}`}>
         <div className={`${cardHeader} px-3 pt-3 flex flex-wrap items-end gap-1 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`} role="tablist">
           {TABS.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
@@ -619,8 +649,8 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                   <YAxis yAxisId="r" orientation="right" domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
                   <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12 }} />
-                  <Bar yAxisId="l" dataKey="Visited" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={22} />
-                  <Line yAxisId="r" dataKey="Coverage" unit="%" type="monotone" stroke="#10b981" strokeWidth={2} dot={{ r: 2 }} />
+                  <Bar yAxisId="l" dataKey="Visited" fill={isLight ? '#0B3D5C' : '#5cc8ff'} radius={[4, 4, 0, 0]} maxBarSize={22} animationDuration={350} />
+                  <Line yAxisId="r" dataKey="Coverage" unit="%" type="monotone" stroke="#10b981" strokeWidth={2} dot={{ r: 2 }} animationDuration={350} />
                 </ComposedChart>
               )}
             </MeasuredChart>
@@ -730,7 +760,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       <td className={`px-3 py-2 text-xs ${muted} max-w-[220px]`}>{l.note || '—'}</td>
                       {canEdit && (
                         <td className={td}>
-                          <button type="button" aria-label="Edit schedule line" className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => setEditLine({ ...l })}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
+                          <button type="button" aria-label="Edit schedule line" className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => { if (!waitFresh()) setEditLine({ ...l }); }}><Pencil className="w-4 h-4" aria-hidden="true" /></button>
                           <button type="button" aria-label="Remove schedule line" className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 cursor-pointer" onClick={() => void doRemoveLine(l)}><Trash2 className="w-4 h-4" aria-hidden="true" /></button>
                         </td>
                       )}
@@ -766,7 +796,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
 
         {tab === 'booth' && (
           <BoothPanel strip={strip('booth')} rows={boothRows} pg={boothPg} plan={booths} error={boothErr} loading={loading} staffById={staffById} isLight={isLight} answerOf={answerOf}
-            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: khanName(b.khan), map_link: b.map_link || '', note: b.note || '' })}
+            th={th} td={td} rowLine={rowLine} muted={muted} onEdit={(b) => !waitFresh() && setEditBooth({ ...b, target_khqr: b.target_khqr ?? '', owner_other: b.owner_other || '', location: b.location || '', khan: khanName(b.khan), map_link: b.map_link || '', note: b.note || '' })}
             onRemove={(b) => void doRemoveBooth(b)} sel={boothSel} onRemoveMany={doRemoveBooths} removing={removing} />
         )}
 
