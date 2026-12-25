@@ -61,9 +61,10 @@ export function fetchPerfReport(args: { from: string; to: string; pfrom: string;
 /** Without SQL 63 the pages use the calls they used before. */
 const noFastPages = (e: any) => String(e?.message || '') === NOT_READY;
 
-/** (26 Dec 2026, SQL 63) quick = the last result of this view, if there is one, with its age in seconds; otherwise fresh figures (age 0). */
-export async function fetchPerfPage(args: Parameters<typeof fetchPerfReport>[0], quick: boolean): Promise<{ age: number; r: PerfReport }> {
-  try { return await call('perf_page', { p: { ...args, quick } }); } catch (e) {
+/** (26 Dec 2026, SQL 63) quick = the last result of this view, if there is one, with its age in seconds; otherwise fresh figures (age 0).
+ *  prev (SQL 64): this view as it was on the days before, used only when quick finds nothing of today. */
+export async function fetchPerfPage(args: Parameters<typeof fetchPerfReport>[0], quick: boolean, prev: object[] = []): Promise<{ age: number; r: PerfReport }> {
+  try { return await call('perf_page', { p: quick && prev.length ? { ...args, quick, prev } : { ...args, quick } }); } catch (e) {
     if (!noFastPages(e)) throw e;
     return { age: 0, r: await fetchPerfReport(args) };
   }
