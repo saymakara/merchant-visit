@@ -15,7 +15,7 @@ import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
-  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
+  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfPage, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
   type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
   type PerfHours,
 } from '../services/reportsService';
@@ -114,10 +114,16 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       setLoading(true); setError('');
     }
     try {
-      const r = await fetchPerfReport(args);
-      perfCache.delete(key); perfCache.set(key, { at: Date.now(), r });
-      if (perfCache.size > 30) perfCache.delete(perfCache.keys().next().value as string);
-      if (my === seq.current) apply(r);
+      // (26 Dec 2026) first open of a view: the last result from the database shows at once; an older one is then refreshed,
+      // with the loading line on top until the fresh figures are in
+      let got = await fetchPerfPage(args, !fresh && !hit);
+      const show = () => {
+        perfCache.delete(key); perfCache.set(key, { at: Date.now() - got.age * 1000, r: got.r });
+        if (perfCache.size > 30) perfCache.delete(perfCache.keys().next().value as string);
+        if (my === seq.current) apply(got.r);
+      };
+      show();
+      if (got.age * 1000 >= CACHE_MS && my === seq.current) { got = await fetchPerfPage(args, false); show(); }
     } catch (e: any) {
       if (my === seq.current) setError(String(e?.message || e));
     } finally {
