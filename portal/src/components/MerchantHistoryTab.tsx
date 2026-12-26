@@ -346,10 +346,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.total.toLocaleString()}
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Historical returns</span>
-              <span className="text-[#002F4A] dark:text-[#7cc4ed] font-semibold">Archival</span>
-            </div>
           </div>
 
           {/* Card 2: POS Terminals Returned */}
@@ -365,12 +361,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.posCount.toLocaleString()}
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>POS hardware units</span>
-              <span className="text-[#184e77] dark:text-[#5cc8ff] font-semibold font-figure">
-                {stats.total > 0 ? `${Math.round((stats.posCount / stats.total) * 100)}%` : '0%'}
-              </span>
-            </div>
           </div>
 
           {/* Card 3: Sound Boxes Returned */}
@@ -385,12 +375,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             </div>
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.sbCount.toLocaleString()}
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Audio broadcast units</span>
-              <span className="text-[#4F518C] dark:text-[#a2a5e0] font-semibold font-figure">
-                {stats.total > 0 ? `${Math.round((stats.sbCount / stats.total) * 100)}%` : '0%'}
-              </span>
             </div>
           </div>
 
@@ -408,10 +392,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
               {stats.monthsN > 0 ? stats.avgDuration : '—'}{' '}
               <span className="text-sm font-bold text-slate-400">Mos</span>
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Average lifespan</span>
-              <span className="text-emerald-500 font-semibold font-figure">{stats.monthsN} records</span>
-            </div>
           </div>
 
           {/* Card 5: Closed Business Ratio */}
@@ -428,10 +408,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
               {stats.total > 0
                 ? `${Math.round((stats.closedCount / stats.total) * 100)}%`
                 : '0%'}
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Ceased business</span>
-              <span className="text-rose-500 font-semibold font-figure">{stats.closedCount} closures</span>
             </div>
           </div>
         </div>
