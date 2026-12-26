@@ -7556,11 +7556,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 className="px-4 pb-4 pt-2 bg-slate-50/60 border-t border-slate-100"
                               >
                                 <SubCategoryMiniGrid raw={s} ruleMap={ruleMap} mode={metricMode} highlightCode={activeTaskMeta?.code} />
-                                <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                                  <span>POS rejected: <span className="text-slate-800">{s.posRejected}</span> / {s.posSubmitted}</span>
-                                  <span>Sound Box rejected: <span className="text-slate-800">{s.sbRejected}</span> / {s.sbSubmitted}</span>
-                                  <span>KHQR blocked submits: <span className="text-slate-800">{s.khqrFailed}</span></span>
-                                  <span>Credit Card rejected: <span className="text-slate-800">{s.ccRejected}</span> / {s.ccSubmitted}</span>
+                                <div className="mt-2.5 empty:hidden flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                                  {s.posRejected > 0 && <span>POS rejected: <span className="text-slate-800">{s.posRejected}</span> / {s.posSubmitted}</span>}
+                                  {s.sbRejected > 0 && <span>Sound Box rejected: <span className="text-slate-800">{s.sbRejected}</span> / {s.sbSubmitted}</span>}
+                                  {s.khqrFailed > 0 && <span>KHQR blocked submits: <span className="text-slate-800">{s.khqrFailed}</span></span>}
+                                  {s.ccRejected > 0 && <span>Credit Card rejected: <span className="text-slate-800">{s.ccRejected}</span> / {s.ccSubmitted}</span>}
                                 </div>
                               </motion.div>
                             )}

@@ -643,9 +643,12 @@ export const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<str
       });
     }
   }
+  // (27 Dec 2026) a task that would read 0 is left out
+  const shown = cells.filter((c) => Math.abs(isTasks ? c.n : c.pts) >= 0.005);
+  if (!shown.length) return <p className="text-xs text-slate-500 py-1">{isTasks ? 'No tasks in this period.' : 'No points in this period.'}</p>;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-      {cells.map((c) => {
+      {shown.map((c) => {
         const isHi = highlightCode === c.code;
         return (
           <div
