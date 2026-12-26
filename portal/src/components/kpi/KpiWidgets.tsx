@@ -1,10 +1,12 @@
 // (22 Dec 2026, refactor) Moved unchanged from KpiPerformanceTab.tsx (was one 9,556-line file).
-import React, { useEffect, useRef, useState, useTransition } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Sun, CheckSquare, Diamond, X, ArrowUpDown, ArrowUp, ArrowDown, ShieldCheck } from 'lucide-react';
 
 import { KpiPointRule, KpiRawCounts, rulePts } from '../../services/kpiService';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../../utils/animationRules';
 import { PillMotion, CAPSULE_TRACK_CLS, CAPSULE_PILL_CLS, CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_COUNT_ACTIVE_CLS, CAPSULE_COUNT_INACTIVE_CLS } from '../PillMotion';
+import { KpiMiniSparkline } from './KpiMiniSparkline';
+import type { KpiSparkSummary } from '../../utils/sparkPath';
 import { SPRING, KpiRating, KpiViewCategory, fmtPts, fmtInt, KpiMetricMode } from './kpiShared';
 
 /* ───────────── Custom High-Readability Institutional Chart Tooltips & Axis Ticks ───────────── */
@@ -151,17 +153,21 @@ CustomTrendTooltip.displayName = 'CustomTrendTooltip';
 /* ───────────── Helper Sub-Components ───────────── */
 
 export const KpiCardSkeleton: React.FC = () => (
-  <div className="flex flex-col justify-between p-4.5 sm:p-5 rounded-2xl border border-slate-200/90 bg-white shadow-2xs min-h-[142px]">
-    <div className="flex items-center justify-between gap-2.5">
+  <div className="flex flex-col justify-between px-4 py-3.5 rounded-[18px] border border-slate-200/55 bg-[#f8f9fb]">
+    <div className="flex items-center justify-between gap-2">
       <div className="skeleton h-3.5 w-24 rounded-md" />
-      <div className="skeleton w-9.5 h-9.5 rounded-xl shrink-0" />
+      <div className="skeleton w-8 h-8 rounded-full shrink-0" />
     </div>
-    <div className="my-2.5">
-      <div className="skeleton h-7 w-28 rounded-lg" />
+    <div className="mt-2 flex items-end justify-between gap-2">
+      <div>
+        <div className="skeleton h-[27px] w-24 rounded-lg" />
+        <div className="skeleton mt-1.5 h-[14px] w-14 rounded-full" />
+      </div>
+      <div className="skeleton h-8 w-20 rounded-lg shrink-0" />
     </div>
-    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-      <div className="skeleton h-3 w-32 rounded-md" />
-      <div className="skeleton h-4 w-14 rounded-md shrink-0" />
+    <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex items-center justify-between gap-2">
+      <div className="skeleton h-3 w-28 rounded-md" />
+      <div className="skeleton h-3 w-12 rounded-md shrink-0" />
     </div>
   </div>
 );
@@ -229,75 +235,72 @@ export const KpiTableSkeleton: React.FC<{ rows?: number }> = ({ rows = 8 }) => (
   </div>
 );
 
+const CARD_TONE = {
+  blue: 'bg-sky-500/15 text-sky-600',
+  indigo: 'bg-indigo-500/15 text-indigo-600',
+  emerald: 'bg-emerald-500/15 text-emerald-600',
+  violet: 'bg-violet-500/15 text-violet-600',
+  amber: 'bg-amber-500/15 text-amber-600',
+} as const;
+
+/** (26 Dec 2026) Same look as the summary cards of the Dashboard: grey card, round icon, figure with a pill, trend line, footer. */
 export const BigKpiCard: React.FC<{
   label: string;
   value?: string;
   valueNode?: React.ReactNode;
   sub?: string;
+  /** the dark figure at the right of the footer */
+  subRight?: string;
   icon: React.ElementType;
-  accentColor?: 'blue' | 'emerald' | 'amber' | 'violet' | 'rose' | 'indigo';
+  accentColor?: keyof typeof CARD_TONE;
   badge?: string;
+  /** one value per day; the line is drawn from 2 days on */
+  trend?: number[];
+  trendLabel?: string;
   onClick?: () => void;
   active?: boolean;
   staggerIndex?: number;
-}> = React.memo(({ label, value, valueNode, sub, icon: Icon, accentColor = 'blue', badge, onClick, active, staggerIndex = 0 }) => {
-  const theme = {
-    blue: {
-      iconBg: 'bg-sky-50 text-sky-600 border-sky-100',
-    },
-    indigo: {
-      iconBg: 'bg-indigo-50 text-indigo-600 border-indigo-100',
-    },
-    emerald: {
-      iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    },
-    violet: {
-      iconBg: 'bg-violet-50 text-violet-600 border-violet-100',
-    },
-    amber: {
-      iconBg: 'bg-amber-50 text-amber-600 border-amber-100',
-    },
-    rose: {
-      iconBg: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20',
-    },
-  }[accentColor];
-
+}> = React.memo(({ label, value, valueNode, sub, subRight, icon: Icon, accentColor = 'blue', badge, trend, trendLabel = '', onClick, active, staggerIndex = 0 }) => {
+  const spark = useMemo<KpiSparkSummary | null>(
+    () => (trend && trend.length > 1 && trend.some((v) => v > 0)
+      ? { values: trend, direction: 'up', badgeText: '', colorHex: '#2d6a4f', tooltip: trendLabel }
+      : null),
+    [trend, trendLabel]
+  );
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       style={{ '--silk-i': staggerIndex } as React.CSSProperties}
-      className={`relative flex flex-col justify-between p-4 2xl:p-5 rounded-2xl border bg-white shadow-2xs transition-all duration-200 text-left min-h-[142px] group silk-lift ${
-        onClick ? 'cursor-pointer hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5' : 'cursor-default'
-      } ${
-        active ? 'border-[#1e5b88] ring-2 ring-sky-100' : 'border-slate-200/90'
-      }`}
+      className={`group silk-lift rounded-[18px] border px-4 py-3.5 flex flex-col justify-between min-w-0 w-full text-left text-[#0f172a] transition-[transform,box-shadow,border-color,background-color] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155484]/40 ${
+        onClick ? 'cursor-pointer hover:-translate-y-[1.5px] hover:bg-white hover:border-[#155484]/35 hover:shadow-[0_8px_20px_-8px_rgba(21,84,132,0.18)] active:scale-[0.99]' : 'cursor-default'
+      } ${active ? 'bg-white border-[#155484]/50 ring-2 ring-sky-100' : 'bg-[#f8f9fb] border-slate-200/55'}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide truncate">
-          {label}
-        </span>
-        <div className={`w-8.5 h-8.5 2xl:w-9.5 2xl:h-9.5 rounded-xl flex items-center justify-center border shrink-0 transition-transform group-hover:scale-105 ${theme.iconBg}`}>
-          <Icon className="w-4.5 h-4.5 2xl:w-5 2xl:h-5" />
+      <div className="w-full">
+        <div className="flex items-center justify-between gap-2">
+          <span data-kpi-title className="text-xs font-semibold text-slate-500">{label}</span>
+          <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${CARD_TONE[accentColor]}`}>
+            <Icon className="w-4 h-4" aria-hidden="true" />
+          </div>
+        </div>
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-2xl sm:text-[27px] font-bold font-figure tabular-nums tracking-tight leading-none text-slate-700">
+              {valueNode ?? (value === undefined ? '—' : value)}
+            </div>
+            {badge ? (
+              <span className="mt-1.5 inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none whitespace-nowrap text-[#155484] bg-[#155484]/10">
+                {badge}
+              </span>
+            ) : null}
+          </div>
+          {spark && <KpiMiniSparkline metricId={label} summary={spark} cardBgHex="#f8f9fb" />}
         </div>
       </div>
-
-      <div className="my-2">
-        <div className="font-figure text-[26px] 2xl:text-[28px] font-semibold tracking-tight tabular-nums leading-tight text-slate-700 truncate">
-          {valueNode ?? (value === undefined ? '—' : value)}
-        </div>
-      </div>
-
-      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-600">
-        <span className="truncate font-medium text-slate-700" title={sub}>
-          {sub || '—'}
-        </span>
-        {badge ? (
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 shrink-0 border border-slate-200/60">
-            {badge}
-          </span>
-        ) : null}
+      <div className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-200/50">
+        <span>{sub || '—'}</span>
+        {subRight ? <span className="font-semibold whitespace-nowrap text-[#002F4A]">{subRight}</span> : null}
       </div>
     </button>
   );
