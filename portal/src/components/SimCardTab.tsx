@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
-  Search, RefreshCw, Loader2, PackagePlus, PencilLine, CreditCard, FileSpreadsheet,
+  Search, RefreshCw, Loader2, PackagePlus, Trash2, CreditCard, FileSpreadsheet,
   Cpu, Volume2, Layers
 } from 'lucide-react';
 import { Branch, UserRole, Device, User } from '../types';
@@ -12,10 +12,10 @@ import { ClearFiltersButton } from './ClearFiltersButton';
 import {
   MaterialSerial, SERIAL_STATUS_LABEL, SerialStatus, cleanMaterialError,
   fetchSerialStatusCounts, fetchSerialsPage, isMaterialsMissing, placeName,
-  adminSimUpdate, fetchLost, materialLostAction,
+  adminSimDelete, adminSimUpdate, fetchLost, materialLostAction,
 } from '../services/materialsService';
 import { MaterialsSetupNotice, StatusPill, fmtDay } from './MaterialsUi';
-import { AdjustDialog, StockInDialog } from './MaterialStockPanel';
+import { StockInDialog } from './MaterialStockPanel';
 import { ManageSimModal } from './ManageSimModal';
 import { getCachedDeviceBySerialMap } from './RightDrawerShell';
 import { WHILE_TAP_BUTTON, SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
@@ -96,7 +96,8 @@ const SimCardTabComponent: React.FC<{
   const [counts, setCounts] = useState<Record<SerialStatus, number> | null>(() => simCountsCache || null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
-  const [dlg, setDlg] = useState<'' | 'IN' | 'ADJUST'>('');
+  const [dlg, setDlg] = useState<'' | 'IN'>('');
+  const [deleting, setDeleting] = useState('');   // the SIM being deleted
   const [managingSim, setManagingSim] = useState<MaterialSerial | null>(null);
   const [cachedStaff, setCachedStaff] = useState<StaffAccount[] | null>(() => getCachedStaff());
   useEffect(() => onStaffList(setCachedStaff), []);
@@ -272,6 +273,21 @@ const SimCardTabComponent: React.FC<{
     changed();
   };
 
+  const handleDeleteSim = async (s: MaterialSerial) => {
+    if (deleting) return;
+    if (!window.confirm(`Delete this SIM card?\n\n${s.serial}${s.simCode ? ` · ${s.simCode}` : ''} · ${SIM_STATUS_DISPLAY[s.status]}\n\nIt leaves the SIM list and the stock count. Its history is kept. This cannot be undone.`)) return;
+    setDeleting(s.serial);
+    try {
+      await adminSimDelete(s.serial);
+      triggerToast(`SIM ${s.serial} deleted.`);
+      changed();
+    } catch (e) {
+      triggerToast(`Not deleted: ${cleanMaterialError(e)}`);
+    } finally {
+      setDeleting('');
+    }
+  };
+
   const exportCsv = async () => {
     const list = filteredRows || scopedRows || [];
     downloadCsv('sim-cards', [
@@ -332,30 +348,6 @@ const SimCardTabComponent: React.FC<{
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {isAdmin && (
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={WHILE_TAP_BUTTON}
-                type="button"
-                className="btn btn-secondary btn-md shadow-2xs"
-                onClick={() => setDlg('IN')}
-              >
-                <PackagePlus className="w-4 h-4 text-[#155484]" aria-hidden />
-                <span>Add SIMs</span>
-              </motion.button>
-            )}
-            {isAdmin && (
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={WHILE_TAP_BUTTON}
-                type="button"
-                className="btn btn-secondary btn-md shadow-2xs"
-                onClick={() => setDlg('ADJUST')}
-              >
-                <PencilLine className="w-4 h-4 text-amber-600" aria-hidden />
-                <span>Correct</span>
-              </motion.button>
-            )}
             <motion.button
               whileHover={{ y: -1 }}
               whileTap={WHILE_TAP_BUTTON}
@@ -577,26 +569,25 @@ const SimCardTabComponent: React.FC<{
                 <th className="text-left font-semibold px-2.5 py-2.5">SIM Number</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">SIM Card Code</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Status</th>
-                <th className="text-left font-semibold px-2.5 py-2.5">Type of Sim Card</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Assigned Device (Serial)</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Merchant Name / MID</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Date of Deployment</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Branch Staff</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Branch Name</th>
-                <th className="text-right font-semibold px-2.5 py-2.5">Action</th>
+                <th className="text-right font-semibold px-2.5 py-2.5 md:!sticky md:right-0 md:z-[1]">Action</th>
               </tr>
             </thead>
             <tbody data-page-content className={`silk-rows divide-y divide-slate-100 table-quiet-body ${loading && rows ? 'is-loading' : ''}`}>
               {rows === null && [0, 1, 2, 3].map((i) => (
                 <tr key={i}>
-                  <td colSpan={11} className="px-3.5 py-3.5">
+                  <td colSpan={10} className="px-3.5 py-3.5">
                     <div className="skeleton h-4 rounded w-3/4" />
                   </td>
                 </tr>
               ))}
               {rows && (filteredRows?.length ?? 0) === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3.5 py-10 text-center text-slate-500">
+                  <td colSpan={10} className="px-3.5 py-10 text-center text-slate-500">
                     {totalAll === 0 ? 'No SIM card registered yet. Add SIMs or load opening stock.' : 'No SIM card matches the current filters.'}
                   </td>
                 </tr>
@@ -625,27 +616,15 @@ const SimCardTabComponent: React.FC<{
                       {s.simCode ? <span className="block max-w-[190px] truncate" title={s.simCode}>{s.simCode}</span> : <EmptyDash />}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
-                    </td>
-                    <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      {hw.type === 'SOUND_BOX' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-[#4F518C]/10 text-[#4F518C] border border-[#4F518C]/20">
-                          <Volume2 className="w-3.5 h-3.5 text-[#4F518C] shrink-0" aria-hidden />
-                          <span>Sound Box</span>
-                        </span>
-                      ) : hw.type === 'POS' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-[#184e77]/10 text-[#184e77] border border-[#184e77]/20">
-                          <Cpu className="w-3.5 h-3.5 text-[#184e77] shrink-0" aria-hidden />
-                          <span>POS Terminal</span>
-                        </span>
-                      ) : hw.type === 'NONE' ? (
-                        <EmptyDash />
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-700">
-                          <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
-                          <span>Available (Both)</span>
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-2">
+                        <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
+                        {(hw.type === 'POS' || hw.type === 'SOUND_BOX') && (
+                          <span className="inline-flex items-center gap-1 text-slate-600">
+                            {hw.type === 'POS' ? <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden /> : <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+                            <span>{hw.type === 'POS' ? 'POS Terminal' : 'Sound Box'}</span>
+                          </span>
+                        )}
+                      </span>
                     </td>
                     <td className="px-2.5 py-2.5 font-mono whitespace-nowrap">
                       {hw.serial ? (
@@ -695,7 +674,7 @@ const SimCardTabComponent: React.FC<{
                         <EmptyDash />
                       )}
                     </td>
-                    <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                    <td className="px-2.5 py-2.5 text-right whitespace-nowrap md:sticky md:right-0 md:bg-white md:shadow-[-6px_0_8px_-8px_rgba(15,23,42,0.25)]">
                       <motion.button
                         whileTap={WHILE_TAP_BUTTON}
                         type="button"
@@ -705,6 +684,18 @@ const SimCardTabComponent: React.FC<{
                       >
                         Manage
                       </motion.button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          aria-label={`Delete SIM ${s.serial}`}
+                          title={s.status === 'AT_MERCHANT' ? 'In a unit at a merchant: return it to stock or mark it lost first' : s.status === 'IN_TRANSIT' ? 'On the way to a branch: delete it after it is received' : 'Delete this SIM card'}
+                          disabled={deleting !== '' || s.status === 'AT_MERCHANT' || s.status === 'IN_TRANSIT'}
+                          onClick={() => void handleDeleteSim(s)}
+                          className="ml-1.5 p-1.5 rounded-lg align-middle text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -734,17 +725,6 @@ const SimCardTabComponent: React.FC<{
         codes={['SIM']}
         branches={branches}
         initialTarget={hardwareFilter === 'POS' || hardwareFilter === 'SOUND_BOX' ? hardwareFilter : 'ALL'}
-        onClose={() => setDlg('')}
-        onDone={changed}
-        triggerToast={triggerToast}
-      />
-
-
-      {/* Adjust Dialog */}
-      <AdjustDialog
-        open={dlg === 'ADJUST'}
-        codes={['SIM']}
-        branches={branches}
         onClose={() => setDlg('')}
         onDone={changed}
         triggerToast={triggerToast}
