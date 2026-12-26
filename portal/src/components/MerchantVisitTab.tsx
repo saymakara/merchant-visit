@@ -462,7 +462,7 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
           <CopyableRecordId id={v.recordId} />
         </span>
         <span className="truncate" title={v.activity}>{v.activity || '—'}</span>
-        <span className="block truncate font-medium text-slate-900" title={v.merchantName}>{v.merchantName || '—'}</span>
+        <span className="block truncate" title={v.merchantName}>{v.merchantName || '—'}</span>
         <span className="min-w-0 font-mono tabular-nums flex items-center">
           <CopyableRecordId id={v.mid} title={v.mid ? `Click to copy MID ${v.mid}` : undefined} className="text-[12.5px] text-slate-800 tabular-nums" />
         </span>

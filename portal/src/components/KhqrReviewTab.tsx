@@ -1014,7 +1014,7 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
           <CopyableRecordId id={e.recordId} />
         </span>
         <span className="truncate">{QR_ACTIVITY_LABEL[e.activity]}</span>
-        <span className="block truncate font-medium text-slate-900" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
+        <span className="block truncate" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
           {e.merchantName || e.merchantNameKh || '—'}
         </span>
         <span className="min-w-0 font-mono tabular-nums flex items-center">
