@@ -699,7 +699,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         onBranchFilterChange(e.target.value);
         setCurrentPage(1);
       }}
-      className="w-full px-3 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
+      className="w-full px-3 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
     >
       <option value="ALL">All Branch Codes</option>
       {branches.map((b) => (
@@ -720,7 +720,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
       {/* Row 1: Search + Dropdown Filters */}
       <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${lockType ? 'lg:grid-cols-4' : 'md:grid-cols-3 lg:grid-cols-5'}`}>
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
@@ -731,7 +731,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             placeholder="Search serial, merchant, TID…"
             title="Search serial, merchant, TID or branch code"
             aria-label="Search units"
-            className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-900 placeholder:text-slate-400 focus:border-zinc-700 outline-none transition shadow-2xs"
+            className="w-full pl-9 pr-2.5 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-900 placeholder:text-slate-400 focus:border-zinc-700 outline-none transition shadow-2xs"
           />
         </div>
 
@@ -744,7 +744,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                 onStageFilterChange(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
+              className="w-full pl-8 pr-2.5 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
             >
               <option value="ALL">All Lifecycle Stages</option>
               {STAGE_ORDER.map((s) => (
@@ -763,7 +763,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               onTypeFilterChange(e.target.value);
               setCurrentPage(1);
             }}
-            className="px-3 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
+            className="px-3 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
           >
             <option value="ALL">All Hardware Types</option>
             <option value="POS Terminal">POS Terminal (Wizar POS Q2 Pro)</option>
@@ -777,7 +777,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             setMidDeviceFilter(e.target.value as 'ALL' | 'SINGLE' | 'MULTIPLE');
             setCurrentPage(1);
           }}
-          className="px-3 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
+          className="px-3 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
           title="Filter by number of devices linked to MID"
         >
           <option value="ALL">All MIDs (Any Count)</option>
@@ -791,7 +791,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             setBatteryFilter(e.target.value as any);
             setCurrentPage(1);
           }}
-          className="px-3 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
+          className="px-3 py-2 rounded-xl text-sm font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-zinc-700 outline-none cursor-pointer shadow-2xs"
           title="Filter by POS Terminal 24-Month Battery Lifecycle"
         >
           <option value="ALL">All Battery Cycles</option>
