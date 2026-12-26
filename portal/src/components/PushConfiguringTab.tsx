@@ -1036,12 +1036,12 @@ return (
                     setPusherPasswordError('');
                     setIsPushAllModalOpen(true);
                   }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Push alerts to all devices (Requires Pusher Password verification)"
                 >
-                  <Lock className="w-3.5 h-3.5" />
+                  <Lock className="w-3.5 h-3.5 text-slate-600 dark:text-sky-300" />
                   <span>{waitingDevices.length === 0 && configuringDevices.length > 0 ? 'Re-push All' : 'Notify All Ready'}</span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10.5px] font-mono bg-[#1d5c55]/10 text-[#1d5c55] border border-[#c3e0da]">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10.5px] font-mono bg-slate-100 text-slate-600 border border-slate-200">
                     {waitingDevices.length > 0 ? `${waitingDevices.length} Waiting` : 'Pushed'}
                   </span>
                 </button>
@@ -1191,14 +1191,14 @@ return (
                   }}
                   className={`group relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-xs hover:shadow-sm active:scale-[0.985] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border ${
                     isLight
-                      ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]'
+                      ? 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                       : 'bg-white hover:bg-slate-50 text-[#1d5c55] border-white/90'
                   }`}
                   title="Push alerts to all devices (Requires Pusher Password verification)"
                 >
                   <Lock
                     className={`w-3.5 h-3.5 shrink-0 group-hover:scale-110 transition-transform duration-150 ${
-                      isLight ? 'text-[#1d5c55]' : 'text-[#1d5c55]'
+                      isLight ? 'text-slate-600' : 'text-[#1d5c55]'
                     }`}
                   />
                   <span className="tracking-tight font-bold">
@@ -1209,7 +1209,7 @@ return (
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[11px] font-mono font-bold ${
                       isLight
-                        ? 'bg-[#1d5c55]/10 text-[#1d5c55] border border-[#c3e0da]'
+                        ? 'bg-slate-100 text-slate-600 border border-slate-200'
                         : 'bg-[#1d5c55]/10 text-[#1d5c55] border border-[#c3e0da]'
                     }`}
                   >
@@ -1359,14 +1359,14 @@ return (
                   }}
                   className={`group relative inline-flex items-center gap-2.5 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-[0.985] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border ${
                     isLight
-                      ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]'
+                      ? 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                       : 'bg-white hover:bg-slate-50 text-[#1d5c55] border-white/90'
                   }`}
                   title="Push alerts to all devices (Requires Pusher Password verification)"
                 >
                   <Lock
                     className={`w-4 h-4 shrink-0 group-hover:scale-110 transition-transform duration-150 ${
-                      isLight ? 'text-[#1d5c55]' : 'text-[#1d5c55]'
+                      isLight ? 'text-slate-600' : 'text-[#1d5c55]'
                     }`}
                   />
                   <span className="tracking-tight font-bold">
@@ -1377,7 +1377,7 @@ return (
                   <span
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-mono font-bold ${
                       isLight
-                        ? 'bg-[#1d5c55]/10 text-[#1d5c55] border border-[#c3e0da]'
+                        ? 'bg-slate-100 text-slate-600 border border-slate-200'
                         : 'bg-[#1d5c55]/10 text-[#1d5c55] border border-[#c3e0da]'
                     }`}
                   >
