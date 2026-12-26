@@ -22,6 +22,11 @@ const STORAGE_KEY_TG_CHAT_ID = 'crm_telegram_chat_id_v1';
 const STORAGE_KEY_TG_CONFIG_CHAT_ID = 'crm_telegram_config_chat_id_v1';
 const STORAGE_KEY_TG_DETECTED_CHATS = 'crm_telegram_detected_chats_v1';
 const STORAGE_KEY_TG_BOT_USERNAME = 'crm_telegram_bot_username_v1';
+const STORAGE_KEY_TG_MY_CHAT = 'crm_telegram_my_chat_v1';
+
+/** This admin's own chat with the bot (kept in this browser): where Generate Link sends the message. */
+export const getTelegramMyChat = (): string => readStorage(STORAGE_KEY_TG_MY_CHAT);
+export const saveTelegramMyChat = (chatId: string): void => writeStorage(STORAGE_KEY_TG_MY_CHAT, chatId);
 
 /** Default staff group used when nothing else is configured. */
 export const DEFAULT_TELEGRAM_CHAT_ID = '-5428585935';
@@ -59,6 +64,7 @@ export function clearTelegramConnection(): void {
       localStorage.removeItem(STORAGE_KEY_TG_CONFIG_CHAT_ID);
       localStorage.removeItem(STORAGE_KEY_TG_DETECTED_CHATS);
       localStorage.removeItem(STORAGE_KEY_TG_BOT_USERNAME);
+      localStorage.removeItem(STORAGE_KEY_TG_MY_CHAT);
     }
   } catch {
     // ignore
@@ -766,6 +772,10 @@ interface TelegramGroupResult {
   ok: boolean;
   botUsername: string;
   chat?: TelegramChat | null;
+  /** the admin's own chat with the bot, after Start was pressed there with this code */
+  me?: { id: string; title: string } | null;
+  /** the link message arrived in the `sendTo` chat */
+  sent?: boolean;
   /** the bot is used by another system (it has a webhook): never taken over */
   busy?: boolean;
   /** trying again does not help */
@@ -774,15 +784,16 @@ interface TelegramGroupResult {
 }
 
 /**
- * With `code`: the group where "/linkgroup CODE" was sent (null until it arrives). With `chatId`: the name of that chat.
+ * With `code`: the group where "/linkgroup CODE" was sent (null until it arrives). With `sendTo` too: the bot sends that
+ * message to the admin's own chat. With `chatId`: the name of that chat.
  * Runs on the server (admin only), so a browser that blocks Telegram is no problem.
  */
-export async function telegramGroup(q: { token: string; code?: string; chatId?: string }): Promise<TelegramGroupResult> {
+export async function telegramGroup(q: { token: string; code?: string; chatId?: string; sendTo?: string }): Promise<TelegramGroupResult> {
   const token = cleanBotToken(q.token);
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return { ok: false, botUsername: '', fatal: true, error: 'Please paste a valid Bot Token from @BotFather.' };
   try {
     const { data, error } = await withTimeout(
-      supabase.rpc('admin_telegram_group', { p: { token, code: q.code || '', chat_id: q.chatId || '' } }),
+      supabase.rpc('admin_telegram_group', { p: { token, code: q.code || '', chat_id: q.chatId || '', send_to: q.sendTo || '' } }),
       15000,
       'Telegram did not answer in time.'
     );
