@@ -159,7 +159,6 @@ export const KpiCardSkeleton: React.FC = () => (
     <div className="mt-2 flex items-end justify-between gap-2">
       <div>
         <div className="skeleton h-[27px] w-24 rounded-lg" />
-        <div className="skeleton mt-1.5 h-[14px] w-14 rounded-full" />
       </div>
     </div>
     <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex items-center justify-between gap-2">
@@ -240,7 +239,7 @@ const CARD_TONE = {
   amber: 'bg-amber-500/15 text-amber-600',
 } as const;
 
-/** (26 Dec 2026) Same look as the summary cards of the Dashboard: grey card, round icon, figure with a pill, footer. */
+/** (26 Dec 2026) Same look as the summary cards of the Dashboard: grey card, round icon, figure, footer. */
 export const BigKpiCard: React.FC<{
   label: string;
   value?: string;
@@ -250,11 +249,10 @@ export const BigKpiCard: React.FC<{
   subRight?: string;
   icon: React.ElementType;
   accentColor?: keyof typeof CARD_TONE;
-  badge?: string;
   onClick?: () => void;
   active?: boolean;
   staggerIndex?: number;
-}> = React.memo(({ label, value, valueNode, sub, subRight, icon: Icon, accentColor = 'blue', badge, onClick, active, staggerIndex = 0 }) => {
+}> = React.memo(({ label, value, valueNode, sub, subRight, icon: Icon, accentColor = 'blue', onClick, active, staggerIndex = 0 }) => {
   return (
     <button
       type="button"
@@ -272,17 +270,8 @@ export const BigKpiCard: React.FC<{
             <Icon className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
-        <div className="mt-2">
-          <div className="min-w-0">
-            <div className="text-2xl sm:text-[27px] font-bold font-figure tabular-nums tracking-tight leading-none text-slate-700">
-              {valueNode ?? (value === undefined ? '—' : value)}
-            </div>
-            {badge ? (
-              <span className="mt-1.5 inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none whitespace-nowrap text-[#155484] bg-[#155484]/10">
-                {badge}
-              </span>
-            ) : null}
-          </div>
+        <div className="mt-2 text-2xl sm:text-[27px] font-bold font-figure tabular-nums tracking-tight leading-none text-slate-700">
+          {valueNode ?? (value === undefined ? '—' : value)}
         </div>
       </div>
       <div className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-200/50">
