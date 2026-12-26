@@ -60,7 +60,7 @@ interface BranchesTabProps {
   activeBranchId?: string;
   onSelectBranchFilter: (branchCode: string) => void;
   onOpenNewBranchModal?: () => void;
-  onSaveBranch?: (branch: Branch, updates: { name: string; staff: string; map?: { mapLink: string; lat: number | null; lng: number | null } }) => Promise<boolean>;
+  onSaveBranch?: (branch: Branch, updates: { name: string; map?: { mapLink: string; lat: number | null; lng: number | null } }) => Promise<boolean>;
   /** Settings → Branch Stock Allocation: below this reserve a branch is Low Reserve (default 1). */
   minReserveUnits?: number;
 }
@@ -88,7 +88,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
   const [displayLayout, setDisplayLayout] = useState<'TABLE' | 'GRID'>('TABLE');
   const [editBranchCode, setEditBranchCode] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  const [editStaff, setEditStaff] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   // (SQL 34) map link + location of the branch
   const [editMap, setEditMap] = useState('');
@@ -111,7 +110,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
   const openEditBranch = (b: Branch) => {
     setEditBranchCode(b.code);
     setEditName(b.name);
-    setEditStaff((b.staff || []).join(', '));
     fillMapEdit(b);
   };
 
@@ -919,7 +917,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             </span>
                           </div>
                           <p className="text-[11.5px] text-slate-300 mt-0.5 truncate">
-                            Update branch name, staff and map location
+                            Update branch name and map location
                           </p>
                         </div>
                       </div>
@@ -970,7 +968,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             lng !== (okLatLng(editBranch.lat, editBranch.lng) ? editBranch.lng : null);
                           setEditSaving(true);
                           try {
-                            const ok = await onSaveBranch(editBranch, { name: editName, staff: editStaff, ...(mapChanged ? { map: { mapLink: link, lat, lng } } : {}) });
+                            const ok = await onSaveBranch(editBranch, { name: editName, ...(mapChanged ? { map: { mapLink: link, lat, lng } } : {}) });
                             if (ok) setEditBranchCode(null);
                           } finally {
                             setEditSaving(false);
@@ -985,9 +983,8 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>Branch Details</span>
                           </h4>
-                          <span className="text-[10px] font-mono text-slate-500">Code locked</span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
                           <div>
                             <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                               Branch Name *
@@ -997,18 +994,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                               required
                               value={editName}
                               onChange={(e) => setEditName(e.target.value)}
-                              className="w-full px-3 py-2 rounded-xl text-xs border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                              Assigned Staff (Comma Separated)
-                            </label>
-                            <input
-                              type="text"
-                              value={editStaff}
-                              onChange={(e) => setEditStaff(e.target.value)}
-                              placeholder="e.g. STAFF Golf (91008), STAFF Charlie (91004)"
                               className="w-full px-3 py-2 rounded-xl text-xs border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
                             />
                           </div>
@@ -1057,9 +1042,6 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                             />
                           </div>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                          Pasting a full Google Maps link, or "11.556312, 104.928211" in Latitude, fills both coordinates. The Merchant Visit app uses the location to fill "Distance from branch".
-                        </p>
                         {editMapErr && <p role="alert" className="text-[11px] font-semibold text-rose-600">{editMapErr}</p>}
                       </form>
                   </div>

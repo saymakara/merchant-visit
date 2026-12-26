@@ -5338,7 +5338,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                         setBranchStaffInput('');
                         setIsNewBranchModalOpen(true);
                       }}
-                      onSaveBranch={(b, updates) => saveBranchRecord(b, b.code, updates.name, updates.staff, updates.map)}
+                      onSaveBranch={(b, updates) => saveBranchRecord(b, b.code, updates.name, '', updates.map)}
                     />
                   )}
 
