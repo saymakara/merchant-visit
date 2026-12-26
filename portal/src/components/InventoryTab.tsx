@@ -826,6 +826,161 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     </div>
   );
 
+  // The bar for ticked units sits at the bottom of the screen, also under a short table. It is drawn at the end of <main>,
+  // and only while this table is the view on screen (the controls slot is empty when another view is open).
+  const selectionBarHome = heroControlsContainer?.closest('main');
+  const selectionBar = (
+      <AnimatePresence>
+        {selectedSns.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 28, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 480, mass: 0.6 }}
+            role="region"
+            aria-label="Selected units"
+            className="pointer-events-auto max-h-[45vh] overflow-y-auto rounded-2xl p-3.5 sm:p-4 border shadow-[0_16px_40px_-8px_rgba(0,34,56,0.65)] flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-gradient-to-r from-[#002238] via-[#002F4A] to-[#004e75] text-white border-white/20 ring-1 ring-white/10 transform-gpu"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#002F4A] font-mono text-xs font-bold shadow-xs shrink-0">
+                <CheckSquare className="w-3.5 h-3.5 text-[#002F4A]" />
+                <span>{selectedSns.length} Serial{selectedSns.length === 1 ? '' : 's'} Selected</span>
+              </div>
+              {fulfillingRequisition && isAdminLike ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 font-mono text-[11px] font-bold border border-sky-400/30">
+                    REQ {fulfillingRequisition.reqId}
+                  </span>
+                  <span className="text-xs font-semibold text-white">
+                    Direct connect to Requester: <strong className="text-emerald-400 font-bold">Branch Code {fulfillingRequisition.branchId} ({fulfillingRequisition.branchName})</strong>
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs font-medium text-slate-200">
+                  {isAdminLike
+                    ? 'Batch assign selected units to a target Branch Code or return to Admin Stock:'
+                    : 'Request the return of the selected units to Head Office Admin Stock:'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!showArchivedView ? (
+                <>
+                  {!isAdminLike ? null : fulfillingRequisition ? (
+                    <div className="flex items-center bg-[#004953] rounded-xl p-1 border border-emerald-400/30 text-white shadow-xs">
+                      <div className="px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 text-emerald-200">
+                        <Building2 className="w-3.5 h-3.5 text-emerald-300" />
+                        <span>Requester: Branch Code {fulfillingRequisition.branchId}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!!fulfillmentError}
+                        title={fulfillmentError || undefined}
+                        onClick={() => {
+                          if (fulfillmentError) return;
+                          if (onConfirmFulfillment) {
+                            onConfirmFulfillment(selectedSns);
+                          } else {
+                            handleOpenBulkAssign();
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold tracking-wide transition cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Assign {selectedSns.length} to Branch Code {fulfillingRequisition.branchId}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center bg-white/10 hover:bg-white/15 rounded-xl p-1 border border-white/20 transition-colors">
+                      <Building2 className="w-3.5 h-3.5 text-sky-300 ml-2 shrink-0" />
+                      <select
+                        value={targetBulkBranch}
+                        onChange={(e) => setTargetBulkBranch(e.target.value)}
+                        aria-label="Target branch for bulk transfer"
+                        className="bg-transparent text-white text-xs font-normal px-2 py-1.5 outline-none cursor-pointer max-w-[210px] truncate"
+                      >
+                        <option value="" disabled className="bg-[#002F4A] text-white">
+                          Choose target branch…
+                        </option>
+                        {branches
+                          .filter((b) => b.code !== '100')
+                          .map((b) => (
+                            <option
+                              key={b.code}
+                              value={b.code}
+                              className="bg-[#002F4A] text-white"
+                            >
+                              Assign to Branch Code {b.code} ({b.name})
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleOpenBulkAssign}
+                        disabled={!targetBulkBranch}
+                        className="px-3.5 py-1.5 rounded-lg bg-white text-[#002F4A] hover:bg-slate-100 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
+                      >
+                        {targetBulkBranch
+                          ? `Assign ${selectedSns.length} to Branch Code ${targetBulkBranch}`
+                          : 'Choose a branch first'}
+                      </button>
+                    </div>
+                  )}
+
+                  {!fulfillingRequisition && (
+                    <button
+                      onClick={handleOpenBulkReturnAdmin}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                      <span>{isAdminLike ? 'Return to Admin Stock' : 'Request Return to Admin Stock'}</span>
+                    </button>
+                  )}
+
+                  {isAdminLike && onDeletePermanently && (
+                    <button
+                      onClick={handleOpenBulkDelete}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+                      <span>Delete Permanently</span>
+                    </button>
+                  )}
+                </>
+              ) : !isAdminLike ? null : (
+                <>
+                {isAdminLike && onDeletePermanently && (
+                  <button
+                    onClick={handleOpenBulkDelete}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-300" />
+                    <span>Delete Permanently</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleOpenBulkRestore}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#002F4A] text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
+                >
+                  <ArchiveRestore className="w-3.5 h-3.5 text-[#002F4A]" />
+                  <span>Restore {selectedSns.length} to Active Dashboard</span>
+                </button>
+                </>
+              )}
+
+              <button
+                onClick={() => setSelectedSns([])}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/15 text-xs font-semibold tracking-wide transition-all active:scale-[0.985] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+  );
+
   return (
     <div className="space-y-3">
       {heroControlsContainer && createPortal(filterBarNode, heroControlsContainer)}
@@ -1279,156 +1434,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         </div>
       </div>
 
-      {/* MULTI-SELECTION & BULK ASSIGNMENT COMMAND BAR (Dark Charcoal matching Sidebar) */}
-      <AnimatePresence>
-        {selectedSns.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 28, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            transition={{ type: 'spring', damping: 32, stiffness: 480, mass: 0.6 }}
-            role="region"
-            aria-label="Selected units"
-            className="sticky bottom-4 z-40 max-h-[45vh] overflow-y-auto rounded-2xl p-3.5 sm:p-4 border shadow-[0_16px_40px_-8px_rgba(0,34,56,0.65)] flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-gradient-to-r from-[#002238] via-[#002F4A] to-[#004e75] text-white border-white/20 ring-1 ring-white/10 transform-gpu"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#002F4A] font-mono text-xs font-bold shadow-xs shrink-0">
-                <CheckSquare className="w-3.5 h-3.5 text-[#002F4A]" />
-                <span>{selectedSns.length} Serial{selectedSns.length === 1 ? '' : 's'} Selected</span>
-              </div>
-              {fulfillingRequisition && isAdminLike ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 font-mono text-[11px] font-bold border border-sky-400/30">
-                    REQ {fulfillingRequisition.reqId}
-                  </span>
-                  <span className="text-xs font-semibold text-white">
-                    Direct connect to Requester: <strong className="text-emerald-400 font-bold">Branch Code {fulfillingRequisition.branchId} ({fulfillingRequisition.branchName})</strong>
-                  </span>
-                </div>
-              ) : (
-                <span className="text-xs font-medium text-slate-200">
-                  {isAdminLike
-                    ? 'Batch assign selected units to a target Branch Code or return to Admin Stock:'
-                    : 'Request the return of the selected units to Head Office Admin Stock:'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!showArchivedView ? (
-                <>
-                  {!isAdminLike ? null : fulfillingRequisition ? (
-                    <div className="flex items-center bg-[#004953] rounded-xl p-1 border border-emerald-400/30 text-white shadow-xs">
-                      <div className="px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 text-emerald-200">
-                        <Building2 className="w-3.5 h-3.5 text-emerald-300" />
-                        <span>Requester: Branch Code {fulfillingRequisition.branchId}</span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!!fulfillmentError}
-                        title={fulfillmentError || undefined}
-                        onClick={() => {
-                          if (fulfillmentError) return;
-                          if (onConfirmFulfillment) {
-                            onConfirmFulfillment(selectedSns);
-                          } else {
-                            handleOpenBulkAssign();
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold tracking-wide transition cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Assign {selectedSns.length} to Branch Code {fulfillingRequisition.branchId}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center bg-white/10 hover:bg-white/15 rounded-xl p-1 border border-white/20 transition-colors">
-                      <Building2 className="w-3.5 h-3.5 text-sky-300 ml-2 shrink-0" />
-                      <select
-                        value={targetBulkBranch}
-                        onChange={(e) => setTargetBulkBranch(e.target.value)}
-                        aria-label="Target branch for bulk transfer"
-                        className="bg-transparent text-white text-xs font-normal px-2 py-1.5 outline-none cursor-pointer max-w-[210px] truncate"
-                      >
-                        <option value="" disabled className="bg-[#002F4A] text-white">
-                          Choose target branch…
-                        </option>
-                        {branches
-                          .filter((b) => b.code !== '100')
-                          .map((b) => (
-                            <option
-                              key={b.code}
-                              value={b.code}
-                              className="bg-[#002F4A] text-white"
-                            >
-                              Assign to Branch Code {b.code} ({b.name})
-                            </option>
-                          ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={handleOpenBulkAssign}
-                        disabled={!targetBulkBranch}
-                        className="px-3.5 py-1.5 rounded-lg bg-white text-[#002F4A] hover:bg-slate-100 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
-                      >
-                        {targetBulkBranch
-                          ? `Assign ${selectedSns.length} to Branch Code ${targetBulkBranch}`
-                          : 'Choose a branch first'}
-                      </button>
-                    </div>
-                  )}
-
-                  {!fulfillingRequisition && (
-                    <button
-                      onClick={handleOpenBulkReturnAdmin}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-                      <span>{isAdminLike ? 'Return to Admin Stock' : 'Request Return to Admin Stock'}</span>
-                    </button>
-                  )}
-
-                  {isAdminLike && onDeletePermanently && (
-                    <button
-                      onClick={handleOpenBulkDelete}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-rose-300" />
-                      <span>Delete Permanently</span>
-                    </button>
-                  )}
-                </>
-              ) : !isAdminLike ? null : (
-                <>
-                {isAdminLike && onDeletePermanently && (
-                  <button
-                    onClick={handleOpenBulkDelete}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-rose-300" />
-                    <span>Delete Permanently</span>
-                  </button>
-                )}
-                <button
-                  onClick={handleOpenBulkRestore}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#002F4A] text-xs font-bold tracking-wide transition-all active:scale-[0.985] cursor-pointer shadow-xs"
-                >
-                  <ArchiveRestore className="w-3.5 h-3.5 text-[#002F4A]" />
-                  <span>Restore {selectedSns.length} to Active Dashboard</span>
-                </button>
-                </>
-              )}
-
-              <button
-                onClick={() => setSelectedSns([])}
-                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/15 text-xs font-semibold tracking-wide transition-all active:scale-[0.985] cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {selectionBarHome && createPortal(<div className="select-bar">{selectionBar}</div>, selectionBarHome)}
 
       {/* DOUBLE-STEP BULK ACTION CONFIRMATION & IMPACT PREVIEW MODAL */}
       <AnimatePresence>

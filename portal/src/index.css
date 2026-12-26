@@ -1836,3 +1836,9 @@ input::placeholder,
 textarea::placeholder {
   font-weight: 400 !important;
 }
+
+/* (26 Dec 2026) Bar for ticked units: always at the bottom of the screen, whatever the length of the table */
+.select-bar { position: sticky; bottom: 1rem; z-index: 40; order: 9999; margin-top: auto; padding-top: 0.75rem; pointer-events: none; }
+.select-bar:empty { display: none; }
+main:has(> .select-bar:not(:empty)) { display: flex; flex-direction: column; }
+@media (max-width: 767px) { .select-bar { bottom: calc(68px + var(--safe-bottom)); } }
