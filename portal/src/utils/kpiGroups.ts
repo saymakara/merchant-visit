@@ -1,4 +1,4 @@
-/** (26 Dec 2026) KPI Point Matrix: Category > Sub-Category > Item. The item is the KPI rule itself; its sub-category comes from the rule code. */
+/** (26 Dec 2026) KPI Point Matrix: Category > Sub-Category > Item. The item is the KPI rule itself; its sub-category is the one set by hand, else the standard one of the rule code. */
 const GROUPS: Record<string, string[]> = {
   Installation: ['POS_INSTALL', 'POS_INTEGRATED', 'SB_INSTALL', 'KHQR_INSTALL'],
   Replacement: ['POS_REPLACE', 'POS_BATTERY', 'SB_REPLACE', 'KHQR_REPLACE'],
@@ -32,19 +32,30 @@ const guess = (name: string): string =>
     : /onboard/i.test(name) ? 'Onboarding'
     : 'Others';
 
-export function kpiSubCategory(rule: { code: string; subCategory: string }): string {
+type GroupedRule = { code: string; subCategory: string; itemGroup?: string };
+
+export function standardSubCategory(rule: GroupedRule): string {
   if (/^(POS|SB)_OP_/.test(rule.code)) return 'Operational Support';
   if (rule.code.startsWith('MV_HO_')) return 'Back Office Tasks';
   return BY_CODE.get(rule.code) || guess(rule.subCategory);
 }
 
+export const kpiSubCategory = (rule: GroupedRule): string => rule.itemGroup?.trim() || standardSubCategory(rule);
+
+/** Own sub-categories come after the standard ones, by name. */
+const rank = (group: string): number => {
+  const i = ORDER.indexOf(group);
+  return i < 0 ? ORDER.length : i;
+};
+
+type SortableRule = GroupedRule & { category: string; sortOrder: number };
+
 /** Matrix order: the items of one category and sub-category stay together. */
-export function compareKpiRules(
-  a: { code: string; category: string; subCategory: string; sortOrder: number },
-  b: { code: string; category: string; subCategory: string; sortOrder: number },
-): number {
+export function compareKpiRules(a: SortableRule, b: SortableRule): number {
+  const ga = kpiSubCategory(a), gb = kpiSubCategory(b);
   return (CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
-    || (ORDER.indexOf(kpiSubCategory(a)) - ORDER.indexOf(kpiSubCategory(b)))
+    || (rank(ga) - rank(gb))
+    || ga.localeCompare(gb)
     || (a.sortOrder - b.sortOrder)
     || a.code.localeCompare(b.code);
 }

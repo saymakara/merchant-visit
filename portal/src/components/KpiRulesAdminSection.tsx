@@ -1,7 +1,7 @@
 import React, { memo, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh } from '../utils/sort';
-import { compareKpiRules, kpiSubCategory } from '../utils/kpiGroups';
+import { compareKpiRules, kpiSubCategory, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -86,7 +86,7 @@ interface KpiRuleRowProps {
   rule: KpiPointRule;
   index: number;
   isAdmin: boolean;
-  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => Promise<void>;
+  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextGroup?: string) => Promise<void>;
   onRequestDelete: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
@@ -109,12 +109,22 @@ const KpiRuleRow = memo(function KpiRuleRow({
     setDraft(String(rule.points));
   }, [rule.points]);
 
+  const group = kpiSubCategory(rule);
+  const [groupDraft, setGroupDraft] = useState(group);
+  useEffect(() => {
+    setGroupDraft(group);
+  }, [group]);
+
   const isBackOffice = isHoTaskCode(rule.code);
   const catStyle = isTeamLeadTaskCode(rule.code) ? TEAM_LEAD_STYLE : isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
   const CatIcon = catStyle.Icon;
   const catLabel = ruleLabel(rule);
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
-  const changed = ptsChanged;
+  // emptied, or the standard name typed again: back to the standard sub-category
+  const nextGroup = groupDraft.trim().replace(/\s+/g, ' ') || standardSubCategory(rule);
+  const groupChanged = nextGroup !== group;
+  const changed = ptsChanged || groupChanged;
+  const save = () => onSaveRule(rule, Math.max(0, Number(draft) || 0), undefined, groupChanged ? (nextGroup === standardSubCategory(rule) ? '' : nextGroup) : undefined);
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
   return (
@@ -128,7 +138,25 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
-      <td className="py-2.5 px-3.5 whitespace-nowrap">{kpiSubCategory(rule)}</td>
+      <td className="py-2.5 px-3.5 whitespace-nowrap">
+        {isAdmin ? (
+          <input
+            list="kpi-sub-categories"
+            maxLength={60}
+            aria-label={`Sub-Category for ${rule.subCategory}`}
+            value={groupDraft}
+            disabled={busy}
+            onChange={(e) => setGroupDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && changed) save();
+              if (e.key === 'Escape') setGroupDraft(group);
+            }}
+            className="w-48 -ml-2 px-2 py-1 text-slate-700 rounded-lg border border-slate-200 bg-white focus:ring-1 focus:ring-[#002F4A] outline-none"
+          />
+        ) : (
+          group
+        )}
+      </td>
       <td className="py-2.5 px-3.5 leading-tight">
         <div className="text-slate-900 2xl:whitespace-nowrap" title={rule.code}>
           {rule.subCategory}
@@ -187,7 +215,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
             <button
               type="button"
               disabled={busy || !changed}
-              onClick={() => onSaveRule(rule, Math.max(0, Number(draft) || 0))}
+              onClick={save}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
@@ -234,6 +262,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [newCode, setNewCode] = useState('');
   const [newCat, setNewCat] = useState<KpiCategory>('POS Terminal');
   const [newSub, setNewSub] = useState('');
+  const [newGroup, setNewGroup] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPts, setNewPts] = useState('5');
   const [newUnit, setNewUnit] = useState('per task');
@@ -319,7 +348,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   });
 
-  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => {
+  const subCategories = useMemo(() => [...new Set(rules.map(kpiSubCategory))].sort((a, b) => a.localeCompare(b)), [rules]);
+
+  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextGroup?: string) => {
     setSavingCode(r.code);
     try {
       const saved = await saveKpiRuleOnServer({
@@ -331,6 +362,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         unit: r.unit,
         active: nextActive !== undefined ? nextActive : r.active,
         sortOrder: r.sortOrder,
+        itemGroup: nextGroup,
       });
       onRuleSaved(saved);
       if (saved.active && saved.points > 0) {
@@ -445,11 +477,13 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         unit: newUnit.trim() || 'per task',
         active: true,
         sortOrder: 200,
+        itemGroup: newGroup.trim(),
       });
       onRuleSaved(saved);
       setShowAdd(false);
       setNewCode('');
       setNewSub('');
+      setNewGroup('');
       setNewDesc('');
       setNewBo(false);
       toast(`Added KPI task "${saved.subCategory}" (${saved.points} pts)`);
@@ -913,8 +947,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
         {isAdmin && showAdd && (
           <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-            <form onSubmit={handleAddRule} className={newBo ? 'block' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end'}>
-              <label className="sm:col-span-2 lg:col-span-6 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
+            <form onSubmit={handleAddRule} className={newBo ? 'block' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 items-end'}>
+              <label className="sm:col-span-2 lg:col-span-7 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
                 <input
                   type="checkbox"
                   checked={newBo}
@@ -958,6 +992,17 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   <option value="Merchant Visit">Merchant Visit</option>
                   <option value="Other">Other</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Sub-Category</label>
+                <input
+                  list="kpi-sub-categories"
+                  maxLength={60}
+                  value={newGroup}
+                  onChange={(e) => setNewGroup(e.target.value)}
+                  placeholder="Choose or type"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                />
               </div>
               <div>
                 <label className="block text-[11px] text-slate-600 mb-1">Item Name</label>
@@ -1022,6 +1067,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           </div>
         )}
 
+        <datalist id="kpi-sub-categories">
+          {subCategories.map((g) => <option key={g} value={g} />)}
+        </datalist>
         <div className="overflow-x-auto overflow-y-hidden min-h-[380px] transition-all">
           <table className="w-full text-left border-collapse min-w-[1040px]">
             <thead>
