@@ -28,7 +28,6 @@ import { Branch, Device, User, UserRole } from '../types';
 import { MaterialSerial, SerialStatus, SERIAL_STATUS_LABEL, placeName } from '../services/materialsService';
 import { isSimCode, normSimCode } from '../utils/simCode';
 import { todayPP } from '../utils/time';
-import { ToggleSwitch } from './ToggleSwitch';
 
 interface ManageSimModalProps {
   sim: MaterialSerial | null;
@@ -60,10 +59,9 @@ const SIM_PRIMARY_STEPS: { value: SerialStatus; step: string; title: string; sub
   { value: 'BRANCH_RESERVE', step: '2', title: 'Branch Reserve', subtitle: 'Ready on branch shelf' },
   { value: 'AT_MERCHANT', step: '3', title: 'Bundled with Device', subtitle: 'Follows Serial & MID' },
 ];
+// (26 Dec 2026) In Transit and Written Off are no longer offered; a SIM already saved with one keeps it
 const SIM_OTHER_STATUSES: { value: SerialStatus; label: string }[] = [
-  { value: 'IN_TRANSIT', label: 'In Transit' },
   { value: 'LOST', label: 'Lost / Missing' },
-  { value: 'WRITTEN_OFF', label: 'Written Off' },
 ];
 const SIM_STEP_LABEL: Record<SerialStatus, string> = {
   HQ_STOCK: 'Available In Stock',
@@ -181,6 +179,8 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
   const handleSelectStep = (nextStatus: SerialStatus) => {
     setErrorMsg('');
     setStatus(nextStatus);
+    // (26 Dec 2026) no switch: Lost = blocked with the carrier, any other step = an active line
+    setBlockedWithCarrier(nextStatus === 'LOST');
     if (nextStatus === 'HQ_STOCK') {
       setBranchId('100');
       setAssignedDeviceSerial('');
@@ -199,8 +199,6 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
       setTid('');
       setStaff('');
       setDeployedDate('');
-    } else if (nextStatus === 'LOST') {
-      setBlockedWithCarrier(true);
     }
   };
 
@@ -229,6 +227,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
       setDeployedDate(dev.deployedDate || '');
       // A SIM paired with a device always follows the device
       setStatus('AT_MERCHANT');
+      setBlockedWithCarrier(false);
     }
   };
 
@@ -253,6 +252,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
 
   const handleQuickReturnHq = () => {
     setStatus('HQ_STOCK');
+    setBlockedWithCarrier(false);
     setBranchId('100');
     setAssignedDeviceSerial('');
     setMerchantName('');
@@ -263,6 +263,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
 
   const handleQuickBranchReserve = () => {
     setStatus('BRANCH_RESERVE');
+    setBlockedWithCarrier(false);
     setAssignedDeviceSerial('');
     setMerchantName('');
     setMid('');
@@ -734,16 +735,6 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                         {status === 'AT_MERCHANT' || status === 'BRANCH_RESERVE' ? '3. Carrier & Remarks' : '2. Carrier & Remarks'}
                       </h3>
-                    </div>
-                    <div className="inline-flex items-center gap-2.5">
-                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                        Blocked with Carrier
-                      </span>
-                      <ToggleSwitch
-                        checked={blockedWithCarrier}
-                        onChange={setBlockedWithCarrier}
-                        label="Blocked with Carrier"
-                      />
                     </div>
                   </div>
 

@@ -496,12 +496,13 @@ const SimCardTabComponent: React.FC<{
 
       {/* Filters Search Row */}
       <section className="flex flex-wrap items-center gap-2.5 bg-white rounded-2xl border border-slate-200 shadow-2xs px-3.5 py-3" aria-label="Filters">
-        <label className="relative flex-1 min-w-[220px]">
+        <label className="relative flex-1 min-w-[220px] md:flex-none md:w-[320px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search SIM number, SIM card code, MID, unit serial or merchant"
+            placeholder="Search SIM, code, MID, serial, merchant"
+            title="Search SIM number, SIM card code, MID, unit serial or merchant"
             aria-label="Search"
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-slate-400"
           />
