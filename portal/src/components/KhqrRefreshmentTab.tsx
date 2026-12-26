@@ -1060,7 +1060,7 @@ const BoothPanel: React.FC<{
                     {pr == null ? <span className={muted}>—</span> : (
                       <div className="flex items-center justify-center gap-2">
                         <div className={`h-2 flex-1 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}>
-                          <div className={`h-full rounded-full ${pr >= 1 ? 'bg-emerald-500' : 'bg-[#0B3D5C] dark:bg-[#5cc8ff]'}`} style={{ width: `${Math.min(100, pr * 100)}%` }} />
+                          <div className={`h-full rounded-full ${pr >= 1 ? 'bg-emerald-500' : 'bg-[#1E6091] dark:bg-[#5cc8ff]'}`} style={{ width: `${Math.min(100, pr * 100)}%` }} />
                         </div>
                         <span className="text-xs tabular-nums whitespace-nowrap">{b.qr_new + b.qr_rep}/{b.target_khqr} · {Math.round(pr * 100)}%</span>
                       </div>
