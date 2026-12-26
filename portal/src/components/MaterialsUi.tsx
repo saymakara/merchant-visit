@@ -20,17 +20,19 @@ export const btnRow = 'px-2.5 py-1 rounded-lg text-xs font-medium border border-
 export const inputCls = 'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 outline-none focus:border-slate-400';
 export const labelCls = 'flex flex-col gap-1 text-xs font-semibold text-slate-600';
 
+// (26 Dec 2026) quiet labels: plain for every status, only lost and faulty keep amber words
+const PLAIN = 'bg-white text-slate-700 border-slate-200';
 const STATUS_TONE: Record<SerialStatus, string> = {
-  HQ_STOCK: 'bg-blue-50 text-[#002F4A] border-blue-200/90 font-semibold',
-  IN_TRANSIT: 'bg-indigo-50 text-indigo-800 border-indigo-100',
-  BRANCH_RESERVE: 'bg-sky-50 text-sky-800 border-sky-200/90 font-semibold',
-  AT_MERCHANT: 'bg-emerald-50 text-emerald-800 border-emerald-200/90 font-semibold',
-  LOST: 'bg-amber-50 text-amber-800 border-amber-200',
-  FAULTY: 'bg-amber-50 text-amber-800 border-amber-100',
-  WRITTEN_OFF: 'bg-slate-100 text-slate-600 border-slate-200',
+  HQ_STOCK: PLAIN,
+  IN_TRANSIT: PLAIN,
+  BRANCH_RESERVE: PLAIN,
+  AT_MERCHANT: PLAIN,
+  LOST: 'bg-white text-amber-800 border-slate-200',
+  FAULTY: 'bg-white text-amber-800 border-slate-200',
+  WRITTEN_OFF: 'bg-white text-slate-500 border-slate-200',
 };
 export const StatusPill: React.FC<{ status: SerialStatus; extra?: string; label?: string }> = ({ status, extra, label }) => (
-  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${STATUS_TONE[status]}`}>
+  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${STATUS_TONE[status]}`}>
     {label || SERIAL_STATUS_LABEL[status]}{extra ? ` · ${extra}` : ''}
   </span>
 );
