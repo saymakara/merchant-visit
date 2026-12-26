@@ -390,6 +390,17 @@ export async function adminSimUpdate(p: AdminSimUpdatePayload): Promise<any> {
   return res;
 }
 
+/** Admin HQ only: the SIM leaves the list and the stock; refused while it is in a unit at a merchant or in transit (SQL 70). */
+export async function adminSimDelete(serial: string): Promise<void> {
+  await rpc('admin_sim_delete', { serial });
+  try {
+    window.dispatchEvent(new CustomEvent('materials-updated', { detail: { serial } }));
+    window.dispatchEvent(new CustomEvent('sim-card-updated', { detail: { serial } }));
+  } catch {
+    /* events are optional */
+  }
+}
+
 export const placeName = (branchId: string, branches: { id: string; name: string }[]) =>
   branchId === '100' ? 'Head Office' : `${branchId} · ${branches.find((b) => b.id === branchId)?.name || 'Branch ' + branchId}`;
 
