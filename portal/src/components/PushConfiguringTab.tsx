@@ -11,7 +11,6 @@ import { normalizeStaffName, resolveStaffFromDirectory } from '../utils/staffUti
 import { hasKhmer } from '../utils/display';
 import { todayPP, stampSecPP, clockPP } from '../utils/time';
 import { motion, AnimatePresence } from 'motion/react';
-import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
 import {
   RightDrawerFrame,
   SIM_HEADER_CLS,
@@ -47,14 +46,6 @@ import {
   Check,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
-import {
-  PillMotion,
-  CAPSULE_PILL_CLS,
-  CAPSULE_BTN_NAVY_ACTIVE_CLS,
-  CAPSULE_BTN_INACTIVE_CLS,
-  CAPSULE_COUNT_ACTIVE_CLS,
-  CAPSULE_COUNT_INACTIVE_CLS,
-} from './PillMotion';
 import { dash } from '../utils/display';
 
 interface PushConfiguringTabProps {
@@ -86,6 +77,12 @@ interface PushConfiguringTabProps {
   hideHero?: boolean;
   viewToggle?: React.ReactNode;
 }
+
+const PUSH_MODES = [
+  { mode: 'total_csv', label: 'Total CSV by Staff (1 message)', title: 'Consolidate devices per staff member into 1 Telegram message + CSV file' },
+  { mode: 'total_csv_all', label: 'Total CSV, All Staff (1 file)', title: 'Combine all devices across all staff into 1 single CSV file and message' },
+  { mode: 'single_alert', label: 'Single Alert', title: 'Send individual 1-device alert without attached CSV file' },
+] as const;
 
 export const PushConfiguringTab: React.FC<PushConfiguringTabProps> = React.memo(({
   lockType,
@@ -969,92 +966,17 @@ export const PushConfiguringTab: React.FC<PushConfiguringTabProps> = React.memo(
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const renderPushModeToggle = (layoutId: string) => (
-    <div
-      role="tablist"
-      aria-label="CSV file selection mode"
-      className={`relative inline-flex flex-wrap items-center p-1 rounded-full border select-none gap-0.5 ${
-        isLight
-          ? 'bg-white border-slate-200/90 shadow-2xs'
-          : 'bg-slate-900/60 border-slate-800'
-      }`}
+  // (26 Dec 2026) one drop-down in place of the three buttons
+  const pushModeSelect = (
+    <select
+      value={pushMode}
+      onChange={(e) => handleSetPushMode(e.target.value as typeof pushMode)}
+      aria-label="CSV file selection"
+      title={PUSH_MODES.find((m) => m.mode === pushMode)?.title}
+      className="min-w-[190px] px-2.5 py-1.5 rounded-lg text-xs font-normal border bg-white border-slate-200/90 text-zinc-800 focus:border-slate-400 outline-none cursor-pointer shadow-2xs"
     >
-      {(
-        [
-          {
-            mode: 'total_csv' as const,
-            label: 'Total CSV by Staff',
-            badge: '1 Msg',
-            title: 'Consolidate devices per staff member into 1 Telegram message + CSV file',
-            icon: 'csv' as const,
-            iconCls: 'text-emerald-600 dark:text-emerald-400',
-          },
-          {
-            mode: 'total_csv_all' as const,
-            label: 'Total CSV (All Staff)',
-            badge: '1 File',
-            title: 'Combine all devices across all staff into 1 single CSV file and message',
-            icon: 'csv' as const,
-            iconCls: 'text-sky-600 dark:text-sky-400',
-          },
-          {
-            mode: 'single_alert' as const,
-            label: 'Single Alert',
-            badge: undefined,
-            title: 'Send individual 1-device alert without attached CSV file',
-            icon: 'send' as const,
-            iconCls: 'text-amber-500 dark:text-amber-400',
-          },
-        ]
-      ).map((opt) => {
-        const active = pushMode === opt.mode;
-        return (
-          <button
-            key={opt.mode}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => handleSetPushMode(opt.mode)}
-            title={opt.title}
-            className={`relative px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 transition-colors duration-200 cursor-pointer select-none outline-none ${
-              active
-                ? isLight ? CAPSULE_BTN_NAVY_ACTIVE_CLS : 'text-sky-300 font-bold'
-                : isLight ? CAPSULE_BTN_INACTIVE_CLS : 'text-slate-400 hover:text-slate-200 font-medium'
-            }`}
-          >
-            {active && (
-              <PillMotion
-                layoutId={layoutId}
-                aria-hidden
-                className={
-                  isLight
-                    ? CAPSULE_PILL_CLS
-                    : 'absolute inset-0 rounded-full bg-slate-800 border border-slate-700/80 shadow-xs z-0 pointer-events-none'
-                }
-                transition={SPRING_TAB_PILL}
-              />
-            )}
-            <span className="relative z-10 inline-flex items-center gap-1.5">
-              {opt.icon === 'csv' ? (
-                <FileSpreadsheet className={`w-3.5 h-3.5 transition-colors ${opt.iconCls}`} />
-              ) : (
-                <Send className={`w-3.5 h-3.5 transition-colors ${opt.iconCls}`} />
-              )}
-              <span>{opt.label}</span>
-              {opt.badge && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums transition-colors ${
-                  active
-                    ? isLight ? CAPSULE_COUNT_ACTIVE_CLS : 'bg-slate-700 text-sky-200 font-bold'
-                    : isLight ? CAPSULE_COUNT_INACTIVE_CLS : 'bg-transparent text-slate-400'
-                }`}>
-                  {opt.badge}
-                </span>
-              )}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+      {PUSH_MODES.map((m) => <option key={m.mode} value={m.mode} title={m.title}>{m.label}</option>)}
+    </select>
   );
 
 return (
@@ -1184,7 +1106,7 @@ return (
                 <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
                 <span>CSV File Selection</span>
               </span>
-              {renderPushModeToggle(`${SHARED_LAYOUT_IDS.PUSH_MODE_PILL}-embedded`)}
+              {pushModeSelect}
               {branchFilter !== 'ALL' && filteredDevices.length > 0 && (
                 <button
                   type="button"
@@ -1605,7 +1527,7 @@ return (
           {/* Filters & Push Mode Toggle */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Push Mode Selector */}
-            {renderPushModeToggle(SHARED_LAYOUT_IDS.PUSH_MODE_PILL)}
+            {pushModeSelect}
 
             {!lockType && <select
               value={typeFilter}
