@@ -1,3 +1,4 @@
+import { isViewer, seesAllBranches } from '../utils/access';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   UserRole,
@@ -145,13 +146,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           label: 'KPI Performance',
           icon: Trophy,
         },
-        {
+        ...(isViewer(role) ? [] : [{
           id: 'back_office_kpi',
           label: 'My Daily KPI',
           icon: Briefcase,
-        },
+        }]),
         // (18 Dec 2026) portal data only; Admin HQ and Super Admin
-        ...(role === 'SUPER_ADMIN' || role === 'ADMIN'
+        ...(seesAllBranches(role)
           ? [
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
               { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined },
@@ -209,16 +210,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           label: 'Branch Codes',
           icon: Building2,
         },
-        {
-          id: 'users',
-          label: 'Staff Directory',
-          icon: UserCog,
-        },
-        {
-          id: 'audit_log',
-          label: 'Audit Trail',
-          icon: History,
-        },
+        // (26 Dec 2026) accounts and the audit log are not for a Viewer
+        ...(isViewer(role) ? [] : [
+          {
+            id: 'users',
+            label: 'Staff Directory',
+            icon: UserCog,
+          },
+          {
+            id: 'audit_log',
+            label: 'Audit Trail',
+            icon: History,
+          },
+        ]),
         ...(role === 'SUPER_ADMIN'
           ? [
               {
@@ -1214,6 +1218,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   ? 'Super Admin (Head Office)'
                   : role === 'ADMIN'
                   ? 'Admin HQ (Head Office)'
+                  : isViewer(role)
+                  ? 'Viewer (View only)'
                   : `Branch Code ${currentBranch.id}`}
               </div>
             </div>

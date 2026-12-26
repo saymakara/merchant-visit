@@ -3317,7 +3317,7 @@ export interface StaffAccount {
   userId: string;
   empId: string;
   name: string;
-  role: 'SUPER_ADMIN' | 'ADMIN' | 'BRANCH';
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER' | 'BRANCH';
   branchId: string;
   position: string | null;
   contact: string | null;
@@ -3585,7 +3585,7 @@ export interface OnlineOperatorPresence {
   uid: string;
   empId: string;
   name: string;
-  role: 'SUPER_ADMIN' | 'ADMIN' | 'BRANCH' | string;
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER' | 'BRANCH' | string;
   branchId: string;
   branchName?: string;
   activeTab?: string;

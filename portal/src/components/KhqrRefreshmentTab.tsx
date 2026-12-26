@@ -6,6 +6,7 @@
  *               inside the market's schedule. Branch = the staff member's branch in the Staff Directory.
  *   Merchant Log: every counted entry. Excel download in the workbook's layout. No bank name in any label or export.
  */
+import { seesAllBranches } from '../utils/access';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -91,7 +92,7 @@ let openedAt = 0; // the last alert followed, so coming back to the page keeps t
 
 export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', triggerToast, openTab, newRequests, onSeen }) => {
   const isLight = theme === 'light';
-  const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const allowed = seesAllBranches(role);
   const [tab, setTab] = useState<TabId>(krpView.tab);
   const [rangeId, setRangeId] = useState<RangeId>(krpView.rangeId);
   const [custom, setCustom] = useState(() => krpView.custom || { from: todayPP().slice(0, 8) + '01', to: todayPP() });
