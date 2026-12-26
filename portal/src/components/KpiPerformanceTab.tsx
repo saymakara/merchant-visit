@@ -1563,6 +1563,49 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [filteredBranches, filteredStaff, ruleMap, activeTargets]);
 
+  // (26 Dec 2026) the small trend lines of the four summary cards: one value per day of the period (the last 31 days at
+  // most), counted for the same staff as the figures of the cards
+  const cardTrends = useMemo(() => {
+    const rows = data?.dailyStaff;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const isMgt = new Map(filteredStaff.map((s) => [s.staffId, s.isManagement] as const));
+    const byDay = new Map<string, Map<string, { pts: number; tasks: number }>>();
+    let first = '';
+    for (const r of rows) {
+      if (!r.day) continue;
+      const id = ppDirectoryScope.matchViewStaff(r.staffId, r.staffName, r.branchId, r.branchName)?.empId || r.staffId;
+      if (!isMgt.has(id)) continue;
+      if (!first || r.day < first) first = r.day;
+      let day = byDay.get(r.day);
+      if (!day) byDay.set(r.day, (day = new Map()));
+      const cur = day.get(id) || { pts: 0, tasks: 0 };
+      cur.pts += Number(r.totalPts) || 0;
+      cur.tasks += Number(r.totalTasks) || 0;
+      day.set(id, cur);
+    }
+    if (!first) return null;
+    let from = range.from ? ppYmdOf(range.from) : first;
+    let to = range.to ? addDaysYmd(ppYmdOf(range.to), -1) : today;
+    if (to > today) to = today;
+    if (diffDaysYmd(from, to) > 30) from = addDaysYmd(to, -30);
+    const dailyTarget = data?.targets?.staffDailyTarget ?? 5;
+    const out = { volume: [] as number[], staff: [] as number[], onPace: [] as number[], total: [] as number[] };
+    let sum = 0;
+    for (let d = from; d <= to; d = addDaysYmd(d, 1)) {
+      let volume = 0, pts = 0, staff = 0, onPace = 0;
+      byDay.get(d)?.forEach((v, id) => {
+        volume += isTaskMode ? v.tasks : v.pts;
+        pts += v.pts;
+        if (isMgt.get(id)) return;
+        if (v.tasks > 0) staff += 1;
+        if (v.pts >= dailyTarget) onPace += 1;
+      });
+      sum += pts;
+      out.volume.push(volume); out.staff.push(staff); out.onPace.push(onPace); out.total.push(sum);
+    }
+    return out;
+  }, [data?.dailyStaff, data?.targets?.staffDailyTarget, filteredStaff, ppDirectoryScope, range.from, range.to, today, isTaskMode]);
+
   const { graphSeries, timelineSeries } = useMemo(() => {
     const allTimeMerged =
       allTimeKpi && olderDays && olderDays.staff.length > 0 && (!allTimeKpi.dailyFrom || olderDays.from < allTimeKpi.dailyFrom)
@@ -3764,7 +3807,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const renderPeriodControl = (where: 'hero' | 'float') => (
             <div ref={where === 'float' ? floatPeriodRef : periodMenuRef} className="relative" data-kpi-period={where}>
               {period === 'CUSTOM' ? (
-                <div className={`inline-flex items-center p-0.5 ${where === 'float' ? 'rounded-full' : 'rounded-xl'} border bg-white border-slate-200/90 text-slate-800 shadow-2xs gap-0.5`}>
+                <div className={`inline-flex items-center p-0.5 rounded-full border bg-white border-slate-200/90 text-slate-800 shadow-2xs gap-0.5`}>
                   <button
                     type="button"
                     onClick={() => stepCustomPeriod(-1)}
@@ -3780,7 +3823,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     aria-expanded={periodMenuOpen && periodMenuAt === where}
                     aria-haspopup="dialog"
                     onClick={() => togglePeriodMenu(where)}
-                    className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
+                    className="btn-press inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
                   >
                     <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden />
                     <span className="whitespace-nowrap">{activePeriodLabel}</span>
@@ -3804,9 +3847,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   aria-expanded={periodMenuOpen && periodMenuAt === where}
                   aria-haspopup="dialog"
                   onClick={() => togglePeriodMenu(where)}
-                  className={`btn-press inline-flex items-center gap-2 ${where === 'float' ? 'px-3 py-1.5 rounded-full' : 'px-3.5 py-2 rounded-xl'} text-xs sm:text-sm border shadow-2xs cursor-pointer transition-colors bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90 font-medium`}
+                  className="btn-press inline-flex items-center gap-1.5 px-3 py-[7px] rounded-full text-xs font-semibold border shadow-2xs cursor-pointer transition-colors bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90"
                 >
-                  <Calendar className="w-3.5 h-3.5 shrink-0 text-slate-500" aria-hidden />
+                  <Calendar className="w-3.5 h-3.5 shrink-0 text-[#004e75]" aria-hidden />
                   <span className="whitespace-nowrap">{activePeriodLabel}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen && periodMenuAt === where ? 'rotate-180' : ''}`} aria-hidden />
                 </button>
@@ -3966,36 +4009,26 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const statsSection = useMemo(() => (
     <section
-        className={`relative ${periodMenuOpen ? 'z-30' : 'overflow-hidden'} rounded-3xl px-5 py-4 sm:px-6 sm:py-5 border shadow-[0_1px_3px_rgba(15,23,42,0.04)] bg-gradient-to-b from-slate-50/95 to-slate-100/75 border-slate-200/85 text-slate-900`}
+        data-hero-backdrop="kpi"
+        className={`relative ${periodMenuOpen ? 'z-30' : ''} rounded-3xl p-4 sm:p-5 border space-y-4 bg-white border-slate-200/80 shadow-[0_1px_10px_rgba(15,23,42,0.025)] text-slate-900`}
         aria-label="KPI Performance statistics"
       >
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-white border border-slate-200/90 shadow-2xs text-[#002F4A]"
-              aria-hidden
-            >
-              <BarChart3 className="w-5 h-5" strokeWidth={2.1} />
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 min-w-0">
-              <h1 className="text-2xl sm:text-[26px] font-bold tracking-[-0.025em] text-slate-900 leading-none whitespace-nowrap">
-                KPI Performance
-              </h1>
-              <span className="hidden sm:inline-block w-px h-[18px] bg-slate-300 shrink-0 translate-y-[2px]" aria-hidden />
-              <p className="text-sm sm:text-base font-medium text-slate-500 leading-none">
-                Branch &amp; Staff Analytics
-              </p>
-            </div>
+        <div className="relative z-20 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="min-w-0 pl-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h1 className="text-[21px] sm:text-[22px] sm:whitespace-nowrap font-bold tracking-[-0.03em] leading-tight text-[#0b1f33]">
+              KPI Performance
+            </h1>
+            <p className="text-xs font-medium text-slate-500 xl:hidden 2xl:block">Branch &amp; Staff Analytics</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap xl:flex-nowrap xl:justify-end items-center gap-1.5 shrink-0">
             <InstantPillTabs
               value={regionView}
               onChange={handleRegionViewChange}
               items={regionTabItems}
               ariaLabel="KPI region"
               trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              btnCls="relative px-3 py-1 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
               layoutId="kpi-region-pill"
               transition={SPRING}
             />
@@ -4006,7 +4039,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               items={metricModeItems}
               ariaLabel="KPI metric mode"
               trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              btnCls="relative px-3 py-1 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
               layoutId="kpi-metric-mode-pill"
               transition={SPRING}
             />
@@ -4016,21 +4049,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               onClick={forceReload}
               aria-label="Refresh KPI Performance"
               title="Refresh now (updates automatically every 5 minutes)"
-              className="group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl active:scale-[0.985] transition-all duration-150 font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90"
+              className="btn-press inline-flex items-center gap-1.5 px-3 py-[7px] rounded-full border border-slate-200/90 bg-white shadow-2xs text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors duration-150"
               data-allow-repeat
             >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
-              ) : (
-                <RefreshCw className="w-4 h-4 text-slate-700 group-hover:rotate-180 transition-transform duration-300" />
-              )}
+              <RefreshCw className={`w-3.5 h-3.5 text-[#004e75] ${loading ? 'animate-spin' : ''}`} aria-hidden />
               <span>Sync KPI</span>
             </button>
           </div>
         </div>
 
         {loadError && (
-          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
             Could not load KPI summary: {loadError}{' '}
             <button type="button" onClick={load} className="underline cursor-pointer">Try again</button>
           </div>
@@ -4038,7 +4067,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
         <div
           data-testid="kpi-summary-cards"
-          className="phone-two grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 mt-4 pt-4 border-t border-slate-200/90"
+          className="phone-two relative z-10 grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5"
         >
           {loading && !data ? (
             Array.from({ length: 4 }).map((_, i) => <KpiCardSkeleton key={i} />)
@@ -4057,7 +4086,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <BigKpiCard
                       label={isTaskMode ? 'Total KPI Tasks' : 'Total KPI Points'}
                       value={isTaskMode ? fmtInt(totals.totalTasks) : fmtPts(totals.totalPoints)}
-                      sub={isTaskMode ? `Avg ${fmtPts(totals.avgBranchTasks)} tasks / branch` : `Avg ${fmtPts(totals.avgBranchPts)} pts / branch`}
+                      sub="Avg per branch"
+                      subRight={isTaskMode ? `${fmtPts(totals.avgBranchTasks)} tasks` : `${fmtPts(totals.avgBranchPts)} pts`}
+                      trend={cardTrends?.volume}
+                      trendLabel={isTaskMode ? 'Tasks per day' : 'Points per day'}
                       icon={Trophy}
                       accentColor="blue"
                       badge={activePeriodLabel}
@@ -4068,26 +4100,24 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <BigKpiCard
                       label="Branches & Staff"
                       valueNode={
-                        <span className="inline-flex items-center gap-3.5 sm:gap-4">
+                        <span className="inline-flex items-start gap-3">
                           <span className="inline-flex flex-col">
-                            <span className="text-[24px] xl:text-[26px] leading-none">{fmtInt(totals.activeBranchCount)}</span>
-                            <span className="text-[10.5px] font-medium text-slate-500 tracking-normal mt-1">Branches</span>
+                            <span>{fmtInt(totals.activeBranchCount)}</span>
+                            <span className="mt-1.5 py-[2px] text-[10px] leading-none font-semibold tracking-normal text-slate-500">Branches</span>
                           </span>
-                          <span className="h-8 w-px bg-slate-200/90 shrink-0" aria-hidden="true" />
+                          <span className="h-8 w-px bg-slate-200 shrink-0" aria-hidden="true" />
                           <span className="inline-flex flex-col">
-                            <span className="text-[24px] xl:text-[26px] leading-none">{fmtInt(totals.activeStaffCount)}</span>
-                            <span className="text-[10.5px] font-medium text-slate-500 tracking-normal mt-1">Staff</span>
+                            <span>{fmtInt(totals.activeStaffCount)}</span>
+                            <span className="mt-1.5 py-[2px] text-[10px] leading-none font-semibold tracking-normal text-slate-500">Staff</span>
                           </span>
                         </span>
                       }
-                      sub={
-                        isTaskMode
-                          ? (totals.mgtStaffCount > 0 ? `Avg ${fmtPts(totals.avgStaffTasks)} tasks/field (${totals.mgtStaffCount} mgt)` : `Avg ${fmtPts(totals.avgStaffTasks)} tasks/st`)
-                          : (totals.mgtStaffCount > 0 ? `Avg ${fmtPts(totals.avgStaffPts)} pts/field (${totals.mgtStaffCount} mgt)` : `Avg ${fmtPts(totals.avgStaffPts)} pts/staff`)
-                      }
+                      sub={`Avg per staff${totals.mgtStaffCount > 0 ? ` (${totals.mgtStaffCount} mgt)` : ''}`}
+                      subRight={isTaskMode ? `${fmtPts(totals.avgStaffTasks)} tasks` : `${fmtPts(totals.avgStaffPts)} pts`}
+                      trend={cardTrends?.staff}
+                      trendLabel="Staff with tasks per day"
                       icon={Users}
                       accentColor="violet"
-                      badge={`${totals.staffOnTarget} on target`}
                       onClick={() => handleCardClick('staff', 'all', 'staff')}
                       active={selectedCard === 'staff' || selectedCard === 'branches'}
                       staggerIndex={1}
@@ -4101,7 +4131,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           <span className="font-semibold text-slate-500">{fmtInt(totalKpiStaffCount)}</span>
                         </span>
                       }
-                      sub={`${fmtInt(outstandingStaffCount)} Outstanding · ${fmtInt(meetTargetStaffCount)} Meet Target`}
+                      sub={`${fmtInt(outstandingStaffCount)} Outstanding`}
+                      subRight={`${fmtInt(meetTargetStaffCount)} Meet Target`}
+                      trend={cardTrends?.onPace}
+                      trendLabel="Staff who reached the daily target, per day"
                       icon={UserCheck}
                       accentColor="emerald"
                       badge={`${onPaceStaffPct}% on pace`}
@@ -4112,7 +4145,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <BigKpiCard
                       label="Target Achievement"
                       value={`${totals.targetAchievementPct}%`}
-                      sub={`${totals.branchesOnTarget} branches · ${totals.staffOnTarget} staff on target`}
+                      sub={`${totals.branchesOnTarget} branches on target`}
+                      subRight={`${totals.staffOnTarget} staff`}
+                      trend={cardTrends?.total}
+                      trendLabel="Points added up day by day"
                       icon={Target}
                       accentColor={totals.targetAchievementPct >= 100 ? 'emerald' : totals.targetAchievementPct >= 75 ? 'blue' : 'amber'}
                       badge={activeTargets.label}
@@ -4129,7 +4165,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       </section>
     // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
+  ), [cardTrends, activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
