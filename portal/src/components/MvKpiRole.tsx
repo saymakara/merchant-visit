@@ -228,7 +228,7 @@ export const MvKpiRoleDialog: React.FC<{
                   return (
                     <button key={bid} type="button" aria-pressed={on}
                       onClick={() => setF({ ...f, tlBranches: on ? f.tlBranches.filter((x) => x !== bid) : [...f.tlBranches, bid] })}
-                      className={`px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition ${on ? 'bg-[#002F4A] border-[#002F4A] text-white font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'}`}>
+                      className={`px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition ${on ? 'bg-[#1E6091] border-[#1E6091] text-white font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'}`}>
                       {b.code || bid} · {b.name}
                     </button>
                   );
