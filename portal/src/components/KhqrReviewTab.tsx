@@ -52,7 +52,7 @@ import { stampOrDash as fmt } from '../utils/time';
 
 const GRID =
   'grid items-center justify-between gap-x-4 grid-cols-[68px_176px_130px_minmax(150px,250px)_146px_minmax(88px,120px)_40px_minmax(150px,210px)_minmax(96px,130px)_18px]';
-const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_minmax(128px,190px)_minmax(140px,200px)_32px_164px]';
+const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_minmax(128px,220px)_minmax(140px,220px)_32px_48px]';
 const SMGRID = 'grid items-center justify-between gap-x-4 grid-cols-[60px_88px_134px_minmax(140px,240px)_48px_minmax(170px,300px)_56px_minmax(240px,420px)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
 
@@ -758,7 +758,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
           {kind === 'WRONG_SCAN' ? '· a QR with another MID was scanned (recorded at once, submitted or not)' : '· Submit was tapped while a QR had another MID (blocked)'}
         </span>
       </div>
-      <div className="min-w-[1180px]">
+      <div className="min-w-[1064px]">
         <div className={`${LGRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
           <NoCell
             header
@@ -776,7 +776,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
           <span>Expected MID</span>
           <span>Wrong MID</span>
           <span className="text-center">QR</span>
-          <span>Entry</span>
+          <span className="text-center" title="Was the KHQR entry saved later in the same scan?">Entry</span>
         </div>
         {err && (
           <div className="p-6 text-center text-sm text-rose-700 bg-rose-50/60">
@@ -813,15 +813,14 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
                 {a.gotName && <span className="block text-[11px] text-slate-500 truncate">{a.gotName}</span>}
               </span>
               <span className="text-center tabular-nums">{a.scannedCount || '—'}</span>
-              <span>
+              {/* (26 Dec 2026) Yes = saved later in the same scan (its entry number on hover), No = not saved */}
+              <span className="text-center">
                 {a.savedPending ? (
-                  <span className="skeleton inline-block h-5 w-20 rounded-full align-middle" aria-label="Checking" />
+                  <span className="skeleton inline-block h-4 w-8 rounded align-middle" aria-label="Checking" />
                 ) : a.savedRecordId ? (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 font-mono" title={a.kind === 'WRONG_SCAN' ? 'Corrected: the entry was saved later in the same scan' : 'Saved later in the same scan'}>
-                    <CheckCircle2 className="w-3 h-3" /> {a.savedRecordId}
-                  </span>
+                  <span className="text-emerald-700" title={`Saved later in the same scan: ${a.savedRecordId}`}>Yes</span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border bg-slate-50 text-slate-600 border-slate-200">Not saved</span>
+                  <span className="text-slate-500" title="Not saved in the same scan">No</span>
                 )}
               </span>
             </div>
