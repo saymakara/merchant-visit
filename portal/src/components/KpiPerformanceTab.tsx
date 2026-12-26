@@ -3479,9 +3479,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       title,
       render: (active) => (
         <>
-          <Icon className={`w-3 h-3 relative z-10 transition-colors ${onCls}`} aria-hidden />
+          <Icon className={`w-3.5 h-3.5 shrink-0 relative z-10 transition-colors ${onCls}`} aria-hidden />
           <span className="relative z-10">{label}</span>
-          <span className={`relative z-10 text-[9.5px] px-1 py-0 rounded-full font-figure tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
+          <span className={`relative z-10 text-[11px] px-1.5 py-0 rounded-full font-figure tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
             {badge}
           </span>
         </>
@@ -6046,8 +6046,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   onChange={handleTableModeChange}
                   items={matrixTabItems}
                   ariaLabel="Matrix mode"
-                  trackCls={`${CAPSULE_TRACK_COMPACT_CLS} text-[10.5px] shrink-0 whitespace-nowrap`}
-                  btnCls="group relative inline-flex items-center gap-1 px-2 py-1 rounded-full cursor-pointer transition-colors"
+                  trackCls={`${CAPSULE_TRACK_COMPACT_CLS} text-[12px] font-medium !h-9 pointer-coarse:!h-11 shrink-0 whitespace-nowrap`}
+                  btnCls="group relative inline-flex items-center gap-1.5 px-2.5 h-full rounded-full cursor-pointer transition-colors"
                   layoutId="kpi-table-mode-pill"
                   transition={SPRING}
                 />
