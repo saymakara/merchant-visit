@@ -4,14 +4,13 @@
  *   Schedule  : which staff (from the Staff Directory) cover which market, from / to.          Admin HQ / Super Admin edit.
  *   Results   : counted from the portal only — KHQR Installations and Merchant Visits whose Tag is the market's Tag, dated
  *               inside the market's schedule. Branch = the staff member's branch in the Staff Directory.
- *   Areas     : (25 Dec 2026, SQL 56) a market's corner coordinates; work with its pin inside is shown beside the Results, never mixed in.
  *   Merchant Log: every counted entry. Excel download in the workbook's layout. No bank name in any label or export.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, Building2, CalendarRange, Check, FileSpreadsheet, LayoutGrid, Lock, MapPin, MapPinned, Pencil, Plus, RefreshCw,
-  Search, Store, Trash2, Upload, X,
+  Search, Store, Trash2, X,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
@@ -26,8 +25,6 @@ import {
 } from '../services/reportsService';
 import { RequestReview, RequestStrip, decisionText, hoursOnDay, teamOnDay, type OpenRequest, type SchedKind, type SchedLine } from './ScheduleRequests';
 import { TEAM_REQ_CHANGED } from '../utils/teamRequests';
-import { AreaEntries, AreaField, KmlUpload, areaTime, type AreaDraft } from './MarketArea';
-import { PIN_KINDS, fetchAreaEntries, fetchMarketAreas, saveArea, type AreaMarket, type EntryList } from '../services/marketAreaService';
 import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { safeMapLink } from '../utils/mapLink';
 import { addDaysYmd, todayPP } from '../utils/time';
@@ -55,7 +52,6 @@ const zero: KrpCounts = { replaced: 0, new: 0, good: 0, competitor: 0, issue: 0,
 const KRP_CACHE_MS = 2 * 60 * 1000;
 type KrpCached = { at: number; data: KrpData; report: KrpReport; booths: BoothPlan | null; boothErr: string };
 const krpCache = new Map<string, KrpCached>();
-const areaCache = new Map<string, { at: number; list: AreaMarket[] }>();   // market areas, kept the same way
 // (20 Dec 2026) first open lands on Markets; after that the last tab and date range are remembered while the portal is open.
 const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'markets', rangeId: 'all', custom: null };
 const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
@@ -123,10 +119,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [answers, setAnswers] = useState<ScheduleAnswers | null>(null);
   const [review, setReview] = useState<{ kind: SchedKind; r: OpenRequest } | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
-  const [areas, setAreas] = useState<AreaMarket[] | null>(null);
-  const [areaDraft, setAreaDraft] = useState<AreaDraft | null>(null);
-  const [areaView, setAreaView] = useState<{ market: AreaMarket; first: EntryList } | null>(null);
-  const [kmlOpen, setKmlOpen] = useState(false);
 
   const range = useMemo(() => krpRange(rangeId, custom), [rangeId, custom]);
 
@@ -144,7 +136,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
       setData(hit.data); setReport(hit.report); setBooths(hit.booths); setBoothErr(hit.boothErr); setError(''); setLoading(false); setShown({ key, at: hit.at });
       if (Date.now() - hit.at < KRP_CACHE_MS) { setBusy(false); return; }
     } else {
-      if (fresh) { krpSaves++; krpCache.clear(); areaCache.clear(); } // a save can change every date range, so none of the kept results is used again
+      if (fresh) { krpSaves++; krpCache.clear(); } // a save can change every date range, so none of the kept results is used again
       setLoading(true); setError('');
     }
     setBusy(true);
@@ -163,21 +155,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   }, [allowed, range]);
   useEffect(() => { void load(); }, [load]);
 
-  // (25 Dec 2026, SQL 56) market areas: read after the page's own figures and only for Markets, so nothing waits for them.
-  // Without SQL 56 the page works as before (no area columns).
-  const areaSeq = useRef(0);
-  const areasWanted = tab === 'markets';
-  useEffect(() => {
-    if (!allowed || !data || !areasWanted || loading) return;   // once per load, after the fresh figures
-    const k = krpKey(range), hit = areaCache.get(k), my = ++areaSeq.current;
-    if (hit) { setAreas(hit.list); if (Date.now() - hit.at < KRP_CACHE_MS) return; }
-    fetchMarketAreas(range).then(({ markets: list }) => {
-      if (areaCache.size > 11) areaCache.clear();
-      areaCache.set(k, { at: Date.now(), list });
-      if (my === areaSeq.current) setAreas(list);
-    }, () => { if (my === areaSeq.current && !hit) setAreas(null); });
-  }, [allowed, data, range, areasWanted, loading]);
-  const areaOf = useMemo(() => (areas ? new Map(areas.map((a) => [a.id, a])) : null), [areas]);
 
   // (22 Dec 2026, SQL 33) Today's answers from the app: read with the page, then every minute while Schedule or Booth
   // Events is open and the window is shown. Without SQL 33 the page works as before (no Today column).
@@ -267,15 +244,11 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     triggerToast?.('The latest figures are loading. Please try again in a moment.');
     return true;
   };
-  const openMarket = (m: Partial<KrpMarket>) => { if (m.id && waitFresh()) return; setAreaDraft(null); setEditMarket(m); };
+  const openMarket = (m: Partial<KrpMarket>) => { if (m.id && waitFresh()) return; setEditMarket(m); };
   const doSaveMarket = async () => {
     if (!editMarket) return;
     setSaving(true);
     try {
-      if (editMarket.id && areaDraft?.changed) {   // first the area: when it is refused, nothing of the window is saved
-        await saveArea(editMarket.id, areaDraft.ring, areaDraft.was);
-        setAreaDraft(null); areaCache.clear();
-      }
       await saveKrpMarket(editMarket);
       triggerToast?.(`Market saved: ${editMarket.name}`);
       setEditMarket(null); await load(true);
@@ -284,7 +257,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   const [deleting, setDeleting] = useState<number | null>(null);
   const doRemoveMarket = async (m: { id: number; name: string; tag: string }) => {
     if (deleting !== null) return;
-    if (!window.confirm(`Delete this market?\n\n${m.name} · ${m.tag}\n\nIt leaves the portal and the staff Tag list, with its saved area. Submitted entries are kept. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete this market?\n\n${m.name} · ${m.tag}\n\nIt leaves the portal and the staff Tag list. Submitted entries are kept. This cannot be undone.`)) return;
     setDeleting(m.id);
     try { await removeKrpMarket(m.id); triggerToast?.(`Market deleted: ${m.name}`); await load(true); } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setDeleting(null); }
   };
@@ -433,23 +406,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
     const ml: XRow[] = [...head('Merchant Log'), { s: 2, w: 14, c: ['No.', 'Date', 'Record ID', 'Staff ID', 'Field By', 'Branch', 'Market', 'Tag', 'Merchant Name', 'MID', 'Outcome / Category', 'Location', 'Khan', 'Remark'] }];
     (rows || []).forEach((r, i) => ml.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, dayLong(r.day), r.record_id, r.staff_id, r.staff_name, r.branch, r.market, r.tag, r.merchant || '', r.mid || '', krpOutcomeLabel(r.outcome), r.location || '', r.khan || '', r.remark || ''] }));
     sheets.push({ name: 'Merchant Log', rows: ml, widths: [7, 12, 20, 9, 24, 24, 26, 16, 28, 17, 26, 14, 16, 30], freeze: 5, filter: true, filterRow: 5 });
-    // (SQL 56) the market areas, for the markets shown. Without SQL 56 or without any area: no extra sheet
-    const al = areaCache.get(krpKey(range))?.list || await fetchMarketAreas(range).then((x) => x.markets, () => [] as AreaMarket[]);
-    const drawn = markets.flatMap((m) => { const a = al.find((x) => x.id === m.id); return a?.ring ? [{ m, a }] : []; });
-    if (drawn.length) {
-      const ids = new Map(drawn.map(({ a }) => [a.id, a.name]));
-      let ent: Awaited<ReturnType<typeof fetchAreaEntries>>;
-      try { ent = await fetchAreaEntries({ ...range, list: 'in', limit: 20000 }); } catch (e: any) { triggerToast?.(String(e?.message || e)); return; }
-      const as: XRow[] = [...head('Market Areas (pin inside the market coordinates)'), { s: 2, w: 15, c: ['No.', 'Market', 'Tag', 'Nearest Branch', ...['Merchants in Area', 'Tasks in Area', ...PIN_KINDS.map((k) => k.label), 'Estimated Merchants', 'Near the Edge', 'To Check', 'Size (m²)'].map((t) => ({ t, s: 16 })), 'Coordinates (latitude, longitude)'] }];
-      drawn.forEach(({ m, a }, i) => as.push({ s: 12, w: 15, c: [{ n: i + 1, s: 20 }, a.name, a.tag, m.branch_name || '', { n: a.merchants }, { n: a.tasks }, ...PIN_KINDS.map((k) => ({ n: a[k.key] })), m.estimate == null ? '' : { n: m.estimate }, { n: a.near }, { n: a.check }, { n: a.area_m2 || 0 },
-        (a.ring || []).map((c) => c.join(', ')).join('; ').slice(0, 32000)] }));
-      sheets.push({ name: 'Market Areas', rows: as, widths: [6, 28, 16, 24, 11, 9, 9, 10, 10, 10, 11, 10, 9, 10, 44], freeze: 5, filter: true, filterRow: 5 });
-      const ae: XRow[] = [...head('Entries in Market Areas'), { s: 2, w: 14, c: ['No.', 'Market', 'Date', 'Record ID', 'Type', 'Work', 'Merchant Name', 'MID', 'Tag', 'Staff ID', 'Staff', 'Branch', 'Latitude', 'Longitude'] }];
-      let q = 0;
-      ent.rows.forEach((x) => { const mk = ids.get(x.market_id); if (mk) ae.push({ s: 12, w: 14, c: [{ n: ++q, s: 20 }, mk, areaTime(x.at), x.record_id || '', PIN_KINDS.find((k) => k.id === x.kind)?.label || '', x.work, x.merchant || '', x.mid || '', x.tag || '', x.staff_id || '', x.staff || '', x.branch || '', x.lat.toFixed(6), x.lng.toFixed(6)] }); });
-      sheets.push({ name: 'Area Entries', rows: ae, widths: [7, 26, 18, 20, 14, 24, 28, 17, 16, 10, 24, 24, 11, 11], freeze: 5, filter: true, filterRow: 5 });
-      if (ent.total > ent.rows.length) triggerToast?.(`Area Entries has the latest ${ent.rows.length.toLocaleString()} of ${ent.total.toLocaleString()}. Choose fewer dates for the rest.`);
-    }
     if (booths) {
       const bs2: XRow[] = [...head('Booth Event Schedule'), { s: 2, w: 17, c: ['No.', 'Booth Name', 'Booth Tag', 'Booth Owner', 'Start Date', 'End Date', 'Hours', 'Location', 'Status',
         { t: 'Team', s: 16 }, { t: 'Days Done', s: 16 }, { t: 'Days Missed', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Replaced', s: 16 }, { t: 'Target (KHQR)', s: 16 }, { t: 'Target Achieved %', s: 16 }, { t: 'Merchant Visits', s: 16 }] }];
@@ -493,7 +449,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         : s === 'Scheduled' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
           : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'}`;
 
-  const areaStyles = { isLight, inset, btn, btnPrimary, muted };
 
   const schedPage = scheduleRows.slice(schedulePg.start, schedulePg.end);
   const schedAll = schedPage.length > 0 && schedPage.every(({ l }) => schedSel.sel.has(l.id));
@@ -623,9 +578,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             </button>
           ))}
           <div className="ml-auto pb-2 flex gap-2">
-            {canEdit && tab === 'markets' && areas && (
-              <button type="button" className={btnPrimary} onClick={() => setKmlOpen(true)}><Upload className="w-4 h-4" aria-hidden="true" />Upload KML</button>
-            )}
             {canEdit && tab === 'markets' && (
               <button type="button" className={btnPrimary} onClick={() => openMarket({ market_type: 'Local', active: true })}><Plus className="w-4 h-4" aria-hidden="true" />Add Market</button>
             )}
@@ -678,7 +630,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <table className="w-full text-left">
                 <thead><tr>
                   <th className={`${th} text-center`}>No.</th><th className={th}>Market</th><th className={thc}>Type</th><th className={thc}>Tag</th><th className={th}>Nearest Branch</th><th className={thc}>Status</th><th className={thc}>Dates</th>
-                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th>{areaOf && ['Merchants in Area', 'Tasks in Area', 'To Review'].map((h) => <th key={h} className={thc}>{h}</th>)}<CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={thc}>Actions</th>}
+                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th><CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={thc}>Actions</th>}
                 </tr></thead>
                 <tbody>
                   {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
@@ -692,13 +644,6 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       <td className={`${td} text-center text-xs`}>{m.start ? rangeLong(m.start, m.end || m.start) : '—'}</td>
                       <td className={`${td} text-center tabular-nums`}>{m.staff}</td>
                       <td className={`${td} text-center tabular-nums`}>{m.estimate ?? '—'}</td>
-                      {areaOf && ((a) => (a?.ring
-                        ? <>
-                          <td className={`${td} text-center tabular-nums font-semibold`}>{a.merchants.toLocaleString()}</td>
-                          <td className={`${td} text-center tabular-nums`}><button type="button" className="underline underline-offset-2 cursor-pointer" aria-label={`View entries in ${m.name}`} onClick={() => setAreaView({ market: a, first: 'in' })}>{a.tasks.toLocaleString()}</button></td>
-                          <td className={`${td} text-center tabular-nums`}>{a.near + a.check ? <button type="button" className="underline underline-offset-2 cursor-pointer" aria-label={`Review entries of ${m.name}`} onClick={() => setAreaView({ market: a, first: a.near ? 'near' : 'check' })}>{(a.near + a.check).toLocaleString()}</button> : 0}</td>
-                        </>
-                        : ['—', m.active ? 'No coordinates yet' : '—', '—'].map((t, k) => <td key={k} className={`${td} text-center text-xs ${muted}`}>{t}</td>)))(areaOf.get(m.id))}
                       <Cnt c={m} />
                       <td className={`${td} text-center tabular-nums font-semibold`}>{pct(krpCoverage(m, m.estimate))}</td>
                       {canEdit && (
@@ -711,7 +656,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
                       )}
                     </tr>
                   ))}
-                  {!markets.length && <tr><td colSpan={21} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No markets found.'}</td></tr>}
+                  {!markets.length && <tr><td colSpan={canEdit ? 18 : 17} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No markets found.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -833,7 +778,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
         )}
       </div>
       <p className={`text-[11px] px-1 ${muted}`}>
-        Counts entries tagged with the market during its schedule. Each merchant (MID) counts once.{areaOf && tab === 'markets' ? ' The Area columns count work with its pin inside the market coordinates, with or without a Tag.' : ''}
+        Counts entries tagged with the market during its schedule. Each merchant (MID) counts once.
       </p>
 
       {editMarket && (
@@ -854,20 +799,14 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             <label className="flex items-center gap-2 text-sm mt-5">
               <input type="checkbox" checked={editMarket.active !== false} onChange={(e) => setEditMarket((m) => ({ ...m, active: e.target.checked }))} />Active (offered in the app's Tag list)
             </label>
-            {editMarket.id && areaOf?.get(editMarket.id)
-              ? <AreaField key={editMarket.id} market={areaOf.get(editMarket.id) as AreaMarket} onDraft={setAreaDraft} {...areaStyles} />
-              : areaOf && !editMarket.id ? <p className={`sm:col-span-2 text-xs ${muted}`}>Save the market first, then open it again to add its area coordinates.</p> : null}
           </div>
           <div className="flex justify-end gap-2 mt-4">
             <button type="button" className={btn} onClick={() => setEditMarket(null)} disabled={saving}>Cancel</button>
-            <button type="button" className={btnPrimary} onClick={() => void doSaveMarket()} disabled={saving || !editMarket.name || !editMarket.tag || areaDraft?.ok === false}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type="button" className={btnPrimary} onClick={() => void doSaveMarket()} disabled={saving || !editMarket.name || !editMarket.tag}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </Modal>
       )}
 
-      {kmlOpen && areas && <KmlUpload markets={areas} {...areaStyles} onClose={(n) => { setKmlOpen(false); if (n) { triggerToast?.(`${n} market ${n === 1 ? 'area' : 'areas'} saved.`); void load(true); } }} />}
-      {areaView && areas && <AreaEntries market={areaView.market} first={areaView.first} range={range} period={range.from ? rangeLong(range.from, range.to) : 'all dates'} markets={areas} {...areaStyles}
-        onClose={(changed) => { setAreaView(null); if (changed) void load(true); }} />}
 
       {review && data && answers && (
         <Modal title="Review request" onClose={() => !saving && setReview(null)} isLight={isLight}>
