@@ -12,8 +12,26 @@ export const DEFAULT_MID_PREFIX = { pos: '2', soundBox: '6' } as const;
 const cleanPrefix = (v: unknown, fallback: string) => String(v ?? '').replace(/\D/g, '').slice(0, 9) || fallback;
 let midPrefix: { pos: string; soundBox: string } = { ...DEFAULT_MID_PREFIX };
 
+/** (26 Dec 2026) Outlet MID: one or more allowed first digits, separated by commas in System Settings ("1" or "1, 6"). Same rule on the server (SQL 66). */
+export const DEFAULT_OUTLET_MID_PREFIX = '1';
+export const outletPrefixList = (v: unknown): string[] => {
+  const list = [...new Set(String(v ?? '').split(',').map((x) => x.replace(/\D/g, '').slice(0, 9)).filter(Boolean))];
+  return list.length ? list : [DEFAULT_OUTLET_MID_PREFIX];
+};
+let outletPrefix = { pos: [DEFAULT_OUTLET_MID_PREFIX], soundBox: [DEFAULT_OUTLET_MID_PREFIX] };
+export const outletMidPrefixes = (type?: string): string[] => (type === 'Sound Box' ? outletPrefix.soundBox : outletPrefix.pos);
+/** What is wrong with an Outlet MID ('' = fine). It is optional, so an empty one is fine. */
+export const outletMidError = (outletMid: string | null | undefined, type?: string): string => {
+  const s = String(outletMid || '').trim();
+  if (!s) return '';
+  if (!/^\d{15}$/.test(s)) return `Outlet MID must be exactly 15 digits (currently ${s.length})`;
+  const list = outletMidPrefixes(type);
+  return list.some((p) => s.startsWith(p)) ? '' : `${type || 'Device'} Outlet MID must start with ${list.join(' or ')}`;
+};
+
 /** The MID prefixes from System Settings (MID, Battery & Serial Standards). An empty one keeps the standard: 2 for POS Terminal, 6 for Sound Box. */
-export const setMidPrefixes = (s: { posMidPrefix?: string; soundBoxMidPrefix?: string } | null | undefined): void => {
+export const setMidPrefixes = (s: { posMidPrefix?: string; soundBoxMidPrefix?: string; posOutletMidPrefix?: string; soundBoxOutletMidPrefix?: string } | null | undefined): void => {
+  outletPrefix = { pos: outletPrefixList(s?.posOutletMidPrefix), soundBox: outletPrefixList(s?.soundBoxOutletMidPrefix) };
   midPrefix = { pos: cleanPrefix(s?.posMidPrefix, DEFAULT_MID_PREFIX.pos), soundBox: cleanPrefix(s?.soundBoxMidPrefix, DEFAULT_MID_PREFIX.soundBox) };
 };
 

@@ -225,6 +225,7 @@ const SimCardTabComponent: React.FC<{
   const handleSaveSim = async (payload: {
     serial: string;
     newSerial?: string;
+    simCode?: string;
     status: SerialStatus;
     branchId: string;
     deviceSerial: string | null;
@@ -244,6 +245,7 @@ const SimCardTabComponent: React.FC<{
       await adminSimUpdate({
       serial: payload.serial,
       new_serial: payload.newSerial,
+      sim_code: payload.simCode,
       status: payload.status,
       branch_id: payload.branchId,
       device_serial: payload.deviceSerial,
@@ -273,7 +275,7 @@ const SimCardTabComponent: React.FC<{
   const exportCsv = async () => {
     const list = filteredRows || scopedRows || [];
     downloadCsv('sim-cards', [
-      'SIM number', 'Status', 'Type of Sim Card', 'Assigned Device (Serial)', 'Merchant Name', 'MID', 'Deployment Date', 'Branch Staff', 'Branch Name', 'Updated At', 'Updated By'
+      'SIM number', 'SIM Card Code', 'Status', 'Type of Sim Card', 'Assigned Device (Serial)', 'Merchant Name', 'MID', 'Deployment Date', 'Branch Staff', 'Branch Name', 'Updated At', 'Updated By'
     ], list.map((s) => {
       const dev = s.deviceSerial ? deviceMap.get(s.deviceSerial.toUpperCase()) : undefined;
       const hw = getHardwareInfo(s);
@@ -283,7 +285,7 @@ const SimCardTabComponent: React.FC<{
       const branchStaff = dev?.staff || dev?.installedByStaff || (s.status === 'AT_MERCHANT' ? s.updatedBy : '') || '';
       const branchName = dev?.branchName || placeName(s.branchId, branches);
 
-      return [s.serial, SERIAL_STATUS_LABEL[s.status], hw.label, hw.serial || '', merchantName, mid, deployedDate, branchStaff, branchName, csvTime(s.updatedAt), s.updatedBy];
+      return [s.serial, s.simCode || '', SERIAL_STATUS_LABEL[s.status], hw.label, hw.serial || '', merchantName, mid, deployedDate, branchStaff, branchName, csvTime(s.updatedAt), s.updatedBy];
     }));
     triggerToast(`Saved ${list.length} SIM card(s).`);
   };
@@ -499,7 +501,7 @@ const SimCardTabComponent: React.FC<{
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search SIM number, MID, unit serial or merchant"
+            placeholder="Search SIM number, SIM card code, MID, unit serial or merchant"
             aria-label="Search"
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-slate-400"
           />
@@ -567,11 +569,12 @@ const SimCardTabComponent: React.FC<{
         </div>
 
         <div className="overflow-x-auto overflow-y-hidden">
-          <table className="w-full min-w-[960px] text-xs">
+          <table className="w-full min-w-[1060px] text-xs">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] uppercase tracking-wider border-b border-slate-200">
                 <th className="text-center font-semibold px-2.5 py-2.5 w-10">No.</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">SIM Number</th>
+                <th className="text-left font-semibold px-2.5 py-2.5">SIM Card Code</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Status</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Type of Sim Card</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Assigned Device (Serial)</th>
@@ -585,14 +588,14 @@ const SimCardTabComponent: React.FC<{
             <tbody data-page-content className={`silk-rows divide-y divide-slate-100 table-quiet-body ${loading && rows ? 'is-loading' : ''}`}>
               {rows === null && [0, 1, 2, 3].map((i) => (
                 <tr key={i}>
-                  <td colSpan={10} className="px-3.5 py-3.5">
+                  <td colSpan={11} className="px-3.5 py-3.5">
                     <div className="skeleton h-4 rounded w-3/4" />
                   </td>
                 </tr>
               ))}
               {rows && (filteredRows?.length ?? 0) === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-3.5 py-10 text-center text-slate-500">
+                  <td colSpan={11} className="px-3.5 py-10 text-center text-slate-500">
                     {totalAll === 0 ? 'No SIM card registered yet. Add SIMs or load opening stock.' : 'No SIM card matches the current filters.'}
                   </td>
                 </tr>
@@ -616,6 +619,9 @@ const SimCardTabComponent: React.FC<{
                     </td>
                     <td className="px-2.5 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
                       {s.serial}
+                    </td>
+                    <td className="px-2.5 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                      {s.simCode ? <span className="block max-w-[190px] truncate" title={s.simCode}>{s.simCode}</span> : <EmptyDash />}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />

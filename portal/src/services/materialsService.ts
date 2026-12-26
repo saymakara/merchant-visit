@@ -4,6 +4,7 @@ import { formatProfessionalError } from '../utils/errorLogger';
 import { emitPortalSync, registerPortalCacheInvalidator } from '../utils/portalSync';
 import type { Device } from '../types';
 import { clearOnUserChange } from '../utils/userScopedCache';
+import { normSim, normSimCode } from '../utils/simCode';
 
 /**
  * (5 Nov 2026) Merchant kit & materials: SIM cards, batteries, adaptors, stands and docks.
@@ -32,13 +33,6 @@ export const productMaterials = (g: DeviceGroup) => MATERIALS.filter((m) => m.co
 export const kitMaterials = (g: DeviceGroup) => MATERIALS.filter((m) => m.deviceType === 'BOTH' || m.deviceType === g);
 export const deviceGroup = (type: string): DeviceGroup => (type === 'Sound Box' ? 'SB' : 'POS');
 
-/** A SIM number in its standard form ("096 555 0142"), or '' when it is not a valid number. Same rule as the database. */
-function normSim(raw: string): string {
-  let d = String(raw || '').replace(/\D/g, '');
-  if (d.startsWith('855') && d.length >= 11) d = '0' + d.slice(3);
-  if (!/^0\d{8,9}$/.test(d)) return '';
-  return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
-}
 export const normMaterialSerial = (code: string, raw: string) =>
   code === 'SIM' ? normSim(raw) : String(raw || '').replace(/\s+/g, '').toUpperCase();
 
@@ -52,6 +46,7 @@ export interface MaterialBalance { code: MaterialCode; branchId: string; onHand:
 export interface MaterialSerial {
   code: MaterialCode; serial: string; status: SerialStatus; branchId: string; deviceSerial: string | null; mid: string | null;
   merchantName: string | null; reqId: string | null; blocked: boolean; note: string | null; updatedAt: string; updatedBy: string | null;
+  simCode?: string | null;   // (26 Dec 2026, SQL 65) the code that identifies the SIM card
 }
 export interface KitItem { code: MaterialCode; qty: number; serial?: string | null; given_at?: string; given_by?: string | null; note?: string | null }
 export interface DeviceKit { deviceSerial: string; connection: 'SIM' | 'WIFI' | null; items: KitItem[]; updatedAt: string; updatedBy: string | null }
@@ -152,6 +147,7 @@ export async function fetchMaterialBalances(force = false): Promise<MaterialBala
 const mapSerial = (r: any): MaterialSerial => ({
   code: r.material_code, serial: r.serial, status: r.status, branchId: String(r.branch_id), deviceSerial: r.device_serial ?? null, mid: r.mid ?? null,
   merchantName: r.merchant_name ?? null, reqId: r.req_id ?? null, blocked: !!r.blocked_with_carrier, note: r.note ?? null, updatedAt: r.updated_at, updatedBy: r.updated_by ?? null,
+  simCode: r.sim_code ?? null,
 });
 interface SerialQuery {
   code?: MaterialCode;
@@ -200,6 +196,7 @@ export async function fetchSerialsPage(q: SerialQuery, force = false): Promise<{
       const sim = isSim ? normSim(term) : '';
       const digits = term.replace(/\D/g, '');
       const parts = [`serial.ilike.%${sim || term}%`, `mid.ilike.%${term}%`, `device_serial.ilike.%${term}%`, `merchant_name.ilike.%${term}%`];
+      if (isSim) parts.push(`sim_code.ilike.%${normSimCode(term) || term}%`);
       if (isSim && digits.length >= 3 && !sim) parts.push(`serial.ilike.%${digits.slice(-3)}%`);
       req = req.or(parts.join(','));
     }
@@ -352,7 +349,7 @@ async function rpc<T = any>(fn: string, p: unknown): Promise<T> {
   emitPortalSync(['materials', 'devices', 'kpi'], { broadcast: true, skipInvalidate: true });
   return data as T;
 }
-export const materialStockIn = (p: { code: MaterialCode; branch_id?: string; qty?: number; serials?: string[]; note?: string }) =>
+export const materialStockIn = (p: { code: MaterialCode; branch_id?: string; qty?: number; serials?: string[]; sim_codes?: Record<string, string>; note?: string }) =>
   rpc<{ added: number; refused: { serial: string; why: string }[] }>('admin_material_stock_in', p);
 export const materialOpening = (p: { qty: { branch: string; code: string; qty: number }[]; serials: { branch: string; code: string; serial: string }[] }) =>
   rpc<{ qty_lines: number; serials: number; refused: { row: unknown; why: string }[] }>('admin_material_opening', p);
@@ -368,6 +365,7 @@ export const kitReplace = (p: { device_serial: string; code: MaterialCode; old_s
 
 interface AdminSimUpdatePayload {
   serial: string;
+  sim_code?: string;   // '' removes the code; not sent = kept
   new_serial?: string;
   status?: SerialStatus;
   branch_id?: string;

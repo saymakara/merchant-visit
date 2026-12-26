@@ -19,7 +19,7 @@ import { NoCell, SelectBox, SelectionBar, useRecordSelection } from './DeleteRec
 import { Pager } from './Pager';
 import {
   KRP_MARKET_TYPES, KRP_OUTCOMES, fetchKrpLog, fetchKrpPage, krpCoverage, krpOutcomeLabel, removeKrpMarket, removeKrpSchedule,
-  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothProgress, removeBoothSchedule, saveBoothSchedule,
+  saveKrpMarket, saveKrpSchedule, BOOTH_OWNERS, BOOTH_ROLES, KHANS, boothRoleLabel, khanName, boothOwnerLabel, boothPlace, boothTagCode, boothTagOn, boothProgress, removeBoothSchedule, saveBoothSchedule,
   fetchScheduleAnswers, decideScheduleRequest, undoScheduleDecision, type RequestDecisionInput, type ScheduleDecision, type ScheduleAnswers, type ScheduleAnswerStatus,
   type BoothPlan, type BoothPlanLine, type BoothRole, type BoothScheduleInput, type BoothStatus,
   type KrpCounts, type KrpData, type KrpLogRow, type KrpMarket, type KrpPage, type KrpReport, type KrpScheduleLine, type KrpStaff,
@@ -630,7 +630,7 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
               <button type="button" className={btnPrimary} onClick={() => openMarket({ market_type: 'Local', active: true })}><Plus className="w-4 h-4" aria-hidden="true" />Add Market</button>
             )}
             {booths?.can_edit && tab === 'booth' && (
-              <button type="button" className={btnPrimary} onClick={() => setEditBooth({ owner: 'Branch', start_date: todayPP(), end_date: todayPP(), hours: '08:00–16:00', location: 'Phnom Penh', staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Booth</button>
+              <button type="button" className={btnPrimary} onClick={() => setEditBooth({ tag_auto: true, owner: 'Branch', start_date: todayPP(), end_date: todayPP(), hours: '08:00–16:00', location: 'Phnom Penh', staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Booth</button>
             )}
             {canEdit && tab === 'schedule' && (
               <button type="button" className={btnPrimary} onClick={() => setEditLine({ start_date: todayPP(), end_date: todayPP(), staff_ids: [] })}><Plus className="w-4 h-4" aria-hidden="true" />Add Schedule</button>
@@ -1219,13 +1219,35 @@ const BoothModal: React.FC<{
   });
   const field = `${inset} rounded-lg px-2.5 py-2 text-sm`;
   const mapText = String(booth.map_link || '').trim(), mapBad = !!mapText && !safeMapLink(mapText.match(/https:\/\/\S+/i)?.[0]);
-  const ready = !mapBad && !!(booth.tag?.trim() && booth.name?.trim() && booth.owner && (booth.owner !== 'Others' || booth.owner_other?.trim())
+  const auto = !!booth.tag_auto, code = boothTagCode(booth.tag), days = !!booth.start_date && !!booth.end_date && booth.end_date > booth.start_date;
+  const setAuto = (on: boolean) => on !== auto && setBooth((b) => ({ ...b, tag_auto: on, tag: on ? boothTagCode(b?.tag) : boothTagCode(b?.tag) ? boothTagOn(b?.start_date, b?.tag) : '' }));
+  const ready = !mapBad && !!((auto ? code : booth.tag)?.trim() && booth.name?.trim() && booth.owner && (booth.owner !== 'Others' || booth.owner_other?.trim())
     && booth.start_date && booth.end_date && open && close && close > open && picked.size);
   return (
     <Modal title={booth.id ? 'Edit Booth' : 'Add Booth'} onClose={onClose} isLight={isLight}>
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex flex-col text-xs gap-1">Booth Tag *<input value={booth.tag || ''} maxLength={80} placeholder="e.g. Water Festival 2026" onChange={set('tag')} className={field} /></label>
+          <div className="flex flex-col text-xs gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="booth-tag">Booth Tag *</label>
+              <span role="radiogroup" aria-label="Booth Tag type" className={`inline-flex -my-1 rounded-lg border p-0.5 ${isLight ? 'border-slate-200 bg-white' : 'border-white/10'}`}>
+                {([[true, 'Auto date'], [false, 'Fixed']] as const).map(([on, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={auto === on} onClick={() => setAuto(on)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] cursor-pointer ${auto === on ? 'bg-[#155484] text-white font-semibold' : muted}`}>{label}</button>
+                ))}
+              </span>
+            </div>
+            {auto ? (
+              <div className={`${field} flex items-center focus-within:ring-2 focus-within:ring-[#155484]/30`}>
+                <span className={`tabular-nums ${muted}`}>{boothTagOn(booth.start_date)}</span>
+                <input id="booth-tag" value={code} maxLength={70} placeholder="Booth code, e.g. CCM" onChange={(e) => setBooth((b) => ({ ...b, tag: boothTagCode(e.target.value) }))}
+                  className="flex-1 min-w-0 !bg-transparent !border-0 !p-0 !outline-none !ring-0 !shadow-none" />
+              </div>
+            ) : <input id="booth-tag" value={booth.tag || ''} maxLength={80} placeholder="e.g. Grab-HQ" onChange={set('tag')} className={field} />}
+            <span className={muted}>{!auto ? 'The tag stays the same every day.'
+              : days ? `The date follows the day of work: ${boothTagOn(booth.start_date, code)} to ${boothTagOn(booth.end_date, code)}.`
+              : 'The date follows the day of work.'}</span>
+          </div>
           <label className="flex flex-col text-xs gap-1">Booth Name *<input value={booth.name || ''} maxLength={80} placeholder="e.g. KHQR booth" onChange={set('name')} className={field} /></label>
           <label className="flex flex-col text-xs gap-1">Booth Owner *
             <select value={booth.owner || 'Branch'} onChange={set('owner')} className={field}>{BOOTH_OWNERS.map((o) => <option key={o} value={o}>{o}</option>)}</select>

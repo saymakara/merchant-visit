@@ -18,7 +18,7 @@ import { STAGE_META } from '../data/initialData';
 import { normalizeStaffName, extractEmpIdFromName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { todayPP } from '../utils/time';
 import { phoneFor, canSeeFullContact } from '../utils/privacy';
-import { isValidMidForType, midRuleError } from '../utils/display';
+import { isValidMidForType, midExample, midRuleError, outletMidError, outletMidPrefixes } from '../utils/display';
 import { ALLOWED_NEXT, canMove, moveError, onMove } from '../utils/stages';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -302,6 +302,11 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
         }
       : {},
   );
+  // an Outlet MID saved earlier is kept as it is; a new or changed one must follow System Settings
+  const outletMidNow = (customFieldValues.outletMid || '').trim();
+  const outletProblem = outletMidNow !== (device?.customFields?.outletMid || '') ? outletMidError(outletMidNow, device?.type) : '';
+  const [outletTried, setOutletTried] = useState(false);
+  const outletError = outletMidNow.length === 15 || outletTried ? outletProblem : '';
   // Double-Step Verification State
   const [modalStep, setModalStep] = useState<'EDIT' | 'PREVIEW'>('EDIT');
   // (23 Oct 2026) Return: the merchant's details are removed (kept in Merchant History) and the unit goes back to stock
@@ -509,6 +514,8 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
     if (stage !== 'FAULTY' && stage !== 'LOST' && mid.trim() && !isValidMidForType(mid.trim(), device.type)) {
       return fail(midRuleError(mid.trim(), device.type) || 'Invalid MID format.');
     }
+
+    if (merchantName.trim() && stage !== 'FAULTY' && stage !== 'LOST' && outletProblem) { setMidError(''); setOutletTried(true); return; }
 
     // FAULTY stays FAULTY (it is never converted to another stage here). The choice only says where the faulty unit
     // is held: at its branch, or (Admin HQ only) back at Head Office (Branch Code 100).
@@ -1500,11 +1507,11 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                       />
                     </div>
 
-                    {/* (17 Dec 2026) Outlet MID: optional, the merchant outlet's own MID */}
+                    {/* (17 Dec 2026) Outlet MID: optional, the merchant outlet's own MID (first digits: System Settings) */}
                     <div className="flex flex-col gap-1 sm:col-span-2">
                       <div className="flex items-center justify-between">
                         <label htmlFor="wf-outlet-mid" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Outlet MID <span className="font-normal text-slate-400">(optional)</span>
+                          Outlet MID <span className="font-normal text-slate-400">(optional, starts with {outletMidPrefixes(device.type).join(' or ')})</span>
                         </label>
                         <span className="font-mono text-[10px] text-slate-400">{(customFieldValues.outletMid || '').length}/15</span>
                       </div>
@@ -1518,13 +1525,17 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                         }}
                         maxLength={15}
                         inputMode="numeric"
-                        placeholder="Outlet MID (if any)"
+                        placeholder={`15 digits, e.g. ${midExample(outletMidPrefixes(device.type)[0])}`}
+                        aria-invalid={!!outletError || undefined}
                         className={`w-full rounded-xl px-3 py-2 text-xs font-mono font-medium border focus:outline-none transition ${
-                          isLight
+                          outletError
+                            ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/50 text-slate-900'
+                            : isLight
                             ? 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-900 placeholder:text-slate-400 focus:border-[#155484]'
                             : 'bg-[#121620] hover:bg-[#1a202e] border-slate-700 text-white placeholder:text-slate-500 focus:border-sky-500'
                         }`}
                       />
+                      {outletError && <span role="alert" className="text-amber-700 font-semibold text-[10px]">{outletError}</span>}
                     </div>
                   </div>
                 </fieldset>
