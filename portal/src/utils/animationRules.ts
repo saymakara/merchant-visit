@@ -129,7 +129,6 @@ export const SHARED_LAYOUT_IDS = {
   KPI_SUBCAT_RANK_PILL: 'kpi-subcat-rank-pill',
   KPI_SUBCAT_VIEW_PILL: 'kpi-subcat-view-pill',
   PIPELINE_STAGE_PILL: 'activePipelineStagePill',
-  PUSH_MODE_PILL: 'activePushModeIndicator',
   PRODUCT_VIEW_PILL: 'activeProductViewPill',
   SIM_HARDWARE_PILL: 'simHardwareFilterPill',
   SIM_STATUS_PILL: 'simStatusPill',
