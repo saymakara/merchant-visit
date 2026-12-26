@@ -13,12 +13,12 @@ import {
   resolveActiveCustomFieldsForDevice,
 } from '../types';
 import { fetchSerialsPage } from '../services/materialsService';
-import { getCachedMvStaff, mvTelegramMap, useMvStaff, type MvStaff } from '../services/mvStaffService';
+import { useMvStaff, type MvStaff } from '../services/mvStaffService';
 import { STAGE_META } from '../data/initialData';
 import { normalizeStaffName, extractEmpIdFromName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { todayPP } from '../utils/time';
 import { phoneFor, canSeeFullContact } from '../utils/privacy';
-import { isValidMidForType, midExample, midRuleError, outletMidError, outletMidPrefixes } from '../utils/display';
+import { isValidMidForType, midRuleError, outletMidError, outletMidPrefixes } from '../utils/display';
 import { ALLOWED_NEXT, canMove, moveError, onMove } from '../utils/stages';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -72,7 +72,6 @@ interface BranchStaffOption {
   name: string;
   empId?: string;
   branchId: string;
-  telegram?: string;
   label: string;
   isCurrentBranch: boolean;
 }
@@ -108,7 +107,6 @@ function getCachedBranchStaffOptions(
   if (hit) return hit;
 
   const list: BranchStaffOption[] = [];
-  const mvTg = mvTelegramMap(getCachedMvStaff());   // (3 Dec 2026) Telegram handles live on Merchant Visit staff
   const seenNames = new Set<string>();
   const seenEmpIds = new Set<string>();
 
@@ -131,7 +129,6 @@ function getCachedBranchStaffOptions(
       name: baseName,
       empId: u.empId?.trim(),
       branchId: uBranch,
-      telegram: mvTg.get(empIdKey || '') || mvTg.get(nameKey) || u.telegramUsername?.trim(),
       label: `${baseName}${u.empId ? ` (${u.empId})` : ''}`,
       isCurrentBranch: true,
     });
@@ -154,7 +151,6 @@ function getCachedBranchStaffOptions(
         name: baseName,
         empId: m.staffId.trim(),
         branchId: targetBranchId,
-        telegram: m.telegram || undefined,
         label: `${baseName}${m.staffId ? ` (${m.staffId.trim()})` : ''}`,
         isCurrentBranch: true,
       });
@@ -177,7 +173,6 @@ function getCachedBranchStaffOptions(
         name: baseName,
         empId: embeddedEmpId,
         branchId: targetBranchId,
-        telegram: mvTg.get(embeddedEmpId || '') || mvTg.get(nameKey) || undefined,
         label: `${baseName}${embeddedEmpId ? ` (${embeddedEmpId})` : ''}`,
         isCurrentBranch: true,
       });
@@ -1222,7 +1217,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                             )}
                             {allStaffOptions.map((st) => (
                               <option key={`${st.name}__${st.empId || ''}__${st.branchId}`} value={st.name}>
-                                {st.label}{st.telegram ? ` (@${st.telegram.replace(/^@/, '')})` : ''}
+                                {st.label}
                               </option>
                             ))}
                             {allStaffOptions.length === 0 && (
@@ -1370,7 +1365,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                               value={st.name}
                               className={isLight ? 'bg-white text-slate-900 font-normal' : 'bg-slate-900 text-white font-normal'}
                             >
-                              {st.label}{st.telegram ? ` (@${st.telegram.replace(/^@/, '')})` : ''}
+                              {st.label}
                             </option>
                           ))}
                           {allStaffOptions.length === 0 && (
@@ -1525,7 +1520,6 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                         }}
                         maxLength={15}
                         inputMode="numeric"
-                        placeholder={`15 digits, e.g. ${midExample(outletMidPrefixes(device.type)[0])}`}
                         aria-invalid={!!outletError || undefined}
                         className={`w-full rounded-xl px-3 py-2 text-xs font-mono font-medium border focus:outline-none transition ${
                           outletError
@@ -1744,7 +1738,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                   type="text"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Add context or remarks regarding this unit update..."
+                  aria-label="Operational Remarks / Audit Note"
                   className={`w-full rounded-xl px-3 py-2 text-xs font-medium border focus:outline-none transition ${
                     isLight
                       ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-[#155484] focus:ring-2 focus:ring-[#155484]/10'

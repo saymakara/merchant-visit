@@ -20,6 +20,11 @@ export const outletPrefixList = (v: unknown): string[] => {
 };
 let outletPrefix = { pos: [DEFAULT_OUTLET_MID_PREFIX], soundBox: [DEFAULT_OUTLET_MID_PREFIX] };
 export const outletMidPrefixes = (type?: string): string[] => (type === 'Sound Box' ? outletPrefix.soundBox : outletPrefix.pos);
+/** (26 Dec 2026) The Outlet MID cell of an import file: blank, "-", "N/A" or "None" = no Outlet MID. */
+export const outletMidCell = (v: string | null | undefined): string => {
+  const s = String(v || '').replace(/\s+/g, '');
+  return /^([-–—]+|n\/?a|none|nil|null)$/i.test(s) ? '' : s;
+};
 /** What is wrong with an Outlet MID ('' = fine). It is optional, so an empty one is fine. */
 export const outletMidError = (outletMid: string | null | undefined, type?: string): string => {
   const s = String(outletMid || '').trim();

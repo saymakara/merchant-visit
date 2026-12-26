@@ -36,7 +36,8 @@ import {
   simStepPillCls,
   simStepNumCls,
 } from './RightDrawerShell';
-import { normalizeMid, isValidMidForType, midRuleError, outletMidError } from '../utils/display';
+import { normalizeMid, isValidMidForType, midRuleError, outletMidCell, outletMidError } from '../utils/display';
+import { dateReader } from '../utils/importDate';
 import { parseCsv, detectDelimiter, csvFile } from '../utils/csv';
 import { todayPP } from '../utils/time';
 import { tidFromMid } from '../utils/tid';
@@ -145,7 +146,7 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
     cycle: 'COMPLETE',
     name: 'Installed Live Intake',
     tag: 'Live Merchant',
-    badge: 'Staff & Merchant Info (Name + 15-digit MID) REQUIRED · Stock-In & TID captured dynamically',
+    badge: 'Staff & Merchant Info (Name + 15-digit MID) & Installed_Date REQUIRED · Stock-In & TID captured dynamically',
     description: 'Active hardware live at merchant store. Staff & Branch Code are validated with Staff Directory. Stock-In date and TID are auto-captured dynamically.',
     filename: 'template_installed_live.csv',
     columns: [
@@ -159,11 +160,12 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Field Deployment Officer (Validated with Directory)', req: true },
       { id: 'Merchant_Name', label: 'Merchant_Name', desc: 'Active Merchant Store', req: true },
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
+      { id: 'Installed_Date', label: 'Installed_Date', desc: 'Installation date, e.g. 2026-12-18 or 18 Dec 2026', req: true },
       { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, 15 digits, starts with 1 or the numbers in System Settings)', req: false },
     ],
     sampleRows: [
-      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Bravo (91003)', 'Lucky Supermarket Monivong', '200000000098765', ''],
-      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Alpha (91002)', 'Brown Coffee 57', '600000000087654', ''],
+      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Bravo (91003)', 'Lucky Supermarket Monivong', '200000000098765', '2026-12-18', ''],
+      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Alpha (91002)', 'Brown Coffee 57', '600000000087654', '2026-12-18', ''],
     ],
   },
 };
@@ -200,6 +202,8 @@ interface StagedItem {
   staff: string;
   stage: LifecycleStage;
   stockInDate?: string;
+  /** (26 Dec 2026) Installation date (column Installed_Date): required for Installed Live */
+  deployedDate?: string;
   merchantName?: string;
   mid?: string;
   tid?: string;
@@ -557,6 +561,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       dataStartIdx = 1;
       normalizedTokens.forEach((token, idx) => {
         if (/outlet.*mid|outlet.*merchant.*id/.test(token)) { if (colMap.outletMid === undefined) colMap.outletMid = idx; }
+        else if (/(install|deploy|live).*date/.test(token) && !/battery/.test(token)) { if (colMap.deployedDate === undefined) colMap.deployedDate = idx; }
         else if (/stock.*date|date/.test(token) && colMap.stockInDate === undefined) colMap.stockInDate = idx;
         else if (/(battery.*serial|battery.*sn|battery)/.test(token) && colMap.batterySerial === undefined) colMap.batterySerial = idx;
         else if (/(serial.*sn|serial.*num|serial|sn)/.test(token) && !/cycle/.test(token) && colMap.serial === undefined) colMap.serial = idx;
@@ -672,10 +677,13 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     const cell = (row: string[], key: string) => (colMap[key] !== undefined ? row[colMap[key]] || '' : '').trim();
     const parsed: StagedItem[] = [];
     const today = todayPP();
+    const readInstallDate = dateReader(rows.slice(dataStartIdx).map((r) => cell(r, 'deployedDate')));
 
     for (let i = dataStartIdx; i < rows.length; i++) {
       const row = rows[i];
       const csvRowNumber = i + 1; // 1-based row number in the CSV file
+      // (26 Dec 2026) Outlet_MID is optional and the last column: Excel leaves an empty last cell out of the CSV
+      if (hasHeader && colMap.outletMid === expectedColCount - 1 && row.length === expectedColCount - 1) row.push('');
       // Skip completely blank lines at the end of the file
       if (row.length === 1 && !row[0].trim()) continue;
 
@@ -850,7 +858,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
           midRuleError(normalizedMidVal, itemType) || `Invalid MID "${rawMidInput}"`
         );
       }
-      const rawOutletMid = cell(row, 'outletMid').replace(/\s+/g, '');
+      const rawOutletMid = outletMidCell(cell(row, 'outletMid'));
       if (outletMidError(rawOutletMid, itemType)) {
         addErr(
           colNumber('outletMid', 11),
@@ -889,6 +897,20 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         }
       }
 
+      // (26 Dec 2026) a Live unit must have its installation date
+      const rawInstalled = cell(row, 'deployedDate');
+      const deployedDate = effectiveStage === 'COMPLETE' ? readInstallDate(rawInstalled) : '';
+      if (effectiveStage === 'COMPLETE' && (!deployedDate || deployedDate > today)) {
+        addErr(
+          colNumber('deployedDate', 11),
+          colLabel('deployedDate', 'Installed_Date'),
+          rawInstalled ? 'INVALID_TYPE' : 'MISSING_REQUIRED',
+          !rawInstalled ? 'Missing required Installed_Date for Installed Live (COMPLETE) device'
+            : deployedDate ? `Installed_Date "${rawInstalled}" is in the future`
+            : `Installed_Date "${rawInstalled}" is not clear. Write it as 2026-12-18 or 18 Dec 2026`
+        );
+      }
+
       // 9. Check Serial_Cycles_Count data type (non-negative integer)
       const rawCyclesStr = cell(row, 'redeployCount');
       let redeployCount = 0;
@@ -920,6 +942,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         mid: (effectiveStage === 'CONFIGURING' || effectiveStage === 'COMPLETE') ? normalizedMidVal : (normalizedMidVal || ''),
         tid: (effectiveStage === 'CONFIGURING' || effectiveStage === 'COMPLETE') ? tidFromMid(normalizedMidVal, rawTidInput) : (rawTidInput || tidFromMid(normalizedMidVal)),
         outletMid: rawOutletMid || undefined,
+        deployedDate: deployedDate || undefined,
         redeployCount,
         isDuplicate: false,
         error: cellErrors.map((ce) => `Row ${ce.row}, Col ${ce.column} (${ce.columnName}): ${ce.message}`).join('; ') || undefined,

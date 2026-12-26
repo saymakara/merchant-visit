@@ -640,8 +640,8 @@ const SimCardTabComponent: React.FC<{
                       ) : hw.type === 'NONE' ? (
                         <EmptyDash />
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                          <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden />
+                        <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-700">
+                          <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
                           <span>Available (Both)</span>
                         </span>
                       )}
