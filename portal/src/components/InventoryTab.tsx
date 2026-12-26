@@ -728,8 +728,10 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               onSearchChange(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="Search Serial SN, Merchant, TID, Branch Code..."
-            className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs font-semibold border bg-white border-slate-200/90 text-zinc-900 placeholder:text-slate-400 focus:border-zinc-700 outline-none transition shadow-2xs"
+            placeholder="Search serial, merchant, TID…"
+            title="Search serial, merchant, TID or branch code"
+            aria-label="Search units"
+            className="w-full pl-8 pr-2.5 py-2 rounded-xl text-xs font-normal border bg-white border-slate-200/90 text-zinc-900 placeholder:text-slate-400 focus:border-zinc-700 outline-none transition shadow-2xs"
           />
         </div>
 
