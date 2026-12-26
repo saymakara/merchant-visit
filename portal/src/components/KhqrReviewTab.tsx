@@ -154,12 +154,12 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       const saved = new Map<string, string>();
       const sessions = Array.from(new Set(rows.map((r) => r.sessionId).filter(Boolean)));
       for (let i = 0; i < sessions.length; i += 100) (await fetchQrSavedBySessions(sessions.slice(i, i + 100))).forEach((v, k) => saved.set(k, v));
-      const names = scannedNames(rows), mids = Array.from(new Set(rows.map((r) => r.expectedMid).filter(Boolean)));
+      const names = scannedNames(rows), mids = Array.from(new Set(rows.filter((r) => !r.expectedName).map((r) => r.expectedMid).filter(Boolean)));
       for (let i = 0; i < mids.length; i += 100) (await fetchQrNamesByMids(mids.slice(i, i + 100))).forEach((v, k) => names.set(k, v));
       downloadCsv(view === 'wrong' ? `KHQR_Wrong_Scans_${tag}` : `KHQR_Failed_Attempts_${tag}`,
         ['Date', 'Kind', 'Activity', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Expected MID', 'Expected Merchant', 'Scanned MID', 'Scanned Merchant', 'QR Scanned Before', 'Saved Later As'],
         rows.map((r) => [csvTime(r.clientAt || r.receivedAt), r.kind === 'WRONG_SCAN' ? 'Wrong scan' : 'Submit blocked', r.activity ? QR_ACTIVITY_LABEL[r.activity] : '',
-          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, names.get(r.expectedMid) || '', r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
+          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, r.expectedName || names.get(r.expectedMid) || '', r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
       return rows.length;
     }
     const sq = search.toLowerCase();
@@ -706,14 +706,14 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
       const res = await fetchQrAttemptsPage({ ...params, withSaved: false });
       if (seq !== seqRef.current) return;
       const before = new Map((hit ? hit.rows : []).map((r) => [r.id, r]));
-      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, expectedName: b.expectedName, savedPending: false } : r; });
+      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, expectedName: r.expectedName || b.expectedName, savedPending: false } : r; });
       setRows(shown); setTotal(res.total); setErr('');
       setLoading(false);
       const [saved, names] = await Promise.all([fetchQrSavedBySessions(Array.from(new Set(res.rows.map((r) => r.sessionId).filter(Boolean)))),
-        fetchQrNamesByMids(res.rows.map((r) => r.expectedMid))]);
+        fetchQrNamesByMids(res.rows.filter((r) => !r.expectedName).map((r) => r.expectedMid))]);
       const scanned = scannedNames(res.rows);
       if (seq !== seqRef.current) return;
-      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', expectedName: names.get(r.expectedMid) || scanned.get(r.expectedMid) || '', savedPending: false }));
+      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', expectedName: r.expectedName || names.get(r.expectedMid) || scanned.get(r.expectedMid) || '', savedPending: false }));
       setCachedAttempts(key, { rows: merged, total: res.total });
       setRows(merged);
     } catch (e) {
@@ -805,7 +805,8 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
               <span className="truncate">{a.activity ? QR_ACTIVITY_LABEL[a.activity] : '—'}</span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums">{a.expectedMid || '—'}</span>
-                {a.expectedName && <span className="block text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>}
+                {a.expectedName ? <span className="block text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>
+                  : a.expectedMid && !a.savedPending && <span className="block text-[11px] text-slate-400" title="This merchant is not in any saved record">Name not recorded</span>}
               </span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums text-rose-700">{a.gotMid || '—'}</span>
