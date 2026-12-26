@@ -569,7 +569,6 @@ const SimCardTabComponent: React.FC<{
                 <th className="text-left font-semibold px-2.5 py-2.5">SIM Number</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">SIM Card Code</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Status</th>
-                <th className="text-left font-semibold px-2.5 py-2.5">Type of Sim Card</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Assigned Device (Serial)</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Merchant Name / MID</th>
                 <th className="text-left font-semibold px-2.5 py-2.5">Date of Deployment</th>
@@ -581,14 +580,14 @@ const SimCardTabComponent: React.FC<{
             <tbody data-page-content className={`silk-rows divide-y divide-slate-100 table-quiet-body ${loading && rows ? 'is-loading' : ''}`}>
               {rows === null && [0, 1, 2, 3].map((i) => (
                 <tr key={i}>
-                  <td colSpan={11} className="px-3.5 py-3.5">
+                  <td colSpan={10} className="px-3.5 py-3.5">
                     <div className="skeleton h-4 rounded w-3/4" />
                   </td>
                 </tr>
               ))}
               {rows && (filteredRows?.length ?? 0) === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3.5 py-10 text-center text-slate-500">
+                  <td colSpan={10} className="px-3.5 py-10 text-center text-slate-500">
                     {totalAll === 0 ? 'No SIM card registered yet. Add SIMs or load opening stock.' : 'No SIM card matches the current filters.'}
                   </td>
                 </tr>
@@ -617,27 +616,15 @@ const SimCardTabComponent: React.FC<{
                       {s.simCode ? <span className="block max-w-[190px] truncate" title={s.simCode}>{s.simCode}</span> : <EmptyDash />}
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
-                    </td>
-                    <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      {hw.type === 'SOUND_BOX' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-[#4F518C]/10 text-[#4F518C] border border-[#4F518C]/20">
-                          <Volume2 className="w-3.5 h-3.5 text-[#4F518C] shrink-0" aria-hidden />
-                          <span>Sound Box</span>
-                        </span>
-                      ) : hw.type === 'POS' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-normal bg-[#184e77]/10 text-[#184e77] border border-[#184e77]/20">
-                          <Cpu className="w-3.5 h-3.5 text-[#184e77] shrink-0" aria-hidden />
-                          <span>POS Terminal</span>
-                        </span>
-                      ) : hw.type === 'NONE' ? (
-                        <EmptyDash />
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-700">
-                          <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
-                          <span>Available (Both)</span>
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-2">
+                        <StatusPill status={s.status} label={SIM_STATUS_DISPLAY[s.status]} />
+                        {(hw.type === 'POS' || hw.type === 'SOUND_BOX') && (
+                          <span className="inline-flex items-center gap-1 text-slate-600">
+                            {hw.type === 'POS' ? <Cpu className="w-3.5 h-3.5 shrink-0" aria-hidden /> : <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+                            <span>{hw.type === 'POS' ? 'POS Terminal' : 'Sound Box'}</span>
+                          </span>
+                        )}
+                      </span>
                     </td>
                     <td className="px-2.5 py-2.5 font-mono whitespace-nowrap">
                       {hw.serial ? (
