@@ -11,6 +11,7 @@ import { Pager } from './Pager';
 import { usePager } from '../utils/usePager';
 import { downloadCsv, csvTime } from '../utils/exportCsv';
 import { parseCsv } from '../utils/csv';
+import { parseSimLines } from '../utils/simCode';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import {
   DeviceGroup, LostItem, MaterialCode, MATERIALS, SerialStatus, cleanMaterialError, fetchMaterialBalances,
@@ -2022,7 +2023,9 @@ export const StockInDialog: React.FC<{
     }
   }, [open, codes, initialTarget]);
   const m = materialByCode.get(code)!;
-  const nums = m.tracking === 'SERIAL' ? parseNumbers(code, text) : { ok: [], bad: [] };
+  const nums: { ok: string[]; bad: string[]; codes?: Record<string, string> } =
+    m.tracking !== 'SERIAL' ? { ok: [], bad: [] } : code === 'SIM' ? parseSimLines(text) : parseNumbers(code, text);
+  const withCode = Object.keys(nums.codes || {}).length;
   const ready = m.tracking === 'QTY' ? Number(qty) > 0 : nums.ok.length > 0;
   const save = async () => {
     setBusy(true);
@@ -2035,7 +2038,7 @@ export const StockInDialog: React.FC<{
           finalNote = finalNote ? `[Target: Sound Box] ${finalNote}` : '[Target: Sound Box]';
         }
       }
-      const r = await materialStockIn(m.tracking === 'QTY' ? { code, branch_id: place, qty: Math.floor(Number(qty)), note: finalNote } : { code, branch_id: place, serials: nums.ok, note: finalNote });
+      const r = await materialStockIn(m.tracking === 'QTY' ? { code, branch_id: place, qty: Math.floor(Number(qty)), note: finalNote } : { code, branch_id: place, serials: nums.ok, ...(withCode ? { sim_codes: nums.codes } : {}), note: finalNote });
       triggerToast(`${m.name}: ${r.added} added${r.refused?.length ? `; ${r.refused.length} refused (${r.refused.slice(0, 3).map((x) => `${x.serial}: ${x.why}`).join('; ')})` : ''}.`);
       onDone(); onClose();
     } catch (e) { triggerToast(`Not added: ${cleanMaterialError(e)}`); } finally { setBusy(false); }
@@ -2068,9 +2071,10 @@ export const StockInDialog: React.FC<{
       {m.tracking === 'QTY' ? (
         <label className={labelCls}>Quantity<input className={inputCls} type="number" min={1} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
       ) : (
-        <label className={labelCls}>{m.name} numbers, one per line
-          <textarea className={`${inputCls} font-mono h-36`} value={text} onChange={(e) => setText(e.target.value)} placeholder={code === 'SIM' ? '096 555 0142\n012 345 678' : 'BAT-100231'} />
-          <span className="font-normal text-slate-500">{nums.ok.length} valid{nums.bad.length ? ` · ${nums.bad.length} not valid: ${nums.bad.slice(0, 4).join(', ')}` : ''}</span>
+        <label className={labelCls}>{code === 'SIM' ? 'SIM number and SIM card code, one card per line' : `${m.name} numbers, one per line`}
+          <textarea className={`${inputCls} font-mono h-36`} value={text} onChange={(e) => setText(e.target.value)} placeholder={code === 'SIM' ? '096 555 0142, SIM-0001\n012 345 678, SIM-0002' : 'BAT-100231'} />
+          {code === 'SIM' && <span className="font-normal text-slate-500">The code is optional. Two columns copied from Excel can be pasted here.</span>}
+          <span className="font-normal text-slate-500">{nums.ok.length} valid{withCode ? ` · ${withCode} with a code` : ''}{nums.bad.length ? ` · ${nums.bad.length} not valid: ${nums.bad.slice(0, 4).join(', ')}` : ''}</span>
         </label>
       )}
       <label className={labelCls}>Note (optional)<input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. delivery from supplier, invoice no." /></label>

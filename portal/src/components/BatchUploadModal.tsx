@@ -36,7 +36,7 @@ import {
   simStepPillCls,
   simStepNumCls,
 } from './RightDrawerShell';
-import { normalizeMid, isValidMidForType, midRuleError } from '../utils/display';
+import { normalizeMid, isValidMidForType, midRuleError, outletMidError } from '../utils/display';
 import { parseCsv, detectDelimiter, csvFile } from '../utils/csv';
 import { todayPP } from '../utils/time';
 import { tidFromMid } from '../utils/tid';
@@ -134,7 +134,7 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Configuring Staff Officer (Validated with Directory)', req: true },
       { id: 'Merchant_Name', label: 'Merchant_Name', desc: 'Merchant Business Name', req: true },
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
-      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, up to 15 digits)', req: false },
+      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, 15 digits, starts with 1 or the numbers in System Settings)', req: false },
     ],
     sampleRows: [
       ['WP5400PQ23200301', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'STAFF Bravo (91003)', 'Amazon Cafe BKK', '200000000012345', ''],
@@ -159,7 +159,7 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Field Deployment Officer (Validated with Directory)', req: true },
       { id: 'Merchant_Name', label: 'Merchant_Name', desc: 'Active Merchant Store', req: true },
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
-      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, up to 15 digits)', req: false },
+      { id: 'Outlet_MID', label: 'Outlet_MID', desc: 'Outlet MID (optional, 15 digits, starts with 1 or the numbers in System Settings)', req: false },
     ],
     sampleRows: [
       ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'STAFF Bravo (91003)', 'Lucky Supermarket Monivong', '200000000098765', ''],
@@ -851,12 +851,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         );
       }
       const rawOutletMid = cell(row, 'outletMid').replace(/\s+/g, '');
-      if (rawOutletMid && !/^\d{1,15}$/.test(rawOutletMid)) {
+      if (outletMidError(rawOutletMid, itemType)) {
         addErr(
           colNumber('outletMid', 11),
           colLabel('outletMid', 'Outlet_MID'),
           'INVALID_TYPE',
-          `Invalid Outlet_MID "${rawOutletMid}" (digits only, up to 15)`
+          outletMidError(rawOutletMid, itemType)
         );
       }
       if (rawTidInput && !/^[A-Za-z0-9_-]{4,16}$/.test(rawTidInput)) {

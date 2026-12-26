@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Branch, Device, User, UserRole } from '../types';
 import { MaterialSerial, SerialStatus, SERIAL_STATUS_LABEL, placeName } from '../services/materialsService';
+import { isSimCode, normSimCode } from '../utils/simCode';
 import { todayPP } from '../utils/time';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -41,6 +42,7 @@ interface ManageSimModalProps {
   onSave: (payload: {
     serial: string;
     newSerial?: string;
+    simCode?: string;
     status: SerialStatus;
     branchId: string;
     deviceSerial: string | null;
@@ -118,6 +120,8 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
   const [tid, setTid] = useState(() => initialDev?.tid || '');
   const [blockedWithCarrier, setBlockedWithCarrier] = useState(() => Boolean(sim?.blocked));
   const [note, setNote] = useState(() => sim?.note || '');
+  const [simCode, setSimCode] = useState(() => sim?.simCode || '');
+  const cleanCode = normSimCode(simCode);
 
   // Synchronously sync state during render when a new SIM is opened (avoids frame-1 double render)
   const [syncedSimKey, setSyncedSimKey] = useState<string>(() =>
@@ -144,6 +148,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
       setDeployedDate(dev?.deployedDate || (sim.status === 'AT_MERCHANT' ? todayPP() : ''));
       setBlockedWithCarrier(Boolean(sim.blocked));
       setNote(sim.note || '');
+      setSimCode(sim.simCode || '');
       setDeviceSearch('');
     }
   }
@@ -281,6 +286,10 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
       setErrorMsg(status === 'LOST' ? 'Write a remark for the lost SIM (what happened).' : 'Write the reason for the write-off.');
       return;
     }
+    if (cleanCode && !isSimCode(cleanCode)) {
+      setErrorMsg('The SIM card code can have 2 to 40 letters, numbers, dots, dashes or slashes.');
+      return;
+    }
     setErrorMsg('');
     setStep('REVIEW');
   };
@@ -293,6 +302,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
       await onSave({
         serial: sim.serial,
         newSerial: simSerial !== sim.serial ? simSerial : undefined,
+        simCode: cleanCode !== (sim.simCode || '') ? cleanCode : undefined,
         status,
         branchId,
         deviceSerial: assignedDeviceSerial ? assignedDeviceSerial : null,
@@ -745,6 +755,23 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
                   )}
 
                   <div>
+                    <label htmlFor="sim-card-code" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      SIM Card Code <span className="text-slate-400 font-normal">(Optional, one code per card)</span>
+                    </label>
+                    <input
+                      id="sim-card-code"
+                      type="text"
+                      value={simCode}
+                      onChange={(e) => setSimCode(e.target.value)}
+                      maxLength={60}
+                      autoComplete="off"
+                      disabled={!isAdmin}
+                      placeholder="Code that identifies this SIM card"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-[#155484] disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                       Operational Remarks / Audit Note{' '}
                       {status === 'LOST' || status === 'WRITTEN_OFF' ? (
@@ -795,6 +822,11 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
                           <td className="py-2.5 font-medium text-slate-500">SIM Number</td>
                           <td className="py-2.5 font-mono text-slate-700 dark:text-slate-300">{sim.serial}</td>
                           <td className="py-2.5 font-mono font-bold text-[#155484] dark:text-sky-300">{simSerial}</td>
+                        </tr>
+                        <tr>
+                          <td className="py-2.5 font-medium text-slate-500">SIM Card Code</td>
+                          <td className="py-2.5 font-mono text-slate-700 dark:text-slate-300">{sim.simCode || '—'}</td>
+                          <td className="py-2.5 font-mono font-bold text-[#155484] dark:text-sky-300">{cleanCode || '—'}</td>
                         </tr>
                         <tr>
                           <td className="py-2.5 font-medium text-slate-500">Status Stage</td>

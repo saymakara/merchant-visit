@@ -20,7 +20,7 @@ import { usePager } from '../utils/usePager';
 import { stampPP, stampSecPP } from '../utils/time';
 import {
   QrActivity, QrAttempt, QrAttemptKind, QrEntry, QrMonthTotal, QrQuery, QrSummary, type TagFilter, QR_ACTIVITY_LABEL,
-  deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
+  deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrNamesByMids, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
 } from '../services/supabaseService';
 import {
   clearKhqrCache, periodRange, attemptsKey, getCachedAttempts, setCachedAttempts, entriesKey, getCachedEntries, setCachedEntries, totalKey, getKnownTotal, setKnownTotal, getCachedSummary, setCachedSummary, getCachedHistory, setCachedHistory, hasCachedShared, getCachedShared, setCachedShared,
@@ -52,7 +52,7 @@ import { stampOrDash as fmt } from '../utils/time';
 
 const GRID =
   'grid items-center justify-between gap-x-4 grid-cols-[68px_176px_130px_minmax(150px,250px)_146px_minmax(88px,120px)_40px_minmax(150px,210px)_minmax(96px,130px)_18px]';
-const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_128px_minmax(140px,200px)_32px_164px]';
+const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_minmax(128px,190px)_minmax(140px,200px)_32px_164px]';
 const SMGRID = 'grid items-center justify-between gap-x-4 grid-cols-[60px_88px_134px_minmax(140px,240px)_48px_minmax(170px,300px)_56px_minmax(240px,420px)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
 
@@ -154,10 +154,12 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       const saved = new Map<string, string>();
       const sessions = Array.from(new Set(rows.map((r) => r.sessionId).filter(Boolean)));
       for (let i = 0; i < sessions.length; i += 100) (await fetchQrSavedBySessions(sessions.slice(i, i + 100))).forEach((v, k) => saved.set(k, v));
+      const names = scannedNames(rows), mids = Array.from(new Set(rows.map((r) => r.expectedMid).filter(Boolean)));
+      for (let i = 0; i < mids.length; i += 100) (await fetchQrNamesByMids(mids.slice(i, i + 100))).forEach((v, k) => names.set(k, v));
       downloadCsv(view === 'wrong' ? `KHQR_Wrong_Scans_${tag}` : `KHQR_Failed_Attempts_${tag}`,
-        ['Date', 'Kind', 'Activity', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Expected MID', 'Scanned MID', 'Scanned Merchant', 'QR Scanned Before', 'Saved Later As'],
+        ['Date', 'Kind', 'Activity', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Expected MID', 'Expected Merchant', 'Scanned MID', 'Scanned Merchant', 'QR Scanned Before', 'Saved Later As'],
         rows.map((r) => [csvTime(r.clientAt || r.receivedAt), r.kind === 'WRONG_SCAN' ? 'Wrong scan' : 'Submit blocked', r.activity ? QR_ACTIVITY_LABEL[r.activity] : '',
-          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
+          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, names.get(r.expectedMid) || '', r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
       return rows.length;
     }
     const sq = search.toLowerCase();
@@ -671,6 +673,9 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   );
 };
 
+/** Merchant names read from the QR codes scanned in these rows (MID -> name); a saved KHQR entry's name comes first. */
+const scannedNames = (rows: QrAttempt[]) => new Map(rows.filter((r) => r.gotMid && r.gotName).map((r) => [r.gotMid, r.gotName]));
+
 /** (28 Oct 2026) Failed attempts log: every blocked Submit (a QR with another MID), newest first, page by page. */
 const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity: 'ALL' | QrActivity; region: FieldScope; branchId: string; staffId: string; search: string; reloadKey: number;
   kind: QrAttemptKind; isSuper: boolean; toast: (m: string) => void; onDeleted: () => void; active?: boolean }> = ({
@@ -701,12 +706,14 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
       const res = await fetchQrAttemptsPage({ ...params, withSaved: false });
       if (seq !== seqRef.current) return;
       const before = new Map((hit ? hit.rows : []).map((r) => [r.id, r]));
-      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, savedPending: false } : r; });
+      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, expectedName: b.expectedName, savedPending: false } : r; });
       setRows(shown); setTotal(res.total); setErr('');
       setLoading(false);
-      const saved = await fetchQrSavedBySessions(Array.from(new Set(res.rows.map((r) => r.sessionId).filter(Boolean))));
+      const [saved, names] = await Promise.all([fetchQrSavedBySessions(Array.from(new Set(res.rows.map((r) => r.sessionId).filter(Boolean)))),
+        fetchQrNamesByMids(res.rows.map((r) => r.expectedMid))]);
+      const scanned = scannedNames(res.rows);
       if (seq !== seqRef.current) return;
-      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', savedPending: false }));
+      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', expectedName: names.get(r.expectedMid) || scanned.get(r.expectedMid) || '', savedPending: false }));
       setCachedAttempts(key, { rows: merged, total: res.total });
       setRows(merged);
     } catch (e) {
@@ -796,7 +803,10 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
               </span>
               <span className="truncate">{a.branchText || '—'}</span>
               <span className="truncate">{a.activity ? QR_ACTIVITY_LABEL[a.activity] : '—'}</span>
-              <span className="font-mono tabular-nums">{a.expectedMid || '—'}</span>
+              <span className="leading-tight min-w-0">
+                <span className="block font-mono tabular-nums">{a.expectedMid || '—'}</span>
+                {a.expectedName && <span className="block text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>}
+              </span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums text-rose-700">{a.gotMid || '—'}</span>
                 {a.gotName && <span className="block text-[11px] text-slate-500 truncate">{a.gotName}</span>}

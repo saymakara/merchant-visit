@@ -202,14 +202,14 @@ export const BOOTH_ROLES: { k: BoothRole; label: string }[] = [{ k: 'INSTALL', l
 export const boothRoleLabel = (r?: string | null) => BOOTH_ROLES.find((x) => x.k === r)?.label || '';
 export interface BoothPlanMember { /** (SQL 49) */ role?: string; id: string; name: string; branch: string; days_submitted: number; planned?: number; planned_past?: number; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number }
 export interface BoothPlanLine {
-  id: number; tag: string; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
+  id: number; tag: string; /** (SQL 67) the date in the tag follows the day of work; tag = the tag of today */ tag_auto?: boolean; name: string; owner: string; owner_other: string | null; start_date: string; end_date: string; hours: string;
   location: string | null; khan: string | null; /** (SQL 47) */ map_link?: string | null; staff_ids: string[]; /** (SQL 49) */ staff_roles?: BoothRoles; target_khqr: number | null; note: string | null;
   updated_at?: string; updated_by?: string | null;
   status: BoothStatus; days: BoothPlanDay[]; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; members: BoothPlanMember[];
 }
 export interface BoothPlan { today: string; can_edit: boolean; booths: BoothPlanLine[] }
 export type BoothScheduleInput = {
-  id?: number; tag: string; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
+  id?: number; tag: string; tag_auto?: boolean; name: string; owner: string; owner_other?: string; start_date: string; end_date: string; hours: string;
   location?: string; khan?: string; map_link?: string; staff_ids: string[]; staff_roles?: BoothRoles; target_khqr?: string | number | null; note?: string;
 };
 /** The Khan list of the Merchant Visit app (its Fields sheet), with the same spelling: the app fills in the Khan only when it matches. */
@@ -221,6 +221,9 @@ export const khanName = (v?: string | null) => {
   const n = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, ''), k = n(v || '');
   return KHANS.find((x) => n(x) === k) || KHAN_ALIAS[k] || (v || '');
 };
+/** (SQL 67) Booth Tag with an automatic date: 261228-CCM = 28 Dec 2026 and the booth code CCM. */
+export const boothTagCode = (tag?: string) => String(tag || '').replace(/^\s*\d{6}\s*-\s*/, '');
+export const boothTagOn = (day: string | undefined, tag?: string) => `${String(day || '').slice(2).replace(/-/g, '')}-${boothTagCode(tag)}`;
 /** "Phnom Penh, Daun Penh": the place of a booth, without a map link (it has its own field since SQL 47). */
 export const boothPlace = (b: { location: string | null; khan: string | null }) =>
   [/https?:\/\//i.test(b.location || '') ? '' : b.location, b.khan].filter(Boolean).join(', ');

@@ -3217,6 +3217,7 @@ export interface QrAttempt {
   branchText: string;
   branchId: string | null;
   expectedMid: string;
+  expectedName?: string;      // (26 Dec 2026) merchant of the expected MID, from the saved KHQR entries (fetchQrNamesByMids)
   gotMid: string;
   gotName: string;
   scannedCount: number;
@@ -3272,6 +3273,17 @@ export async function fetchQrSavedBySessions(sessions: string[]): Promise<Map<st
   const { data: ent, error } = await supabase.from('qr_installations').select('session_id,record_id').in('session_id', sessions);
   if (!error) (ent || []).forEach((r: any) => saved.set(r.session_id, r.record_id || ''));
   return saved;
+}
+
+/** (26 Dec 2026) The merchant names of the given MIDs (MID -> name of its newest KHQR entry). A MID that was never saved has no name. */
+export async function fetchQrNamesByMids(mids: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const list = Array.from(new Set(mids.filter(Boolean)));
+  if (!list.length) return names;
+  const { data, error } = await supabase.from('qr_installations').select('mid,merchant_name').in('mid', list)
+    .neq('merchant_name', '').order('submitted_at', { ascending: false }).limit(1000);
+  if (!error) (data || []).forEach((r: any) => { if (r.merchant_name && !names.has(r.mid)) names.set(r.mid, r.merchant_name); });
+  return names;
 }
 
 export async function fetchQrAttemptsPage(p: {

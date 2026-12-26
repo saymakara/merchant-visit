@@ -4,6 +4,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   midValidationStrict: true,
   posMidPrefix: '2',
   soundBoxMidPrefix: '6',
+  posOutletMidPrefix: '1',
+  soundBoxOutletMidPrefix: '1',
   batteryLifespanMonths: 24,
   batteryWarningMonths: 21,
   batterySerialPrefix: '160525A',

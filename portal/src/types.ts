@@ -325,6 +325,9 @@ export interface AppSettings {
   /** First digit(s) of a POS Terminal MID / a Sound Box MID (empty = 2 / 6). Used by every MID check, and by the batch upload on the server (SQL 39). */
   posMidPrefix?: string;
   soundBoxMidPrefix?: string;
+  /** Allowed first digit(s) of an Outlet MID, separated by commas (empty = 1). Also checked by the batch upload on the server (SQL 66). */
+  posOutletMidPrefix?: string;
+  soundBoxOutletMidPrefix?: string;
   batteryLifespanMonths: number;
   batteryWarningMonths: number;
   batterySerialPrefix: string;

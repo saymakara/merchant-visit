@@ -87,7 +87,7 @@ import {
   Cpu,
   Volume2,
 } from 'lucide-react';
-import { DEFAULT_MID_PREFIX, midExample } from '../utils/display';
+import { DEFAULT_MID_PREFIX, DEFAULT_OUTLET_MID_PREFIX, midExample, outletPrefixList } from '../utils/display';
 
 export type SettingsSubTab =
   | 'policy'
@@ -475,12 +475,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     e.preventDefault();
     // an empty MID prefix goes back to the standard; a changed one is confirmed, because every new MID is checked with it
     const posMidPrefix = formState.posMidPrefix || DEFAULT_MID_PREFIX.pos, soundBoxMidPrefix = formState.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox;
-    if ((posMidPrefix !== (settings.posMidPrefix || DEFAULT_MID_PREFIX.pos) || soundBoxMidPrefix !== (settings.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox))
-      && !window.confirm(`Change the MID prefixes?\n\nPOS Terminal: ${posMidPrefix}\nSound Box: ${soundBoxMidPrefix}\n\nNew MIDs that do not start with these numbers will be refused.`)) return;
+    const posOutletMidPrefix = outletPrefixList(formState.posOutletMidPrefix).join(', '), soundBoxOutletMidPrefix = outletPrefixList(formState.soundBoxOutletMidPrefix).join(', ');
+    if ((posMidPrefix !== (settings.posMidPrefix || DEFAULT_MID_PREFIX.pos) || soundBoxMidPrefix !== (settings.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox)
+        || posOutletMidPrefix !== outletPrefixList(settings.posOutletMidPrefix).join(', ') || soundBoxOutletMidPrefix !== outletPrefixList(settings.soundBoxOutletMidPrefix).join(', '))
+      && !window.confirm(`Change the MID prefixes?\n\nPOS Terminal: ${posMidPrefix}\nSound Box: ${soundBoxMidPrefix}\nPOS Terminal Outlet MID: ${posOutletMidPrefix}\nSound Box Outlet MID: ${soundBoxOutletMidPrefix}\n\nNew MIDs that do not start with these numbers will be refused.`)) return;
     onUpdateSettings({
       ...formState,
       posMidPrefix,
       soundBoxMidPrefix,
+      posOutletMidPrefix,
+      soundBoxOutletMidPrefix,
       telegramBotToken: tgBotToken,
       telegramChatId: tgConfigChatId,
       telegramWebhookUrl: tgWebhookUrl,
@@ -788,9 +792,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                     </div>
                   ))}
+                  {([
+                    ['posOutletMidPrefix', 'POS Terminal Outlet MID Prefix'],
+                    ['soundBoxOutletMidPrefix', 'Sound Box Outlet MID Prefix'],
+                  ] as const).map(([key, label]) => (
+                    <div key={key}>
+                      <label htmlFor={key} className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                        {label}
+                      </label>
+                      <input
+                        id={key}
+                        type="text"
+                        value={formState[key] ?? DEFAULT_OUTLET_MID_PREFIX}
+                        onChange={(e) =>
+                          setFormState({ ...formState, [key]: e.target.value.replace(/[^\d, ]/g, '') })
+                        }
+                        maxLength={60}
+                        placeholder={DEFAULT_OUTLET_MID_PREFIX}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border outline-none bg-slate-50 border-slate-200 text-zinc-900"
+                      />
+                      <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                        Example: {outletPrefixList(formState[key]).map(midExample).join(' or ')}
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  A new MID must have 15 digits and start with the prefix of its device. MIDs already saved are not changed.
+                  A new MID must have 15 digits and start with the prefix of its device. An Outlet MID is optional and follows its own prefix;
+                  separate several options with a comma, for example 1, 6. MIDs already saved are not changed.
                 </p>
               </div>
             </div>
