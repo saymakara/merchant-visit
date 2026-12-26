@@ -5338,15 +5338,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                         setBranchStaffInput('');
                         setIsNewBranchModalOpen(true);
                       }}
-                      onOpenEditBranchModal={(b) => {
-                        setEditingBranch(b);
-                        setBranchCodeInput(b.code);
-                        setBranchNameInput(b.name);
-                        setBranchStaffInput(b.staff.join(', '));
-                        setIsNewBranchModalOpen(true);
-                      }}
                       onSaveBranch={(b, updates) => saveBranchRecord(b, b.code, updates.name, updates.staff, updates.map)}
-                      onSelectDevice={(sn) => setEditingDeviceSerial(sn)}
                     />
                   )}
 
