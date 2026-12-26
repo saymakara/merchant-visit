@@ -4037,7 +4037,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 const meetTargetStaffCount = kpiStaffList.filter((s) => s.rating === 'Meet Target').length;
                 const onPaceStaffCount = outstandingStaffCount + meetTargetStaffCount;
                 const totalKpiStaffCount = kpiStaffList.length;
-                const onPaceStaffPct = totalKpiStaffCount > 0 ? Math.round((onPaceStaffCount / totalKpiStaffCount) * 100) : 0;
                 return (
                   <>
                     <BigKpiCard
@@ -4047,7 +4046,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       subRight={isTaskMode ? `${fmtPts(totals.avgBranchTasks)} tasks` : `${fmtPts(totals.avgBranchPts)} pts`}
                       icon={Trophy}
                       accentColor="blue"
-                      badge={activePeriodLabel}
                       onClick={() => handleCardClick('points', 'all')}
                       active={selectedCard === 'points'}
                       staggerIndex={0}
@@ -4055,16 +4053,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <BigKpiCard
                       label="Branches & Staff"
                       valueNode={
-                        <span className="inline-flex items-start gap-3">
-                          <span className="inline-flex flex-col">
-                            <span>{fmtInt(totals.activeBranchCount)}</span>
-                            <span className="mt-1.5 py-[2px] text-[10px] leading-none font-semibold tracking-normal text-slate-500">Branches</span>
-                          </span>
-                          <span className="h-8 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-                          <span className="inline-flex flex-col">
-                            <span>{fmtInt(totals.activeStaffCount)}</span>
-                            <span className="mt-1.5 py-[2px] text-[10px] leading-none font-semibold tracking-normal text-slate-500">Staff</span>
-                          </span>
+                        <span className="inline-flex items-center gap-3" title={`${fmtInt(totals.activeBranchCount)} branches · ${fmtInt(totals.activeStaffCount)} staff`}>
+                          <span>{fmtInt(totals.activeBranchCount)}</span>
+                          <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+                          <span>{fmtInt(totals.activeStaffCount)}</span>
                         </span>
                       }
                       sub={`Avg per staff${totals.mgtStaffCount > 0 ? ` (${totals.mgtStaffCount} mgt)` : ''}`}
@@ -4076,7 +4068,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       staggerIndex={1}
                     />
                     <BigKpiCard
-                      label="Staff On Pace"
+                      label="Staff On Track"
                       valueNode={
                         <span className="inline-flex items-baseline gap-1.5 tabular-nums leading-none">
                           <span>{fmtInt(onPaceStaffCount)}</span>
@@ -4088,7 +4080,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       subRight={`${fmtInt(meetTargetStaffCount)} Meet Target`}
                       icon={UserCheck}
                       accentColor="emerald"
-                      badge={`${onPaceStaffPct}% on pace`}
                       onClick={() => handleCardClick('staff-on-pace', 'all', 'staff')}
                       active={selectedCard === 'staff-on-pace'}
                       staggerIndex={2}
@@ -4100,7 +4091,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       subRight={`${totals.staffOnTarget} staff`}
                       icon={Target}
                       accentColor={totals.targetAchievementPct >= 100 ? 'emerald' : totals.targetAchievementPct >= 75 ? 'blue' : 'amber'}
-                      badge={activeTargets.label}
                       onClick={() => handleCardClick('achievement', 'all', 'branch')}
                       active={selectedCard === 'achievement'}
                       staggerIndex={3}
