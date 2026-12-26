@@ -52,7 +52,7 @@ import { stampOrDash as fmt } from '../utils/time';
 
 const GRID =
   'grid items-center justify-between gap-x-4 grid-cols-[68px_176px_130px_minmax(150px,250px)_146px_minmax(88px,120px)_40px_minmax(150px,210px)_minmax(96px,130px)_18px]';
-const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_108px_minmax(128px,220px)_minmax(140px,220px)_32px_48px]';
+const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_118px_minmax(134px,210px)_minmax(134px,210px)_32px_48px]';
 const SMGRID = 'grid items-center justify-between gap-x-4 grid-cols-[60px_88px_134px_minmax(140px,240px)_48px_minmax(170px,300px)_56px_minmax(240px,420px)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
 
@@ -758,7 +758,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
           {kind === 'WRONG_SCAN' ? '· a QR with another MID was scanned (recorded at once, submitted or not)' : '· Submit was tapped while a QR had another MID (blocked)'}
         </span>
       </div>
-      <div className="min-w-[1064px]">
+      <div className="min-w-[1072px]">
         <div className={`${LGRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
           <NoCell
             header
@@ -786,7 +786,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
         )}
         {rows === null && !err && (
           <div aria-busy="true" aria-label="Loading">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[50px] border-b border-slate-100 px-3.5 flex items-center"><div className="skeleton h-3.5 rounded w-2/3" /></div>)}
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[62px] border-b border-slate-100 px-3.5 flex items-center"><div className="skeleton h-3.5 rounded w-2/3" /></div>)}
           </div>
         )}
         {rows && rows.length === 0 && !err && (
@@ -794,23 +794,23 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
         )}
         <div data-page-content className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${loading && rows ? 'is-loading' : ''}`}>
           {(rows || []).slice(0, pg.drawEnd - pg.start).map((a, i) => (
-            <div key={a.id} className={`${LGRID} px-3.5 py-2.5 text-[13px] text-slate-700 ${pick.sel.has(a.id) ? 'bg-sky-50/80' : 'hover:bg-rose-50/50'}`}>
+            <div key={a.id} className={`${LGRID} px-3.5 py-2.5 md:py-3.5 text-[13px] text-slate-700 ${pick.sel.has(a.id) ? 'bg-sky-50/80' : 'hover:bg-rose-50/50'}`}>
               <NoCell className="text-slate-500" onBoxClick={isSuper ? () => pick.toggle(a.id, pageItems[i].rec) : undefined} box={isSuper && <SelectBox checked={pick.sel.has(a.id)} onChange={() => pick.toggle(a.id, pageItems[i].rec)} label={`Select ${what.slice(0, -1)} ${pageItems[i].rec}`} />}>{pg.start + i + 1}</NoCell>
               <span className="tabular-nums whitespace-nowrap" title={a.clientAt ? `On the phone: ${stampSecPP(new Date(a.clientAt))}` : undefined}>{stampSecPP(new Date(a.clientAt || a.receivedAt))}</span>
               <span className="leading-tight min-w-0">
                 <span className="block truncate text-slate-900">{a.staffName || a.staffId}</span>
-                <span className="block text-[11px] text-slate-500 font-mono">{a.staffId}</span>
+                <span className="block mt-1 text-[11px] text-slate-500 font-mono">{a.staffId}</span>
               </span>
               <span className="truncate">{a.branchText || '—'}</span>
               <span className="truncate">{a.activity ? QR_ACTIVITY_LABEL[a.activity] : '—'}</span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums">{a.expectedMid || '—'}</span>
-                {a.expectedName ? <span className="block text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>
-                  : a.expectedMid && !a.savedPending && <span className="block text-[11px] text-slate-400" title="This merchant is not in any saved record">Name not recorded</span>}
+                {a.expectedName ? <span className="block mt-1 text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>
+                  : a.expectedMid && !a.savedPending && <span className="block mt-1 text-[11px] text-slate-400" title="This merchant is not in any saved record">Name not recorded</span>}
               </span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums text-rose-700">{a.gotMid || '—'}</span>
-                {a.gotName && <span className="block text-[11px] text-slate-500 truncate">{a.gotName}</span>}
+                {a.gotName && <span className="block mt-1 text-[11px] text-slate-500 truncate">{a.gotName}</span>}
               </span>
               <span className="text-center tabular-nums">{a.scannedCount || '—'}</span>
               {/* (26 Dec 2026) Yes = saved later in the same scan (its entry number on hover), No = not saved */}
