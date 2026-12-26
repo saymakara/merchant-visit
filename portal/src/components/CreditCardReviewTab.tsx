@@ -1,3 +1,4 @@
+import { isViewer } from '../utils/access';
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, Columns3, List, GripVertical, X } from 'lucide-react';
@@ -326,7 +327,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               <span>Credit Card</span>
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">
-              {isAdmin ? 'Check each successful onboarding, then Confirm or Reject. The bot replies in the staff group under the entry.' : 'Credit Card entries of your branch and their review result.'}
+              {isAdmin ? 'Check each successful onboarding, then Confirm or Reject. The bot replies in the staff group under the entry.' : isViewer(role) ? 'Credit Card entries of every branch and their review result.' : 'Credit Card entries of your branch and their review result.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">

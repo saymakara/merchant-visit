@@ -24,7 +24,7 @@ interface StaffProfile {
   user_id: string;
   emp_id: string;
   name: string;
-  role: 'SUPER_ADMIN' | 'ADMIN' | 'BRANCH';
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER' | 'BRANCH';
   branch_id: string;
   position: string | null;
   active: boolean;

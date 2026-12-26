@@ -5,6 +5,7 @@
  * Approved / Confirmed, Rejected); an older copy of an edited entry and entries deleted in the app do not.
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
+import { seesAllBranches } from '../utils/access';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -89,7 +90,7 @@ interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string
 
 export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
-  const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const allowed = seesAllBranches(role);
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);

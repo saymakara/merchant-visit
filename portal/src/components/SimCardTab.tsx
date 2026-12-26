@@ -1,3 +1,4 @@
+import { isViewer, seesAllBranches } from '../utils/access';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -80,9 +81,10 @@ const SimCardTabComponent: React.FC<{
   role, branches, myBranch, devices = [], users = [], excludedSerials, triggerToast, onLostChanged, onUpdateDevice,
 }) => {
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  const allBranches = seesAllBranches(role);
   const [hardwareFilter, setHardwareFilter] = useState<HardwareFilter>('ALL');
   const [status, setStatus] = useState<SerialStatus | ''>('');
-  const [branchId, setBranchId] = useState(isAdmin ? '' : myBranch);
+  const [branchId, setBranchId] = useState(allBranches ? '' : myBranch);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -499,7 +501,7 @@ const SimCardTabComponent: React.FC<{
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-slate-400"
           />
         </label>
-        {isAdmin && (
+        {allBranches && (
           <select
             value={branchId}
             onChange={(e) => React.startTransition(() => setBranchId(e.target.value))}
@@ -514,12 +516,12 @@ const SimCardTabComponent: React.FC<{
           </select>
         )}
         <ClearFiltersButton
-          active={!!status || !!query || (isAdmin && !!branchId) || hardwareFilter !== 'ALL'}
+          active={!!status || !!query || (allBranches && !!branchId) || hardwareFilter !== 'ALL'}
           onClear={() => React.startTransition(() => {
             setStatus('');
             setQuery('');
             setHardwareFilter('ALL');
-            if (isAdmin) setBranchId('');
+            if (allBranches) setBranchId('');
           })}
         />
       </section>
@@ -675,7 +677,7 @@ const SimCardTabComponent: React.FC<{
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-right whitespace-nowrap md:sticky md:right-0 md:bg-white md:shadow-[-6px_0_8px_-8px_rgba(15,23,42,0.25)]">
-                      <motion.button
+                      {isViewer(role) ? <EmptyDash /> : <motion.button
                         whileTap={WHILE_TAP_BUTTON}
                         type="button"
                         onClick={() => setManagingSim(s)}
@@ -683,7 +685,7 @@ const SimCardTabComponent: React.FC<{
                         title="Manage SIM Card Lifecycle & Device Assignment"
                       >
                         Manage
-                      </motion.button>
+                      </motion.button>}
                       {isAdmin && (
                         <button
                           type="button"

@@ -1,3 +1,4 @@
+import { isViewer, seesAllBranches } from '../utils/access';
 import { STAGE_META } from '../data/initialData';
 import React, { useMemo, useState } from 'react';
 import { Device, Requisition, User, ThemeMode, UserRole } from '../types';
@@ -64,7 +65,8 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
   role = 'BRANCH',
 }) => {
   const isLight = theme === 'light';
-  const canExport = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  const canExport = seesAllBranches(role);
+  const viewOnly = isViewer(role);   // (26 Dec 2026) no accounts and no audit log for a Viewer
   const canExportJson = role === 'SUPER_ADMIN';
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -267,7 +269,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
   };
 
   const handleExportUsersCsv = () => {
-    if (!canExport) return;
+    if (!canExport || viewOnly) return;
     setDownloadingId('users-csv');
     const headers = [
       'No.',
@@ -326,7 +328,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
   };
 
   const handleExportAuditLogs = () => {
-    if (!canExport) return;
+    if (!canExport || viewOnly) return;
     setDownloadingId('audit-logs');
     const text = '\uFEFF' + auditLogs.join('\r\n');
     triggerDownload(`Activity_Audit_Log_${todayPP()}.txt`, new Blob([text], { type: 'text/plain;charset=utf-8' }));
@@ -481,7 +483,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
           </div>
 
           {/* 4. IAM Staff Directory CSV */}
-          <div className={itemClass}>
+          {!viewOnly && <><div className={itemClass}>
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4" />
@@ -549,7 +551,7 @@ export const ExportDataModal: React.FC<ExportDataModalProps> = ({
               <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               <span>Audit Log ({auditLogs.length} events)</span>
             </button>
-          </div>
+          </div></>}
         </div>
         )}
       </RightDrawerFrame>

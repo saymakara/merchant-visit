@@ -18,11 +18,11 @@ import { saveStaffAlias } from '../utils/staffUtils';
  * (MvStaffSection), the KPI staff list. An account's saved Telegram handle is passed back unchanged on save.
  */
 
-const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Admin (HQ)', BRANCH: 'Branch staff' };
+const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Admin (HQ)', VIEWER: 'Viewer', BRANCH: 'Viewer' };
 const blank = {
   emp_id: '',
   name: '',
-  role: 'BRANCH',
+  role: 'VIEWER',
   branch_id: '',
   position: '',
   contact: '',
@@ -159,7 +159,7 @@ export const StaffAccountsTab: React.FC<{
       setForm({
         emp_id: a.empId,
         name: a.name,
-        role: a.role,
+        role: a.role === 'BRANCH' ? 'VIEWER' : a.role,
         branch_id: a.branchId,
         position: a.position || '',
         contact: a.contact || '',
@@ -172,8 +172,8 @@ export const StaffAccountsTab: React.FC<{
     [getLocation]
   );
 
-  const roleOptions = role === 'SUPER_ADMIN' ? ['BRANCH', 'ADMIN', 'SUPER_ADMIN'] : ['BRANCH'];
-  const canEdit = (a: StaffAccount) => role === 'SUPER_ADMIN' || (role === 'ADMIN' && a.role === 'BRANCH');
+  const roleOptions = role === 'SUPER_ADMIN' ? ['VIEWER', 'ADMIN', 'SUPER_ADMIN'] : ['VIEWER'];
+  const canEdit = (a: StaffAccount) => role === 'SUPER_ADMIN' || (role === 'ADMIN' && (a.role === 'VIEWER' || a.role === 'BRANCH'));
   const editingAccount = useMemo(
     () => (!isNew && form ? (list || []).find((x) => x.empId === form.emp_id) || null : null),
     [isNew, form, list]
@@ -814,7 +814,7 @@ const StaffRow = memo(function StaffRow({
         )}
       </td>
       <td className="px-3 py-2.5">
-        {a.role !== 'BRANCH' && <ShieldCheck className="w-3.5 h-3.5 inline mr-1 text-[#002F4A]" />}
+        {(a.role === 'ADMIN' || a.role === 'SUPER_ADMIN') && <ShieldCheck className="w-3.5 h-3.5 inline mr-1 text-[#002F4A]" />}
         {ROLE_LABEL[a.role]}
       </td>
       <td className="px-3 py-2.5">
