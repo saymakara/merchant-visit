@@ -1,6 +1,7 @@
 import React, { memo, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh } from '../utils/sort';
+import { compareKpiRules, kpiSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -127,8 +128,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
+      <td className="py-2.5 px-3.5 whitespace-nowrap">{kpiSubCategory(rule)}</td>
       <td className="py-2.5 px-3.5 leading-tight">
-        <div className="text-slate-900" title={rule.code}>
+        <div className="text-slate-900 2xl:whitespace-nowrap" title={rule.code}>
           {rule.subCategory}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
@@ -303,12 +305,13 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             ? isTeamLeadTaskCode(r.code)
             : r.category === catFilter
         )
-        .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
+        .sort(compareKpiRules),
     [rules, catFilter]
   );
 
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
     category: ruleLabel,
+    group: kpiSubCategory,
     subCategory: (r) => r.subCategory,
     description: (r) => r.description,
     unit: (r) => r.unit,
@@ -424,7 +427,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCode.trim() || !newSub.trim()) {
-      toast('Enter both a Task Code and Sub-Category name.');
+      toast('Enter both a Task Code and an Item name.');
       return;
     }
     if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub))) {
@@ -957,7 +960,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Sub-Category / Task Name</label>
+                <label className="block text-[11px] text-slate-600 mb-1">Item Name</label>
                 <input
                   value={newSub}
                   onChange={(e) => {
@@ -1020,12 +1023,13 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         )}
 
         <div className="overflow-x-auto overflow-y-hidden min-h-[380px] transition-all">
-          <table className="w-full text-left border-collapse min-w-[900px]">
+          <table className="w-full text-left border-collapse min-w-[1040px]">
             <thead>
               <tr className="glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
                 <th className="py-2.5 px-3.5 text-right w-12">No.</th>
                 <SortTh k="category" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Category</SortTh>
-                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Sub-Category / KPI Task</SortTh>
+                <SortTh k="group" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Sub-Category</SortTh>
+                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Items</SortTh>
                 <SortTh k="description" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Verification &amp; Source Rule</SortTh>
                 <SortTh k="unit" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Unit</SortTh>
                 <SortTh k="points" sort={ruleSort} onSort={toggleRuleSort} align="right" className="py-2.5 px-3.5 text-right whitespace-nowrap">
