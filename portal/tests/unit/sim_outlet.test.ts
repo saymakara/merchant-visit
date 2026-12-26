@@ -1,6 +1,7 @@
 // (26 Dec 2026) SIM card code lines in Add SIMs, and the Outlet MID prefixes from System Settings.
 import { parseSimLines } from '../../src/utils/simCode';
-import { outletMidError, outletPrefixList, setMidPrefixes } from '../../src/utils/display';
+import { dateReader } from '../../src/utils/importDate';
+import { outletMidCell, outletMidError, outletPrefixList, setMidPrefixes } from '../../src/utils/display';
 
 let bad = 0;
 const ok = (c: boolean, t: string) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + t); };
@@ -17,4 +18,9 @@ ok(outletMidError('', 'Sound Box') === '' && outletMidError('100000000000001', '
 ok(/start with 1$/.test(outletMidError('600000000000001', 'Sound Box')) && /15 digits/.test(outletMidError('1000', 'Sound Box')), 'wrong first digit and wrong length are refused');
 setMidPrefixes({ soundBoxOutletMidPrefix: '1, 6' });
 ok(outletMidError('600000000000001', 'Sound Box') === '' && /start with 1$/.test(outletMidError('600000000000001', 'POS Terminal')), 'an option added for Sound Box counts for Sound Box only');
+ok(['', ' ', '-', '—', 'N/A', 'na', 'None'].every((x) => outletMidCell(x) === '') && outletMidCell('1000 0000 0000 001') === '100000000000001' && outletMidCell('abc') === 'abc', 'import: blank, dash or N/A = no Outlet MID');
+const rd = (col: string[]) => { const f = dateReader(col); return col.map(f); };
+ok(eq(rd(['2026-12-18', '2026/1/5', '18 Dec 2026', '5-Dec-26', '2026-02-30', '', 'soon']), ['2026-12-18', '2026-01-05', '2026-12-18', '2026-12-05', '', '', '']), 'install date: clear formats read, impossible ones refused');
+ok(eq(rd(['12/18/2026', '12/5/2026']), ['2026-12-18', '2026-12-05']) && eq(rd(['18/12/2026', '5/12/2026']), ['2026-12-18', '2026-12-05']), 'install date: Excel order taken from the column');
+ok(eq(rd(['12/5/2026', '5/12/2026']), ['', '']) && eq(rd(['12/18/2026', '18/12/2026', '1/2/2026'])[2], ''), 'install date: unclear order is refused, not guessed');
 if (bad) { console.error(`${bad} failed`); process.exit(1); }

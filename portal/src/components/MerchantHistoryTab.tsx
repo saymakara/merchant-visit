@@ -185,7 +185,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
       serial: (r) => `${r.serial || ''}__${r.returnedDate || ''}__${r.recordId}`,
       branch: (r) => `${r.returnedByStaff || r.handledByStaff || ''}${r.branchId || ''}__${r.returnedDate || ''}__${r.recordId}`,
       service: (r) => r.activeDurationMonths ?? 0,
-      reason: (r) => `${r.returnReason || ''}__${r.returnedDate || ''}__${r.recordId}`,
     },
     { key: 'returned', dir: 'desc' }
   );
@@ -547,7 +546,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                 <SortTh k="mid" sort={histSort} onSort={histToggle}>MID</SortTh>
                 <SortTh k="serial" sort={histSort} onSort={histToggle}>Serial Number</SortTh>
                 <SortTh k="branch" sort={histSort} onSort={histToggle}>Staff / Branch</SortTh>
-                <SortTh k="reason" sort={histSort} onSort={histToggle}>Return Reason</SortTh>
                 <SortTh k="type" sort={histSort} onSort={histToggle}>Record Type</SortTh>
                 <th className="text-right col-actions">Actions</th>
               </tr>
@@ -555,7 +553,7 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <tbody>
               {filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center">
+                  <td colSpan={8} className="py-12 text-center">
                     <Store className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                     <p className="cell-main">No merchant history matches the search or filters.</p>
                     <p className="cell-sub">Adjust the search or filter options.</p>
@@ -613,9 +611,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                       <td>
                         <div className={`cell-main max-w-[190px] truncate ${hasKhmer(officer) ? 'khmer' : ''}`} title={officer}>{dash(officer)}</div>
                         <div className="cell-sub max-w-[190px] truncate" title={`Code ${rec.branchId} · ${rec.branchName}`}>{rec.branchId} · {formatBranchName(rec.branchName)}</div>
-                      </td>
-                      <td>
-                        <div className="cell-main font-normal max-w-[170px] truncate" title={rec.returnReason}>{dash(rec.returnReason)}</div>
                       </td>
                       <td className="whitespace-nowrap">
                         <span className={`chip ${chip}`}>{statusText(rec.status) === 'Terminated' ? 'Returned' : statusText(rec.status)}</span>
@@ -811,7 +806,13 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                           </div>
                         </div>
 
-                        {(hasPhone || hasAddr || selectedRecord.returnReason) && (
+                        {/* (26 Dec 2026) the full return reason, moved here from the table */}
+                        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Return reason</div>
+                          <div className={`text-xs text-slate-900 dark:text-white mt-0.5 break-words ${hasKhmer(selectedRecord.returnReason || '') ? 'khmer' : ''}`}>{dash(selectedRecord.returnReason)}</div>
+                        </div>
+
+                        {(hasPhone || hasAddr) && (
                           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                             {hasPhone && (
                               <span className="inline-flex items-center gap-1 font-mono text-slate-700 dark:text-slate-200">
@@ -829,11 +830,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
                                 <span>{selectedRecord.address}</span>
-                              </span>
-                            )}
-                            {selectedRecord.returnReason && (
-                              <span>
-                                Reason: <strong className="text-slate-700 dark:text-slate-200 font-medium">{selectedRecord.returnReason}</strong>
                               </span>
                             )}
                           </div>

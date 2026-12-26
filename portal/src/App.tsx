@@ -3787,6 +3787,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
           const nextDev: Device = {
             ...existingDev,
             ...onMove(existingDev, stg),
+            ...(stg === 'COMPLETE' ? { deployedDate: item.deployedDate || '' } : {}),
             branchId: stg === 'HQ_STOCK' ? '100' : bCode,
             branchName: stg === 'HQ_STOCK' ? 'Head Office' : branchObj!.name,
             staff: item.staff || existingDev.staff,
@@ -3862,7 +3863,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
         merchantPhone: '',
         location: item.location || '',
         address: '',
-        deployedDate: '',
+        deployedDate: stg === 'COMPLETE' ? item.deployedDate || '' : '',
         returnReason: '',
         redeployCount: 0,
         hoursInStage: 0,
