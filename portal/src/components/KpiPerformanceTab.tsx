@@ -1563,49 +1563,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [filteredBranches, filteredStaff, ruleMap, activeTargets]);
 
-  // (26 Dec 2026) the small trend lines of the four summary cards: one value per day of the period (the last 31 days at
-  // most), counted for the same staff as the figures of the cards
-  const cardTrends = useMemo(() => {
-    const rows = data?.dailyStaff;
-    if (!Array.isArray(rows) || rows.length === 0) return null;
-    const isMgt = new Map(filteredStaff.map((s) => [s.staffId, s.isManagement] as const));
-    const byDay = new Map<string, Map<string, { pts: number; tasks: number }>>();
-    let first = '';
-    for (const r of rows) {
-      if (!r.day) continue;
-      const id = ppDirectoryScope.matchViewStaff(r.staffId, r.staffName, r.branchId, r.branchName)?.empId || r.staffId;
-      if (!isMgt.has(id)) continue;
-      if (!first || r.day < first) first = r.day;
-      let day = byDay.get(r.day);
-      if (!day) byDay.set(r.day, (day = new Map()));
-      const cur = day.get(id) || { pts: 0, tasks: 0 };
-      cur.pts += Number(r.totalPts) || 0;
-      cur.tasks += Number(r.totalTasks) || 0;
-      day.set(id, cur);
-    }
-    if (!first) return null;
-    let from = range.from ? ppYmdOf(range.from) : first;
-    let to = range.to ? addDaysYmd(ppYmdOf(range.to), -1) : today;
-    if (to > today) to = today;
-    if (diffDaysYmd(from, to) > 30) from = addDaysYmd(to, -30);
-    const dailyTarget = data?.targets?.staffDailyTarget ?? 5;
-    const out = { volume: [] as number[], staff: [] as number[], onPace: [] as number[], total: [] as number[] };
-    let sum = 0;
-    for (let d = from; d <= to; d = addDaysYmd(d, 1)) {
-      let volume = 0, pts = 0, staff = 0, onPace = 0;
-      byDay.get(d)?.forEach((v, id) => {
-        volume += isTaskMode ? v.tasks : v.pts;
-        pts += v.pts;
-        if (isMgt.get(id)) return;
-        if (v.tasks > 0) staff += 1;
-        if (v.pts >= dailyTarget) onPace += 1;
-      });
-      sum += pts;
-      out.volume.push(volume); out.staff.push(staff); out.onPace.push(onPace); out.total.push(sum);
-    }
-    return out;
-  }, [data?.dailyStaff, data?.targets?.staffDailyTarget, filteredStaff, ppDirectoryScope, range.from, range.to, today, isTaskMode]);
-
   const { graphSeries, timelineSeries } = useMemo(() => {
     const allTimeMerged =
       allTimeKpi && olderDays && olderDays.staff.length > 0 && (!allTimeKpi.dailyFrom || olderDays.from < allTimeKpi.dailyFrom)
@@ -4088,8 +4045,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       value={isTaskMode ? fmtInt(totals.totalTasks) : fmtPts(totals.totalPoints)}
                       sub="Avg per branch"
                       subRight={isTaskMode ? `${fmtPts(totals.avgBranchTasks)} tasks` : `${fmtPts(totals.avgBranchPts)} pts`}
-                      trend={cardTrends?.volume}
-                      trendLabel={isTaskMode ? 'Tasks per day' : 'Points per day'}
                       icon={Trophy}
                       accentColor="blue"
                       badge={activePeriodLabel}
@@ -4114,8 +4069,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       }
                       sub={`Avg per staff${totals.mgtStaffCount > 0 ? ` (${totals.mgtStaffCount} mgt)` : ''}`}
                       subRight={isTaskMode ? `${fmtPts(totals.avgStaffTasks)} tasks` : `${fmtPts(totals.avgStaffPts)} pts`}
-                      trend={cardTrends?.staff}
-                      trendLabel="Staff with tasks per day"
                       icon={Users}
                       accentColor="violet"
                       onClick={() => handleCardClick('staff', 'all', 'staff')}
@@ -4133,8 +4086,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       }
                       sub={`${fmtInt(outstandingStaffCount)} Outstanding`}
                       subRight={`${fmtInt(meetTargetStaffCount)} Meet Target`}
-                      trend={cardTrends?.onPace}
-                      trendLabel="Staff who reached the daily target, per day"
                       icon={UserCheck}
                       accentColor="emerald"
                       badge={`${onPaceStaffPct}% on pace`}
@@ -4147,8 +4098,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       value={`${totals.targetAchievementPct}%`}
                       sub={`${totals.branchesOnTarget} branches on target`}
                       subRight={`${totals.staffOnTarget} staff`}
-                      trend={cardTrends?.total}
-                      trendLabel="Points added up day by day"
                       icon={Target}
                       accentColor={totals.targetAchievementPct >= 100 ? 'emerald' : totals.targetAchievementPct >= 75 ? 'blue' : 'amber'}
                       badge={activeTargets.label}
@@ -4165,7 +4114,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       </section>
     // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [cardTrends, activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
+  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
