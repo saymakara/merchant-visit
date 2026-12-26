@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   X,
   RefreshCw,
+  UserCheck,
 } from 'lucide-react';
 import {
   KpiPointRule,
@@ -30,6 +31,7 @@ import {
   deleteKpiRuleOnServer,
   saveKpiTargetsOnServer,
   syncKpiFromMerchantVisitApp,
+  isTeamLeadTaskCode,
   type KpiSyncResult,
 } from '../services/kpiService';
 import { Branch } from '../types';
@@ -56,6 +58,10 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
   'Merchant Visit': { hex: '#2d6a4f', badge: 'bg-[#2d6a4f]/10 text-[#2d6a4f] border-[#2d6a4f]/20 font-semibold', bar: 'bg-[#2d6a4f]', dot: 'bg-[#2d6a4f]', Icon: ClipboardList },
   Other: { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Layers },
 };
+
+/** (26 Dec 2026) Team-Lead tasks are stored as category Other and shown under their own name. */
+const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
+const ruleLabel = (r: { code: string; category: string }) => (isHoTaskCode(r.code) ? 'Back Office' : isTeamLeadTaskCode(r.code) ? 'Team-Lead' : r.category);
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
 const mvCodeOf = (activity: string): string =>
@@ -103,9 +109,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
   }, [rule.points]);
 
   const isBackOffice = isHoTaskCode(rule.code);
-  const catStyle = isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
+  const catStyle = isTeamLeadTaskCode(rule.code) ? TEAM_LEAD_STYLE : isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
   const CatIcon = catStyle.Icon;
-  const catLabel = isBackOffice ? 'Back Office' : rule.category;
+  const catLabel = ruleLabel(rule);
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
   const changed = ptsChanged;
   const busy = savingCode === rule.code || deletingCode === rule.code;
@@ -213,7 +219,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   onTargetsSaved,
   toast,
 }: KpiRulesAdminSectionProps) {
-  const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'SUPPORT'>('ALL');
+  const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'LEAD' | 'SUPPORT'>('ALL');
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KpiPointRule | null>(null);
@@ -292,7 +298,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           catFilter === 'ALL'
             ? true
             : catFilter === 'SUPPORT'
-            ? isHoTaskCode(r.code) || r.category === 'Other'
+            ? isHoTaskCode(r.code) || (r.category === 'Other' && !isTeamLeadTaskCode(r.code))
+            : catFilter === 'LEAD'
+            ? isTeamLeadTaskCode(r.code)
             : r.category === catFilter
         )
         .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
@@ -300,7 +308,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   );
 
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
-    category: (r) => (isHoTaskCode(r.code) ? 'Back Office' : r.category),
+    category: ruleLabel,
     subCategory: (r) => r.subCategory,
     description: (r) => r.description,
     unit: (r) => r.unit,
@@ -849,9 +857,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap`} role="tablist" aria-label="KPI category filter">
-              {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'SUPPORT'] as const).map((c) => {
+              {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'LEAD', 'SUPPORT'] as const).map((c) => {
                 const active = catFilter === c;
-                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? 'HO Support' : c;
+                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? 'HO Support' : c === 'LEAD' ? 'Team-Lead' : c;
                 return (
                   <button
                     key={c}
@@ -1169,7 +1177,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-900 text-sm">{deleteTarget.subCategory}</span>
                   <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border shrink-0 ${(isHoTaskCode(deleteTarget.code) ? CAT_COLORS.Other : (CAT_COLORS[deleteTarget.category] || CAT_COLORS.Other)).badge}`}>
-                    {isHoTaskCode(deleteTarget.code) ? 'Back Office' : deleteTarget.category}
+                    {ruleLabel(deleteTarget)}
                   </span>
                 </div>
                 <div className="text-slate-600">
