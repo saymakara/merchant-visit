@@ -20,7 +20,7 @@ import {
 } from './RightDrawerShell';
 import {
   CreditCard, X, Check, Copy, ArrowRight, ArrowLeft, RefreshCw,
-  Cpu, Volume2, AlertTriangle, Layers, Building2,
+  Cpu, Volume2, Layers, Building2,
   Radio, Smartphone, AlertCircle, Sparkles,
   Pencil, ChevronDown, Search
 } from 'lucide-react';
@@ -521,7 +521,7 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
                             onClick={() => handleSelectStep(opt.value)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
                               active
-                                ? 'bg-slate-800 text-white border-slate-800'
+                                ? 'bg-amber-50 text-amber-800 border-amber-300'
                                 : 'bg-white hover:bg-slate-50 text-slate-500 border-slate-200'
                             }`}
                           >
@@ -737,13 +737,6 @@ const ManageSimModalComponent: React.FC<ManageSimModalProps> = ({
                       </h3>
                     </div>
                   </div>
-
-                  {blockedWithCarrier && (
-                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Warning: Line is recorded as inactive / blocked with carrier. Cannot serve merchants.</span>
-                    </div>
-                  )}
 
                   <div>
                     <label htmlFor="sim-card-code" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
