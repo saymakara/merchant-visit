@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AppSettings,
   UserRole,
@@ -15,17 +15,7 @@ import { KhqrRetentionSection } from './KhqrRetentionSection';
 import { KpiPointRule, KpiTargets, fetchFastKpiSettings, getCachedKpiSettings } from '../services/kpiService';
 import { onPortalSync } from '../utils/portalSync';
 import SystemHealthPanel from './SystemHealthPanel';
-import {
-  getTelegramWebhookConfig,
-  saveTelegramWebhookConfig,
-  sendDeviceConfigTelegramAlert,
-  detectTelegramGroupChats,
-  getTelegramDetectedChats,
-  saveTelegramDetectedChats,
-  getTelegramBotUsername,
-  saveTelegramBotUsername,
-  clearTelegramConnection,
-} from '../utils/errorLogger';
+import { TelegramBotCard, storeTelegramSettings, type TelegramSettings } from './TelegramBotCard';
 import { AnimatePresence } from 'motion/react';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../utils/animationRules';
 import {
@@ -59,7 +49,6 @@ import {
   RotateCcw,
   Zap,
   CheckCircle2,
-  Check,
   Sparkles,
   Download,
   Upload,
@@ -77,11 +66,6 @@ import {
   Calendar as CalendarIcon,
   PlusCircle,
   X,
-  Eye,
-  EyeOff,
-  HelpCircle,
-  Copy,
-  Send,
   Activity,
   Target,
   Cpu,
@@ -147,19 +131,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const initialTg = getTelegramWebhookConfig();
-  const [tgBotToken, setTgBotToken] = useState(initialTg.botToken);
-  const [tgConfigChatId, setTgConfigChatId] = useState(initialTg.configChatId || initialTg.chatId);
-  const [tgWebhookUrl, setTgWebhookUrl] = useState(initialTg.webhookUrl);
-  const [tgTesting, setTgTesting] = useState(false);
-  const [tgDetecting, setTgDetecting] = useState(false);
-  const [tgBotUsername, setTgBotUsername] = useState(() => getTelegramBotUsername());
-  const [tgDetectError, setTgDetectError] = useState('');
-  const [tgDetectedChats, setTgDetectedChats] = useState<{ id: string; title: string; type: string }[]>(() =>
-    getTelegramDetectedChats()
-  );
-  const [isDeleteConnectionModalOpen, setIsDeleteConnectionModalOpen] = useState(false);
-
+  const telegramDraft = useRef<TelegramSettings | null>(null);   // the Telegram card as typed now (this page's Save keeps it too)
   const [kpiRules, setKpiRules] = useState<KpiPointRule[]>(() => {
     const cached = getCachedKpiSettings();
     return cached.rules;
@@ -230,57 +202,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleTargetsSaved = (updated: KpiTargets) => {
     setKpiTargets(updated);
   };
-
-  const handleRemoveDetectedChat = (chatIdToRemove: string) => {
-    const updated = tgDetectedChats.filter((c) => c.id !== chatIdToRemove);
-    setTgDetectedChats(updated);
-    saveTelegramDetectedChats(updated);
-    if (tgConfigChatId === chatIdToRemove) {
-      setTgConfigChatId('');
-      saveTelegramWebhookConfig({ configChatId: '', chatId: '' });
-      if (onToast) onToast(`Removed chat (${chatIdToRemove}) and detached from default routing.`);
-    } else {
-      if (onToast) onToast(`Removed chat (${chatIdToRemove}) from detected list.`);
-    }
-  };
-
-  const handleClearAllDetectedChats = () => {
-    setTgDetectedChats([]);
-    saveTelegramDetectedChats([]);
-    if (onToast) onToast('All detected chats removed from system.');
-  };
-
-  const handleClearDefaultGroup = () => {
-    setTgConfigChatId('');
-    saveTelegramWebhookConfig({ configChatId: '', chatId: '' });
-    onUpdateSettings({
-      ...formState,
-      telegramBotToken: tgBotToken,
-      telegramChatId: '',
-      telegramWebhookUrl: tgWebhookUrl,
-    });
-    if (onToast) onToast('Default connected group removed from system.');
-  };
-
-  const handleDeleteConnection = () => {
-    setTgBotToken('');
-    setTgConfigChatId('');
-    setTgWebhookUrl('');
-    setTgBotUsername('');
-    setTgDetectedChats([]);
-    setTgDetectError('');
-    clearTelegramConnection();
-    onUpdateSettings({
-      ...formState,
-      telegramBotToken: '',
-      telegramChatId: '',
-      telegramWebhookUrl: '',
-    });
-    setIsDeleteConnectionModalOpen(false);
-    if (onToast) onToast('Telegram bot connection deleted and all linked groups removed from system.');
-  };
-  const [showBotToken, setShowBotToken] = useState(false);
-  const [showBotFatherGuide, setShowBotFatherGuide] = useState(false);
 
   // Custom Field Manager State
   const [isFieldModalOpen, setIsFieldModalOpen] = useState(false);
@@ -464,9 +385,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   React.useEffect(() => {
     setFormState({ ...settings });
-    if (typeof settings.telegramBotToken === 'string') setTgBotToken(settings.telegramBotToken);
-    if (typeof settings.telegramChatId === 'string') setTgConfigChatId(settings.telegramChatId);
-    if (typeof settings.telegramWebhookUrl === 'string') setTgWebhookUrl(settings.telegramWebhookUrl);
   }, [settings]);
 
   const isAdminLike = role === 'SUPER_ADMIN' || role === 'ADMIN';
@@ -479,22 +397,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     if ((posMidPrefix !== (settings.posMidPrefix || DEFAULT_MID_PREFIX.pos) || soundBoxMidPrefix !== (settings.soundBoxMidPrefix || DEFAULT_MID_PREFIX.soundBox)
         || posOutletMidPrefix !== outletPrefixList(settings.posOutletMidPrefix).join(', ') || soundBoxOutletMidPrefix !== outletPrefixList(settings.soundBoxOutletMidPrefix).join(', '))
       && !window.confirm(`Change the MID prefixes?\n\nPOS Terminal: ${posMidPrefix}\nSound Box: ${soundBoxMidPrefix}\nPOS Terminal Outlet MID: ${posOutletMidPrefix}\nSound Box Outlet MID: ${soundBoxOutletMidPrefix}\n\nNew MIDs that do not start with these numbers will be refused.`)) return;
+    const telegram = telegramDraft.current;
     onUpdateSettings({
       ...formState,
       posMidPrefix,
       soundBoxMidPrefix,
       posOutletMidPrefix,
       soundBoxOutletMidPrefix,
-      telegramBotToken: tgBotToken,
-      telegramChatId: tgConfigChatId,
-      telegramWebhookUrl: tgWebhookUrl,
+      ...telegram,
     });
-    saveTelegramWebhookConfig({
-      botToken: tgBotToken,
-      configChatId: tgConfigChatId,
-      chatId: tgConfigChatId,
-      webhookUrl: tgWebhookUrl,
-    });
+    if (telegram) storeTelegramSettings(telegram);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
@@ -2081,384 +1993,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
 
-            {/* Telegram Bot Alert Config & Default Group */}
-            <div>
-              <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between gap-4">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
-                    <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
-                      <Send className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-extrabold text-zinc-900">
-                        Telegram Bot
-                      </h3>
-                      <p className="text-[11px] text-slate-500">
-                        Bot credentials and default alert group
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    {/* Field 1: Bot Token */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[12px] font-semibold text-slate-700">
-                          Bot Token
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setShowBotFatherGuide((prev) => !prev)}
-                          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#155484] hover:text-[#002F4A] hover:underline cursor-pointer"
-                        >
-                          <HelpCircle className="w-3.5 h-3.5" />
-                          <span>{showBotFatherGuide ? 'Hide guide' : 'Token guide'}</span>
-                        </button>
-                      </div>
-
-                      {showBotFatherGuide && (
-                        <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 text-sky-950 text-xs space-y-2">
-                          <div className="font-semibold text-sky-900 flex items-center justify-between">
-                            <span>Get your token from @BotFather</span>
-                            <span className="text-[10.5px] text-sky-700/80 font-normal">~30 sec</span>
-                          </div>
-                          <ol className="list-decimal list-inside space-y-1 text-[11.5px] leading-relaxed text-slate-700">
-                            <li>Open <strong className="text-slate-900 font-mono">@BotFather</strong> in Telegram.</li>
-                            <li>
-                              Send{' '}
-                              <code className="px-1.5 py-0.5 rounded bg-white border border-sky-200 font-mono text-slate-900">
-                                /mybots
-                              </code>{' '}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText('/mybots');
-                                  if (onToast) onToast('Copied "/mybots" to clipboard!');
-                                }}
-                                className="px-1.5 py-0.5 rounded bg-white hover:bg-sky-100/70 text-[#155484] border border-sky-200 text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 transition"
-                              >
-                                <Copy className="w-3 h-3" />
-                                Copy
-                              </button>
-                            </li>
-                            <li>Select your bot and tap <strong className="text-slate-900">API Token</strong>.</li>
-                          </ol>
-                        </div>
-                      )}
-
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <div className="relative flex-1">
-                          <input
-                            type={showBotToken ? 'text' : 'password'}
-                            value={tgBotToken}
-                            onChange={(e) => setTgBotToken(e.target.value)}
-                            placeholder="Paste @BotFather token"
-                            className="w-full px-3 py-2 pr-9 rounded-xl text-xs font-mono border outline-none bg-slate-50/80 border-slate-200 text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-[#155484] transition"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowBotToken((prev) => !prev)}
-                            title={showBotToken ? 'Hide Bot Token' : 'Show Bot Token'}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                          >
-                            {showBotToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={!tgBotToken.trim() || tgDetecting}
-                          onClick={async () => {
-                            setTgDetecting(true);
-                            setTgDetectError('');
-                            const res = await detectTelegramGroupChats(tgBotToken);
-                            setTgDetecting(false);
-                            if (!res.ok) {
-                              setTgDetectError(res.error || 'Invalid Bot Token.');
-                              if (onToast) onToast(res.error || 'Invalid Bot Token.');
-                              return;
-                            }
-                            setTgBotUsername(res.botUsername);
-                            saveTelegramBotUsername(res.botUsername);
-                            setTgDetectedChats((prev) => {
-                              const map = new Map<string, { id: string; title: string; type: string }>();
-                              res.chats.forEach((c) => map.set(c.id, c));
-                              prev.forEach((c) => {
-                                if (!map.has(c.id)) map.set(c.id, c);
-                              });
-                              const merged = Array.from(map.values());
-                              saveTelegramDetectedChats(merged);
-                              return merged;
-                            });
-                            if (res.chats.length === 0) {
-                              const cmd = res.botUsername ? `/start@${res.botUsername}` : '/start';
-                              setTgDetectError(
-                                `Bot @${res.botUsername} verified. Send "${cmd}" in your Telegram group (or make it admin), then click Detect Group again.`
-                              );
-                              if (onToast) {
-                                onToast(`Bot @${res.botUsername} verified! Send "${cmd}" inside your Telegram group, then click Detect Group again.`);
-                              }
-                              return;
-                            }
-                            const picked = res.chats[0];
-                            const cleanToken = tgBotToken.trim().replace(/^["']|["']$/g, '').replace(/^bot/i, '');
-                            const builtWebhook = `https://api.telegram.org/bot${cleanToken}/sendMessage?chat_id=${encodeURIComponent(picked.id)}`;
-                            setTgConfigChatId(picked.id);
-                            setTgWebhookUrl(builtWebhook);
-                            saveTelegramWebhookConfig({
-                              botToken: cleanToken,
-                              configChatId: picked.id,
-                              chatId: picked.id,
-                              webhookUrl: builtWebhook,
-                            });
-                            if (onToast) {
-                              onToast(`Connected to "${picked.title}" (${picked.id}) and sent a confirmation message to Telegram!`);
-                            }
-                          }}
-                          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition disabled:opacity-40 whitespace-nowrap shadow-2xs"
-                        >
-                          {tgDetecting ? 'Detecting…' : 'Detect Group'}
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-slate-400">
-                        Send <code className="text-slate-600">/start</code> in your group, then click Detect Group.
-                      </p>
-
-                      {tgDetectError && (
-                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
-                          <div className="font-medium leading-relaxed">{tgDetectError}</div>
-                          {tgBotUsername && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <code className="px-2 py-1 rounded bg-white border border-amber-200 font-mono font-semibold text-slate-900">
-                                /start@{tgBotUsername}
-                              </code>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(`/start@${tgBotUsername}`);
-                                  if (onToast) onToast(`Copied "/start@${tgBotUsername}"`);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 text-amber-900 border border-amber-200 text-[11px] font-semibold cursor-pointer transition"
-                              >
-                                Copy
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {tgDetectedChats.length > 0 && (
-                        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-950 text-xs space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="font-semibold flex items-center gap-1.5 min-w-0 truncate">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span className="truncate">
-                                {tgBotUsername ? `@${tgBotUsername}` : 'Detected Chats'} ({tgDetectedChats.length})
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleClearAllDetectedChats}
-                              className="text-[11px] font-medium text-slate-500 hover:text-rose-600 cursor-pointer shrink-0 transition"
-                              title="Remove all detected chats from system"
-                            >
-                              Clear all
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {tgDetectedChats.map((c) => {
-                              const isCurrentActive = tgConfigChatId === c.id;
-                              return (
-                                <div
-                                  key={c.id}
-                                  className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg border transition ${
-                                    isCurrentActive
-                                      ? 'bg-[#1d5c55] border-[#1d5c55] text-white shadow-2xs font-semibold'
-                                      : 'bg-white border-emerald-200 text-slate-800 hover:bg-emerald-50'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const cleanToken = tgBotToken.trim().replace(/^["']|["']$/g, '').replace(/^bot/i, '');
-                                      const builtWebhook = `https://api.telegram.org/bot${cleanToken}/sendMessage?chat_id=${encodeURIComponent(c.id)}`;
-                                      setTgConfigChatId(c.id);
-                                      setTgWebhookUrl(builtWebhook);
-                                      saveTelegramWebhookConfig({
-                                        botToken: cleanToken,
-                                        configChatId: c.id,
-                                        chatId: c.id,
-                                        webhookUrl: builtWebhook,
-                                      });
-                                      if (onToast) onToast(`Selected "${c.title}" (${c.id})`);
-                                    }}
-                                    className="text-left text-[11px] cursor-pointer flex items-center gap-1.5"
-                                    title="Click to select this group as default"
-                                  >
-                                    {isCurrentActive && <Check className="w-3 h-3 text-white shrink-0" />}
-                                    <span className="truncate max-w-[150px]">{c.title}</span>
-                                    <span className={isCurrentActive ? 'text-emerald-200 font-mono text-[10px]' : 'text-slate-400 font-mono text-[10px]'}>
-                                      {c.id}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleRemoveDetectedChat(c.id);
-                                    }}
-                                    title={`Remove "${c.title}" (${c.id})`}
-                                    className={`p-0.5 rounded transition cursor-pointer ${
-                                      isCurrentActive
-                                        ? 'hover:bg-white/15 text-emerald-200 hover:text-white'
-                                        : 'hover:bg-rose-50 text-slate-400 hover:text-rose-600'
-                                    }`}
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Field 2: Default Group Chat ID */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[12px] font-semibold text-slate-700">
-                          Default Group Chat ID
-                        </label>
-                        <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-                          Fallback: -5428585935
-                        </span>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={tgConfigChatId}
-                          onChange={(e) => setTgConfigChatId(e.target.value)}
-                          placeholder="-5428585935 or -100..."
-                          className="w-full px-3 py-2 pr-9 rounded-xl text-xs font-mono border outline-none bg-slate-50/80 border-slate-200 text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-[#155484] transition"
-                        />
-                        {tgConfigChatId && (
-                          <button
-                            type="button"
-                            onClick={handleClearDefaultGroup}
-                            title="Clear group ID"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400">
-                        Used when a branch has no Telegram group of its own.
-                      </p>
-                    </div>
-
-                    {/* Field 3: Custom Webhook URL */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-[12px] font-semibold text-slate-700">
-                          Custom Webhook URL
-                        </label>
-                        <span className="text-[11px] text-slate-400">Optional</span>
-                      </div>
-                      <input
-                        type="text"
-                        value={tgWebhookUrl}
-                        onChange={(e) => setTgWebhookUrl(e.target.value)}
-                        placeholder="Leave blank to use Bot Token"
-                        className="w-full px-3 py-2 rounded-xl text-xs font-mono border outline-none bg-slate-50/80 border-slate-200 text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-[#155484] transition"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Clean Action Footer */}
-                <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        saveTelegramWebhookConfig({
-                          botToken: tgBotToken,
-                          configChatId: tgConfigChatId,
-                          chatId: tgConfigChatId,
-                          webhookUrl: tgWebhookUrl,
-                        });
-                        if (tgBotUsername) saveTelegramBotUsername(tgBotUsername);
-                        if (tgDetectedChats.length > 0) saveTelegramDetectedChats(tgDetectedChats);
-                        onUpdateSettings({
-                          ...formState,
-                          telegramBotToken: tgBotToken,
-                          telegramChatId: tgConfigChatId,
-                          telegramWebhookUrl: tgWebhookUrl,
-                        });
-                        if (onToast) onToast('Telegram bot configuration saved!');
-                      }}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition shadow-2xs inline-flex items-center gap-1.5"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Save</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={tgTesting || !tgBotToken.trim()}
-                      onClick={async () => {
-                        saveTelegramWebhookConfig({
-                          botToken: tgBotToken,
-                          configChatId: tgConfigChatId,
-                          chatId: tgConfigChatId,
-                          webhookUrl: tgWebhookUrl,
-                        });
-                        setTgTesting(true);
-                        const res = await sendDeviceConfigTelegramAlert({
-                          serial: 'SN-TEST-0001',
-                          type: 'POS Terminal',
-                          model: 'Wizar POS Q2 Pro',
-                          mid: '200000000012345',
-                          tid: 'TID-10001',
-                          merchantName: 'Test Merchant (Default Group)',
-                          branchId: '100',
-                          branchName: 'Head Office',
-                          staff: 'Assigned POS Officer',
-                          actor: 'System Admin',
-                        });
-                        setTgTesting(false);
-                        if (onToast) {
-                          if (res.ok) {
-                            if (res.resolvedChatId && res.resolvedChatId !== tgConfigChatId) {
-                              setTgConfigChatId(res.resolvedChatId);
-                            }
-                            onToast(`Sent test alert to Default Group (${res.resolvedChatId || tgConfigChatId})! Check your Telegram.`);
-                          } else {
-                            onToast(`Telegram Alert failed: ${res.error || 'Check Bot Token & Group Chat ID'}`);
-                          }
-                        }
-                      }}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 cursor-pointer transition disabled:opacity-45 inline-flex items-center gap-1.5"
-                    >
-                      <Send className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{tgTesting ? 'Sending…' : 'Send Test'}</span>
-                    </button>
-                  </div>
-
-                  {(tgBotToken || tgConfigChatId || tgWebhookUrl || tgDetectedChats.length > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => setIsDeleteConnectionModalOpen(true)}
-                      className="px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer transition inline-flex items-center gap-1.5"
-                      title="Delete Telegram connection and remove all linked groups from system"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Disconnect</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <TelegramBotCard
+              draft={telegramDraft}
+              saved={settings}
+              onSave={(patch) => onUpdateSettings({ ...formState, ...patch })}
+              onToast={onToast}
+            />
             <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
               <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
                 <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
@@ -2596,50 +2136,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         )}
       </div>
-
-      {/* Delete Telegram Connection Confirmation Dialog */}
-      {isDeleteConnectionModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="modal-glide w-full max-w-md rounded-2xl border p-6 shadow-2xl bg-white border-slate-200 text-slate-900 space-y-4">
-            <div className="flex items-center gap-3 text-red-600">
-              <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5 text-red-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-zinc-900">
-                  Delete Telegram Connection?
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Disconnect bot and wipe configuration
-                </p>
-              </div>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              This action will delete the Bot Token, default group ID, custom webhook URL, and remove all {tgDetectedChats.length} connected/detected groups from the system.
-            </p>
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-              <strong>Notice:</strong> Push notifications will be recorded in the in-app audit history until a new Telegram bot is configured.
-            </div>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsDeleteConnectionModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteConnection}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold tracking-wide cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Confirm &amp; Delete Connection</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Reset Confirmation Dialog */}
       {isResetConfirmOpen && (

@@ -24,7 +24,7 @@ const STORAGE_KEY_TG_DETECTED_CHATS = 'crm_telegram_detected_chats_v1';
 const STORAGE_KEY_TG_BOT_USERNAME = 'crm_telegram_bot_username_v1';
 
 /** Default staff group used when nothing else is configured. */
-const DEFAULT_TELEGRAM_CHAT_ID = '-5428585935';
+export const DEFAULT_TELEGRAM_CHAT_ID = '-5428585935';
 
 interface TelegramConfig {
   webhookUrl: string;
@@ -48,29 +48,6 @@ const writeStorage = (key: string, value: string): void => {
     // storage full / disabled: ignore
   }
 };
-
-export function getTelegramDetectedChats(): DetectedTelegramChat[] {
-  const raw = readStorage(STORAGE_KEY_TG_DETECTED_CHATS);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveTelegramDetectedChats(chats: DetectedTelegramChat[]): void {
-  writeStorage(STORAGE_KEY_TG_DETECTED_CHATS, JSON.stringify(chats));
-}
-
-export function getTelegramBotUsername(): string {
-  return readStorage(STORAGE_KEY_TG_BOT_USERNAME);
-}
-
-export function saveTelegramBotUsername(username: string): void {
-  writeStorage(STORAGE_KEY_TG_BOT_USERNAME, username.trim());
-}
 
 /** Clears all stored Telegram connection credentials, tokens, webhooks, and detected chats */
 export function clearTelegramConnection(): void {
@@ -113,7 +90,7 @@ export function saveTelegramWebhookConfig(config: Partial<TelegramConfig>): void
 // -----------------------------------------------------------------------------
 
 /** Extracts the bare `123456:ABC…` token from whatever the user pasted (quotes, `bot` prefix, full URL…). */
-function cleanBotToken(input: string): string {
+export function cleanBotToken(input: string): string {
   const stripped = (input || '').trim().replace(/^["']|["']$/g, '');
   const match = stripped.match(/(?:bot)?(\d+:[A-Za-z0-9_-]+)/);
   return match ? match[1] : stripped;
@@ -776,114 +753,42 @@ export async function sendBatchDeviceConfigTelegramAlert(
 }
 
 // -----------------------------------------------------------------------------
-// Group chat discovery
+// Alert group: linked with one message, no Group ID
 // -----------------------------------------------------------------------------
 
-interface DetectedTelegramChat {
+export interface TelegramChat {
   id: string;
   title: string;
   type: string;
 }
 
-interface DetectTelegramChatsResult {
+interface TelegramGroupResult {
   ok: boolean;
   botUsername: string;
+  chat?: TelegramChat | null;
+  /** the bot is used by another system (it has a webhook): never taken over */
+  busy?: boolean;
+  /** trying again does not help */
+  fatal?: boolean;
   error?: string;
-  chats: DetectedTelegramChat[];
 }
 
-/** Lists chats the bot has seen (via relay, or getUpdates directly) so the user can pick a group ID. */
-export async function detectTelegramGroupChats(botTokenInput: string): Promise<DetectTelegramChatsResult> {
-  const token = cleanBotToken(botTokenInput);
-  if (!token) {
-    return {
-      ok: false,
-      botUsername: '',
-      error: 'Please paste a valid Bot Token from @BotFather (e.g. 7891234567:AAHxxxxxxxxxxxx).',
-      chats: [],
-    };
-  }
-
-  // 1. Supabase cloud relay with fast 5s timeout
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await withTimeout(
-        supabase.rpc('rpc_detect_telegram_chats', { p_bot_token: token }),
-        5000,
-        'Cloud chat detection timeout'
-      );
-      if (!error && data) {
-        return data.ok
-          ? { ok: true, botUsername: data.botUsername || '', chats: Array.isArray(data.chats) ? data.chats : [] }
-          : { ok: false, botUsername: data.botUsername || '', error: data.error || 'Failed to detect chats via cloud relay.', chats: [] };
-      }
-    } catch {
-      // fall through to direct fetch
-    }
-  }
-
-  // 2. Direct browser fallback
-  const api = `https://api.telegram.org/bot${token}`;
+/**
+ * With `code`: the group where "/linkgroup CODE" was sent (null until it arrives). With `chatId`: the name of that chat.
+ * Runs on the server (admin only), so a browser that blocks Telegram is no problem.
+ */
+export async function telegramGroup(q: { token: string; code?: string; chatId?: string }): Promise<TelegramGroupResult> {
+  const token = cleanBotToken(q.token);
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return { ok: false, botUsername: '', fatal: true, error: 'Please paste a valid Bot Token from @BotFather.' };
   try {
-    const meRes = await fetch(`${api}/getMe`, { signal: AbortSignal.timeout(6000) });
-    const me = await meRes.json().catch(() => null);
-    if (!meRes.ok || !me?.ok) {
-      return {
-        ok: false,
-        botUsername: '',
-        error: me?.description || `Invalid Bot Token (HTTP ${meRes.status}). Verify your token from @BotFather.`,
-        chats: [],
-      };
-    }
-    const botUsername = String(me.result?.username || '');
-
-    const updatesUrl = `${api}/getUpdates?limit=100&allowed_updates=["message","edited_message","my_chat_member","chat_member"]`;
-    let res = await fetch(updatesUrl, { signal: AbortSignal.timeout(6000) });
-    if (res.status === 409) {
-      // a webhook is set on the bot, which blocks getUpdates
-      await fetch(`${api}/deleteWebhook?drop_pending_updates=false`, { signal: AbortSignal.timeout(6000) });
-      res = await fetch(updatesUrl, { signal: AbortSignal.timeout(6000) });
-    }
-    if (!res.ok) return { ok: true, botUsername, error: `Could not read updates (HTTP ${res.status}).`, chats: [] };
-
-    const results: any[] = (await res.json())?.result || [];
-    const seen = new Map<string, DetectedTelegramChat>();
-    for (let i = results.length - 1; i >= 0; i--) {
-      const u = results[i];
-      const chat = u?.message?.chat || u?.my_chat_member?.chat || u?.chat_member?.chat || u?.channel_post?.chat || u?.edited_message?.chat;
-      if (chat?.id === undefined) continue;
-      const id = String(chat.id);
-      if (!seen.has(id)) {
-        seen.set(id, { id, title: String(chat.title || chat.username || chat.first_name || 'Telegram Chat'), type: String(chat.type || 'group') });
-      }
-    }
-    // groups (negative IDs) first
-    const chats = Array.from(seen.values()).sort((a, b) => Number(!a.id.startsWith('-')) - Number(!b.id.startsWith('-')));
-
-    if (chats.length) {
-      const target = chats[0];
-      const confirm = [
-        `✅ *In-Store Management Portal Connected!*`,
-        `• *Bot:* @${botUsername}`,
-        `• *Linked Chat:* ${target.title} (\`${target.id}\`)`,
-        `• *Active Alerts:* POS Terminal and Sound Box units Under Configuring (App Push Alerts)`,
-      ].join('\n');
-      await fetch(`${api}/sendMessage`, {
-        method: 'POST',
-        body: new URLSearchParams({ chat_id: target.id, text: confirm, parse_mode: 'Markdown' }),
-        signal: AbortSignal.timeout(6000),
-      }).catch(() => undefined);
-    }
-    return { ok: true, botUsername, chats };
+    const { data, error } = await withTimeout(
+      supabase.rpc('admin_telegram_group', { p: { token, code: q.code || '', chat_id: q.chatId || '' } }),
+      15000,
+      'Telegram did not answer in time.'
+    );
+    if (error) return { ok: false, botUsername: '', error: error.message };
+    return { ...data, botUsername: data?.botUsername || '', ok: !!data?.ok };
   } catch (e: any) {
-    const blocked = e?.name === 'TypeError' || /fetch/i.test(e?.message || '');
-    return {
-      ok: false,
-      botUsername: '',
-      error: blocked
-        ? 'Browser cannot reach api.telegram.org ("Failed to fetch"). If you use an AdBlocker (uBlock, AdGuard, Brave Shields), pause it for this site, or enter the Group ID manually below.'
-        : e?.message || 'Network error connecting to api.telegram.org.',
-      chats: [],
-    };
+    return { ok: false, botUsername: '', error: e?.message || 'Could not reach Telegram.' };
   }
 }
