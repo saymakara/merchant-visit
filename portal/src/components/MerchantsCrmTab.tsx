@@ -155,6 +155,19 @@ interface MerchantsCrmTabProps {
 // TID Format: TID-<3-digit branchId><2 to 5 digits> e.g. TID-10501
 const TID_REGEX = /^TID-(\d{3})(\d{2,5})$/;
 
+type SplitCounts = { pos: number; sb: number; both: number };
+const newSplit = (): SplitCounts => ({ pos: 0, sb: 0, both: 0 });
+const kindOf = (pos: boolean, sb: boolean): keyof SplitCounts | null => (pos && sb ? 'both' : pos ? 'pos' : sb ? 'sb' : null);
+
+/** Under a card's number: how many of these merchants have POS Terminals, Sound Boxes or both. */
+const DeviceSplit = ({ s }: { s: SplitCounts }) => (
+  <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] font-medium text-slate-600 tabular-nums">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap"><Cpu className="w-3.5 h-3.5 text-[#155484]" aria-hidden="true" />POS Terminal {fmtNum(s.pos)}</span>
+    <span className="inline-flex items-center gap-1 whitespace-nowrap"><Volume2 className="w-3.5 h-3.5 text-[#4F518C]" aria-hidden="true" />Sound Box {fmtNum(s.sb)}</span>
+    {s.both > 0 && <span className="whitespace-nowrap" title="Merchants with both a POS Terminal and a Sound Box">Both {fmtNum(s.both)}</span>}
+  </div>
+);
+
 export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
   role,
   devices,
@@ -435,20 +448,31 @@ export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
   );
 
   // CRM KPI Metrics (Single pass, zero intermediate array allocations)
-  const { totalMerchants, activeMerchants, bundleMerchants, onboardingMerchants } = useKeptMemo('crm.kpis', () => {
+  const { totalMerchants, activeMerchants, bundleMerchants, onboardingMerchants, split } = useKeptMemo('crm.kpis', () => {
     let active = 0, bundle = 0, onboarding = 0;
+    // each merchant counts once: POS Terminal only, Sound Box only or both, so the parts add up to the card's number
+    const split = { total: newSplit(), active: newSplit(), replaced: newSplit(), pending: newSplit() };
     const len = merchantProfiles.length;
     for (let i = 0; i < len; i++) {
       const m = merchantProfiles[i];
-      if (m.crmStatus === 'ACTIVE') active++;
-      else if (m.crmStatus === 'ONBOARDING') onboarding++;
-      if (m.devices.some((d) => Boolean(d.replacedByStaff || d.replacedPrevSerial))) bundle++;
+      const kind = kindOf(m.posCount > 0, m.sbCount > 0);
+      if (kind) split.total[kind]++;
+      if (m.crmStatus === 'ACTIVE') { active++; if (kind) split.active[kind]++; }
+      else if (m.crmStatus === 'ONBOARDING') { onboarding++; if (kind) split.pending[kind]++; }
+      let rPos = false, rSb = false, replaced = false;
+      for (const d of m.devices) {
+        if (!d.replacedByStaff && !d.replacedPrevSerial) continue;
+        replaced = true;
+        if (d.type === 'POS Terminal') rPos = true; else if (d.type === 'Sound Box') rSb = true;
+      }
+      if (replaced) { bundle++; const k = kindOf(rPos, rSb); if (k) split.replaced[k]++; }
     }
     return {
       totalMerchants: len,
       activeMerchants: active,
       bundleMerchants: bundle,
       onboardingMerchants: onboarding,
+      split,
     };
   }, [merchantProfiles]);
 
@@ -738,7 +762,7 @@ return (
               onClick={handleExportCsv}
               disabled={filteredMerchants.length === 0}
               className="btn btn-secondary"
-              title="Export Merchant 360 Registry Table to CSV (matching table columns)"
+              title="Export Merchant Table to CSV (matching table columns)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Export CSV</span>
@@ -778,6 +802,7 @@ return (
             >
               {fmtNum(totalMerchants)}
             </div>
+            <DeviceSplit s={split.total} />
           </div>
 
           <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
@@ -794,6 +819,7 @@ return (
             >
               {fmtNum(activeMerchants)}
             </div>
+            <DeviceSplit s={split.active} />
           </div>
 
           <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
@@ -808,8 +834,9 @@ return (
             <div
               className={`text-2xl sm:text-3xl font-extrabold font-figure tabular-nums mt-2 ${headingClass}`}
             >
-              {bundleMerchants}
+              {fmtNum(bundleMerchants)}
             </div>
+            <DeviceSplit s={split.replaced} />
           </div>
 
           <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
@@ -824,8 +851,9 @@ return (
             <div
               className={`text-2xl sm:text-3xl font-extrabold font-figure tabular-nums mt-2 ${headingClass}`}
             >
-              {onboardingMerchants}
+              {fmtNum(onboardingMerchants)}
             </div>
+            <DeviceSplit s={split.pending} />
           </div>
         </div>
       </div>
@@ -1181,7 +1209,7 @@ return (
                 <SortTh k="serial" sort={crmSort} onSort={crmToggle}>Serial Number</SortTh>
                 <SortTh k="installed" sort={crmSort} onSort={crmToggle}>Installed Date</SortTh>
                 <SortTh k="status" sort={crmSort} onSort={crmToggle}>Status</SortTh>
-                <th className="text-right col-actions">Actions</th>
+                <th className="!text-center col-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1253,9 +1281,9 @@ return (
                     <td className="whitespace-nowrap">
                       <span className={`chip ${chip}`}>{statusLabel}</span>
                     </td>
-                    <td className="text-right col-actions">
-                      <button type="button" onClick={() => setSelectedMid(m.mid)} className="row-btn" title="Open the merchant's 360 view">
-                        360 View
+                    <td className="!text-center col-actions">
+                      <button type="button" onClick={() => setSelectedMid(m.mid)} className="row-btn" title="Open merchant details">
+                        Details
                       </button>
                     </td>
                   </tr>
@@ -1368,7 +1396,7 @@ return (
                 onClose={() => setSelectedMid(null)}
                 zClass="z-50"
                 isLight={isLight}
-                ariaLabel={`Merchant 360 ${dash(selectedMerchantProfile.merchantName)}`}
+                ariaLabel={`Merchant details ${dash(selectedMerchantProfile.merchantName)}`}
               >
               <div className={SIM_HEADER_CLS}>
                 <div className="flex items-center justify-between gap-3">
@@ -1382,7 +1410,7 @@ return (
                           {dash(selectedMerchantProfile.merchantName)}
                         </h3>
                         <span className={SIM_HEADER_TAG_CLS}>
-                          Merchant 360
+                          Merchant Details
                         </span>
                       </div>
                       <p
