@@ -122,7 +122,7 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const GRID =
-  'grid items-center justify-between gap-x-4 grid-cols-[68px_96px_150px_140px_minmax(174px,190px)_minmax(122px,250px)_minmax(130px,150px)_minmax(125px,230px)_72px_80px]';
+  'grid items-center justify-between gap-x-4 grid-cols-[68px_140px_96px_150px_minmax(174px,190px)_minmax(122px,250px)_minmax(130px,150px)_minmax(125px,230px)_72px_80px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
 // one formatter, reused for every row (same text as toLocaleString with these options, ~20x faster)
@@ -1505,14 +1505,14 @@ export const FieldReviewTab: React.FC<Props> = ({
             >
               No.
             </NoCell>
+            <SortBtn k="date" sort={sort} onSort={toggleSort}>
+              Date Sent
+            </SortBtn>
             <SortBtn k="type" sort={sort} onSort={toggleSort}>
               Device Type
             </SortBtn>
             <SortBtn k="kind" sort={sort} onSort={toggleSort}>
               Record Type
-            </SortBtn>
-            <SortBtn k="date" sort={sort} onSort={toggleSort}>
-              Date Sent
             </SortBtn>
             <SortBtn k="serial" sort={sort} onSort={toggleSort}>
               Serial Number
@@ -1775,6 +1775,12 @@ const ReviewRow = memo(function ReviewRow({
       {/* Clean Row */}
       <div className={`${GRID} px-3.5 py-2.5 text-xs font-normal text-slate-700`}>
         <NoCell box={selectable && <SelectBox checked={checked} onChange={() => onCheck(e.id)} label={`Select ${recName(e)}`} />}>{no}</NoCell>
+        <span className="leading-snug min-w-0">
+          <span className="tabular-nums font-normal text-slate-600 whitespace-nowrap block" title={fmtTime(e.receivedAt)}>
+            {fmtTime(e.receivedAt)}
+          </span>
+          {e.sourceRecordId && <CopyableRecordId id={e.sourceRecordId} />}
+        </span>
         <span className={`inline-flex items-center gap-1.5 whitespace-nowrap font-semibold ${type === 'Sound Box' ? 'text-[#4F518C]' : 'text-[#184e77]'}`}>
           {type === 'Sound Box' ? (
             <Volume2 className="w-3.5 h-3.5 text-[#4F518C] shrink-0" aria-hidden />
@@ -1790,12 +1796,6 @@ const ReviewRow = memo(function ReviewRow({
               Device {e.unitNo} of {units}
             </span>
           )}
-        </span>
-        <span className="leading-snug min-w-0">
-          <span className="tabular-nums font-normal text-slate-600 whitespace-nowrap block" title={fmtTime(e.receivedAt)}>
-            {fmtTime(e.receivedAt)}
-          </span>
-          {e.sourceRecordId && <CopyableRecordId id={e.sourceRecordId} />}
         </span>
         <div className="min-w-0 leading-snug pr-1 space-y-0.5">
           <div className="flex items-center gap-1 min-w-0">
