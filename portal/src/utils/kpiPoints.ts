@@ -16,12 +16,18 @@ export interface ComputedPoints {
   /** (27 Nov 2026) Booth Event days and points. Part of mvTasks / mvPoints unless computed with { splitBooth: true }. */
   boothTasks: number;
   boothPoints: number;
+  /** (26 Dec 2026) Team-Lead: branches controlled and their points */
+  tlTasks: number;
+  tlPoints: number;
   totalTasks: number;
   totalPoints: number;
 }
 
 /** (27 Nov 2026) the KPI tasks of a Booth Event day (Full Day / Half Day) */
 export const isBoothEventCode = (code: string): boolean => /^MV_BOOTH_EVENT_/.test(code);
+
+/** (26 Dec 2026) a Team-Lead KPI task (rule category Other): TL_BRANCHES = branches controlled, saved daily in the app */
+export const isTeamLeadTaskCode = (code: string): boolean => /^TL_/.test(String(code || ''));
 
 export function rulePts(map: Map<string, KpiPointRule>, code: string): number {
   const r = map.get(code);
@@ -89,7 +95,7 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     xSbPoints += c.sbAdaptor * rulePts(ruleMap, 'SB_ADAPTOR');
   }
 
-  let boothTasks = 0, boothPoints = 0;
+  let boothTasks = 0, boothPoints = 0, tlTasks = 0, tlPoints = 0;
   for (const [code, raw] of Object.entries(c.extra || {})) {
     const n = Number(raw) || 0, rule = ruleMap.get(code);
     if (!n) continue;
@@ -109,7 +115,7 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
       else if (rule.category === 'Credit Card') { xCcTasks += n; xCcPoints += pts; }
       else if (rule.category === 'KHQR') { xKhqrTasks += n; xKhqrPoints += pts; }
       else if (rule.category === 'Merchant Visit') { mvTasks += n; mvPoints += pts; }
-      else { xOtherTasks += n; xOtherPoints += pts; }
+      else { xOtherTasks += n; xOtherPoints += pts; if (isTeamLeadTaskCode(code)) { tlTasks += n; tlPoints += pts; } }
     } else if (code.startsWith('MV_')) {
       mvTasks += n;
       if (rule && rule.points > 0) mvPoints += n * rule.points;
@@ -162,6 +168,8 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     mvPoints: Math.round(mvPoints * 100) / 100,
     boothTasks,
     boothPoints: Math.round(boothPoints * 100) / 100,
+    tlTasks,
+    tlPoints: Math.round(tlPoints * 100) / 100,
     totalTasks,
     totalPoints,
   };

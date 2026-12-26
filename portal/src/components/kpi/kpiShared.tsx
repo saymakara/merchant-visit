@@ -1,8 +1,8 @@
 // (22 Dec 2026, refactor) Moved unchanged from KpiPerformanceTab.tsx (was one 9,556-line file).
 import React from 'react';
-import { Layers, Cpu, Volume2, QrCode, CreditCard, ClipboardList, Tent, Briefcase } from 'lucide-react';
+import { Layers, Cpu, Volume2, QrCode, CreditCard, ClipboardList, Tent, Briefcase, UserCheck } from 'lucide-react';
 
-import { KpiCategory, KpiPeriod, ppYmdOf, KpiPointRule, KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, KpiTimeBucketRaw } from '../../services/kpiService';
+import { KpiCategory, KpiPeriod, ppYmdOf, KpiPointRule, KpiRawCounts, computeKpiPoints, isBoothEventCode, isTeamLeadTaskCode, addExtraCounts, rulePts, KpiTimeBucketRaw } from '../../services/kpiService';
 import { isHoTaskCode } from '../../services/hoSupportService';
 import { todayPP, addDaysYmd } from '../../utils/time';
 
@@ -45,7 +45,7 @@ export const TOP10_BRANCH_COL_WIDTHS = [
 ] as const;
 
 /** (27 Nov 2026) Booth Event is shown as its own category on this page (on the server it is a Merchant Visit task). */
-export type KpiViewCategory = KpiCategory | 'Booth Event' | 'Back Office';
+export type KpiViewCategory = KpiCategory | 'Booth Event' | 'Back Office' | 'Team-Lead';
 export const SPLIT_BOOTH = { splitBooth: true } as const;
 
 export const CAT_COLORS: Record<KpiViewCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
@@ -56,6 +56,7 @@ export const CAT_COLORS: Record<KpiViewCategory, { hex: string; badge: string; b
   'Merchant Visit': { hex: '#2d6a4f', badge: 'bg-[#2d6a4f]/10 text-[#2d6a4f] border-[#2d6a4f]/20 font-semibold', bar: 'bg-[#2d6a4f]', dot: 'bg-[#2d6a4f]', Icon: ClipboardList },
   'Booth Event': { hex: '#b5446e', badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20 font-semibold', bar: 'bg-[#b5446e]', dot: 'bg-[#b5446e]', Icon: Tent },
   'Back Office': { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Briefcase },
+  'Team-Lead': { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck },
   Other: { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Layers },
 };
 
@@ -202,6 +203,7 @@ export function pickCategoryKpiVal(
     case 'Credit Card': return isTask ? pts.ccTasks : pts.ccPoints;
     case 'Merchant Visit': return isTask ? pts.mvTasks : pts.mvPoints;
     case 'Booth Event': return isTask ? pts.boothTasks : pts.boothPoints;
+    case 'Team-Lead': return isTask ? pts.tlTasks : pts.tlPoints;
     default: return isTask ? pts.totalTasks : pts.totalPoints;
   }
 }
@@ -262,6 +264,7 @@ export const STATIC_SUBCATEGORY_MAP = new Map(STATIC_SUBCATEGORY_DEFS.map((d) =>
 export function resolveTaskRuleCategory(code: string, ruleMap: Map<string, KpiPointRule>): KpiViewCategory {
   if (isBoothEventCode(code)) return 'Booth Event';
   if (isHoTaskCode(code)) return 'Back Office';
+  if (isTeamLeadTaskCode(code)) return 'Team-Lead';
   const stat = STATIC_SUBCATEGORY_MAP.get(code);
   if (stat) return stat.category;
   const rule = ruleMap.get(code);

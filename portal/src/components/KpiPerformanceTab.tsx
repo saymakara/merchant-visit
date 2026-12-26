@@ -1184,6 +1184,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && b.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && b.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && b.boothTasks === 0) return false;
+      if (categoryFilter === 'Team-Lead' && b.tlTasks === 0) return false;
       if (!matchBranchQuery(q, b.branchId, b.branchName)) return false;
       return true;
     });
@@ -1299,6 +1300,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && s.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && s.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && s.boothTasks === 0) return false;
+      if (categoryFilter === 'Team-Lead' && s.tlTasks === 0) return false;
       if (!matchStaffQuery(q, s)) return false;
       return true;
     });
@@ -2173,6 +2175,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && pts.ccTasks === 0) return;
       if (categoryFilter === 'Merchant Visit' && pts.mvTasks === 0) return;
       if (categoryFilter === 'Booth Event' && pts.boothTasks === 0) return;
+      if (categoryFilter === 'Team-Lead' && pts.tlTasks === 0) return;
       actualPoints += pts.totalPoints;
     });
     actualPoints = Math.round(actualPoints * 10) / 10;
@@ -4964,7 +4967,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           onChange={handleCategoryChange}
                           items={([
                             { id: 'ALL' as const, label: 'All', catStyle: null, count: subCategoryBreakdown.length },
-                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event', 'Back Office'] as KpiViewCategory[]).map((cat) => {
+                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event', 'Team-Lead', 'Back Office'] as KpiViewCategory[]).map((cat) => {
                               const pool = cat === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
                               return {
                                 id: cat,
