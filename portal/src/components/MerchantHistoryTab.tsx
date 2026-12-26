@@ -1,7 +1,8 @@
 import { ClearFiltersButton } from './ClearFiltersButton';
+import { FilterCard, revealTable } from './FilterCard';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
-import React, { useState, useMemo, useDeferredValue } from 'react';
+import React, { useState, useMemo, useDeferredValue, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh } from '../utils/sort';
 import {
@@ -127,21 +128,15 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
   }, [records]);
 
   // Filtered records
-  const matchedRecords = useMemo(() => {
+  // search + branch: what the four cards count; the type and reason filters below only narrow the table
+  const scopedRecords = useMemo(() => {
     const q = deferredQuery.toLowerCase().trim();
-    const reasonQ = reasonFilter.toLowerCase().slice(0, 15);
     return uniqueRecords.filter((rec) => {
       // Role scope
       if (role === 'BRANCH' && rec.branchId !== selectedBranch) {
         return false;
       }
       if (branchFilter !== 'ALL' && rec.branchId !== branchFilter) {
-        return false;
-      }
-      if (typeFilter !== 'ALL' && rec.deviceType !== typeFilter) {
-        return false;
-      }
-      if (reasonFilter !== 'ALL' && !(rec.returnReason || '').toLowerCase().includes(reasonQ)) {
         return false;
       }
 
@@ -163,7 +158,13 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
 
       return true;
     });
-  }, [uniqueRecords, role, selectedBranch, branchFilter, typeFilter, reasonFilter, deferredQuery, showFullContact]);
+  }, [uniqueRecords, role, selectedBranch, branchFilter, deferredQuery, showFullContact]);
+  const matchedRecords = useMemo(() => {
+    const reasonQ = reasonFilter.toLowerCase().slice(0, 15);
+    return scopedRecords.filter((rec) =>
+      (typeFilter === 'ALL' || rec.deviceType === typeFilter)
+      && (reasonFilter === 'ALL' || (rec.returnReason || '').toLowerCase().includes(reasonQ)));
+  }, [scopedRecords, typeFilter, reasonFilter]);
   const { sorted: filteredRecords, sort: histSort, toggle: histToggle } = useSort<HistoricalMerchantRecord>(
     matchedRecords,
     {
@@ -208,17 +209,25 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
 
   // Analytics KPIs
   const stats = useMemo(() => {
-    const total = filteredRecords.length;
+    const total = scopedRecords.length;
     let posCount = 0;
     let sbCount = 0;
     let closedCount = 0;
-    for (const r of filteredRecords) {
+    for (const r of scopedRecords) {
       if (r.deviceType === 'POS Terminal') posCount++;
       else if (r.deviceType === 'Sound Box') sbCount++;
       if ((r.returnReason || '').toLowerCase().includes('closed')) closedCount++;
     }
     return { total, posCount, sbCount, closedCount };
-  }, [filteredRecords]);
+  }, [scopedRecords]);
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  const cardOn = (type: string, reason: string) => typeFilter === type && reasonFilter === reason;
+  const showCard = (type: string, reason: string) => {
+    const back = cardOn(type, reason);                                 // second click on the same card: all returns again
+    setTypeFilter(back ? 'ALL' : type);
+    setReasonFilter(back ? 'ALL' : reason);
+    revealTable(filterBarRef.current);
+  };
 
   // Export CSV (phone numbers masked for branch staff, the same as on screen)
   const handleExportCsv = () => {
@@ -315,7 +324,7 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
         {/* 4 Analytical Metric Cards (matching Merchant Deployment card format) */}
         <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-6 pt-6 border-t ${isLight ? 'border-slate-200/90' : 'border-slate-800'}`}>
           {/* Card 1: Total Returned */}
-          <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
+          <FilterCard className={`border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`} active={false} onClick={() => showCard('ALL', 'ALL')} title="Show all returned devices">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 Total Returned
@@ -327,10 +336,10 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.total.toLocaleString()}
             </div>
-          </div>
+          </FilterCard>
 
           {/* Card 2: POS Terminals Returned */}
-          <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
+          <FilterCard className={`border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`} active={cardOn('POS Terminal', 'ALL')} onClick={() => showCard('POS Terminal', 'ALL')} title="Show returned POS Terminals">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 POS Terminals
@@ -342,10 +351,10 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.posCount.toLocaleString()}
             </div>
-          </div>
+          </FilterCard>
 
           {/* Card 3: Sound Boxes Returned */}
-          <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
+          <FilterCard className={`border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`} active={cardOn('Sound Box', 'ALL')} onClick={() => showCard('Sound Box', 'ALL')} title="Show returned Sound Boxes">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 Sound Boxes
@@ -357,10 +366,10 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
               {stats.sbCount.toLocaleString()}
             </div>
-          </div>
+          </FilterCard>
 
           {/* Card 4: Closed Business Ratio */}
-          <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
+          <FilterCard className={`border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`} active={cardOn('ALL', 'Closed')} onClick={() => showCard('ALL', 'Closed')} title="Show returns because the merchant closed">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 Closure Ratio
@@ -374,13 +383,14 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                 ? `${Math.round((stats.closedCount / stats.total) * 100)}%`
                 : '0%'}
             </div>
-          </div>
+          </FilterCard>
         </div>
       </section>
 
       {/* Filter & Search Bar (matching Merchant Deployment size & format) */}
       <div
-        className={`border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 ${
+        ref={filterBarRef}
+        className={`scroll-mt-20 border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 ${
           isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'
         }`}
       >

@@ -1,6 +1,7 @@
 import { ClearFiltersButton } from './ClearFiltersButton';
+import { FilterCard, revealTable } from './FilterCard';
 import { MerchantKitCard } from './MerchantKitCard';
-import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, useRef } from 'react';
 import { useKeptMemo } from '../utils/useKeptMemo';
 import { useSort, SortTh } from '../utils/sort';
 import { createPortal } from 'react-dom';
@@ -480,6 +481,22 @@ export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
   const [merchantPage, setMerchantPage] = useState(1);
   const [merchantsPerPage, setMerchantsPerPage] = useState(50);
 
+  // The summary cards count every merchant, so a card also clears the other filters: the table then has the card's number of rows
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  const homeBranch = role === 'BRANCH' ? activeBranchId : 'ALL';
+  const cardOn = (status: typeof statusFilter, bundle: typeof bundleFilter) =>
+    statusFilter === status && bundleFilter === bundle && deviceCountFilter === 'ALL' && !search && branchFilter === homeBranch;
+  const showCard = (status: typeof statusFilter, bundle: typeof bundleFilter) => {
+    const back = cardOn(status, bundle);                               // second click on the same card: all merchants again
+    setSearch('');
+    setBranchFilter(homeBranch);
+    setDeviceCountFilter('ALL');
+    setStatusFilter(back ? 'ALL' : status);
+    setBundleFilter(back ? 'ALL' : bundle);
+    setMerchantPage(1);
+    revealTable(filterBarRef.current);
+  };
+
   const totalMerchantPages = Math.max(1, Math.ceil(filteredMerchants.length / merchantsPerPage));
 
   useEffect(() => {
@@ -788,7 +805,7 @@ return (
 
         {/* 4 CRM Executive Summary Cards */}
         <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-6 pt-6 border-t ${isLight ? 'border-slate-200/90' : 'border-slate-800'}`}>
-          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
+          <FilterCard className={cardClass} active={false} onClick={() => showCard('ALL', 'ALL')} title="Show all merchants">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${subtextClass}`}>
                 Active Merchants
@@ -803,9 +820,9 @@ return (
               {fmtNum(totalMerchants)}
             </div>
             <DeviceSplit s={split.total} />
-          </div>
+          </FilterCard>
 
-          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
+          <FilterCard className={cardClass} active={cardOn('ACTIVE', 'ALL')} onClick={() => showCard('ACTIVE', 'ALL')} title="Show merchants installed and live">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${subtextClass}`}>
                 Installation Live
@@ -820,9 +837,9 @@ return (
               {fmtNum(activeMerchants)}
             </div>
             <DeviceSplit s={split.active} />
-          </div>
+          </FilterCard>
 
-          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
+          <FilterCard className={cardClass} active={cardOn('ALL', 'BUNDLE_BOTH')} onClick={() => showCard('ALL', 'BUNDLE_BOTH')} title="Show merchants with a replaced device">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${subtextClass}`}>
                 Device Replacements
@@ -837,9 +854,9 @@ return (
               {fmtNum(bundleMerchants)}
             </div>
             <DeviceSplit s={split.replaced} />
-          </div>
+          </FilterCard>
 
-          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
+          <FilterCard className={cardClass} active={cardOn('ONBOARDING', 'ALL')} onClick={() => showCard('ONBOARDING', 'ALL')} title="Show merchants waiting for installation">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${subtextClass}`}>
                 Pending Installation
@@ -854,7 +871,7 @@ return (
               {fmtNum(onboardingMerchants)}
             </div>
             <DeviceSplit s={split.pending} />
-          </div>
+          </FilterCard>
         </div>
       </div>
 
@@ -1130,7 +1147,8 @@ return (
 
       {/* Filter & Search Bar */}
       <div
-        className={`${cardClass} border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5`}
+        ref={filterBarRef}
+        className={`scroll-mt-20 ${cardClass} border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5`}
       >
         <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
