@@ -182,6 +182,11 @@ const formatDateFilterLabel = (from: string, to: string, todayYmd: string): stri
   return from ? `From ${formatYmd(from, true)}` : `Up to ${formatYmd(to, true)}`;
 };
 
+interface Totals {
+  counts: { PENDING: number; APPROVED: number; ALL: number };
+  hero: { total: number; maxKind: number; byKind: Record<string, { total: number; pending: number; approved: number; rejected: number }> };
+}
+
 interface Props {
   role: UserRole;
   branches: Branch[];
@@ -383,6 +388,13 @@ export const FieldReviewTab: React.FC<Props> = ({
   const [reviewedReady, setReviewedReady] = useState<boolean>(initialSnapshot.reviewed);
   const [reviewedLoading, setReviewedLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+  // (26 Dec 2026) while the list is still being read, the totals of the last full reading are shown (numbers only, this
+  // browser tab only), never the count of the part that is here; without them: "…"
+  const totalsKey = `${storageKey}_totals`;
+  const savedTotals = useMemo<Totals | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(totalsKey) || 'null'); } catch { return null; }
+  }, [totalsKey]);
+  const [firstPageIn, setFirstPageIn] = useState(false);
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(deviceType || 'ALL');
   const [recordTypeFilter, setRecordTypeFilter] = useState<RecordTypeFilter>('ALL');
@@ -420,6 +432,7 @@ export const FieldReviewTab: React.FC<Props> = ({
       setEvents(snap.events);
       setPendingReady(snap.complete);
       setReviewedReady(snap.reviewed);
+      setFirstPageIn(false);
       reviewedCapHitRef.current = false;
       oldestReviewedYmdRef.current = '';
       fetchedDateRangesRef.current.clear();
@@ -457,9 +470,11 @@ export const FieldReviewTab: React.FC<Props> = ({
   const deviceRef = useRef(deviceType);
   deviceRef.current = deviceType;
   const reviewedInflightRef = useRef<Promise<void> | null>(null);
+  const reviewedFailedRef = useRef(false);                             // the last reading of the approved records failed: the next Refresh tries again
   const loadReviewed = useCallback(async (force = false) => {
     if (!force && (isFieldReviewedReady(deviceType) || reviewedInflightRef.current)) return;
     setReviewedLoading(true);
+    reviewedFailedRef.current = false;
     const run = (async () => {
       try {
         const before = new Set((eventsRef.current || []).filter((e) => e.status !== 'PENDING').map((e) => e.id));
@@ -471,6 +486,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         const reviewed = await fetchReviewedFieldEvents(deviceType, showFirst);
         if (deviceRef.current !== deviceType) return;                  // the other device's page was opened meanwhile
         if (!reviewed) {
+          reviewedFailedRef.current = true;
           setLoadError('The approved records could not be loaded. Please check the connection and tap Refresh.');
           return;
         }
@@ -506,21 +522,27 @@ export const FieldReviewTab: React.FC<Props> = ({
 
   const load = useCallback(async (includeReviewed = false) => {
     setLoadError('');
+    if (reviewedFailedRef.current && !includeReviewed) void loadReviewed(true);
     try {
       // Load ONLY PENDING records for the active deviceType (~60-75% less Supabase egress).
       // Reviewed records follow by themselves right after (see reviewedNow).
       const pendingReq = fetchAllPendingFieldEvents((firstPage) => {
+        if (deviceRef.current !== deviceType) return;                  // the other device's page was opened meanwhile
+        const ids = new Set(firstPage.map((e) => e.id));
         startTransition(() => {
-          setEvents((prev) => (prev && prev.length ? prev : [...firstPage]));
+          setEvents((prev) => [...firstPage, ...(prev || []).filter((e) => !ids.has(e.id))]);
+          setFirstPageIn(true);
         });
-      }, deviceType);
+      }, deviceType, (eventsRef.current && isFieldCacheComplete(deviceType) ? eventsRef.current.filter((e) => e.status === 'PENDING').length : 0) || savedTotals?.counts.PENDING || 2000);
       const pending = await pendingReq;
       if (!pending) {
         setLoadError('The records could not be loaded. Please check the connection and tap Refresh.');
         return;
       }
+      if (deviceRef.current !== deviceType) return;
+      const waiting = new Set(pending.map((e) => e.id));
       startTransition(() => {
-        setEvents((prev) => [...pending, ...(prev || []).filter((e) => e.status !== 'PENDING')]);
+        setEvents((prev) => [...pending, ...(prev || []).filter((e) => e.status !== 'PENDING' && !waiting.has(e.id))]);
         setPendingReady(true);
       });
       markFresh(fieldFreshKey(deviceType));
@@ -530,11 +552,12 @@ export const FieldReviewTab: React.FC<Props> = ({
     } catch {
       setLoadError('The records could not be loaded. Please check the connection and tap Refresh.');
     }
-  }, [deviceType, loadReviewed]);
+  }, [deviceType, loadReviewed, savedTotals]);
 
   // (24 Dec 2026) The approved records load by themselves as soon as the waiting list is here, so the Approved and All totals and
   // the summary cards are complete without a click (before: only after Approved / All was opened). Opening them, or a date, loads at once.
-  const reviewedNow = pendingReady || filter !== 'PENDING' || Boolean(dateFrom || dateTo);
+  // (26 Dec 2026) they start once the first waiting page is on the screen, not after the last one.
+  const reviewedNow = pendingReady || firstPageIn || filter !== 'PENDING' || Boolean(dateFrom || dateTo);
   useEffect(() => {
     if (!reviewedReady && reviewedNow) void loadReviewed(false);
   }, [reviewedNow, reviewedReady, loadReviewed]);
@@ -802,6 +825,19 @@ export const FieldReviewTab: React.FC<Props> = ({
     return { total, maxKind, byKind };
   }, [dateScoped, deviceType, typeFilter]);
 
+  const allHere = pendingReady && reviewedReady;
+  const notYet = loadError ? '—' : '…';                              // could not be read / still being read
+  const useSaved = !allHere && !hasDateFilter && Boolean(deviceType) ? savedTotals : null;
+  const heroNow = useSaved?.hero || hero;
+  const heroKnown = Boolean(events) && (allHere || Boolean(useSaved));
+  /** the count of a status tab as text: exact when read, else the last known one, else "…" ("—" when it could not be read) */
+  const countText = (f: 'PENDING' | 'APPROVED' | 'ALL') =>
+    (allHere || (f === 'PENDING' && pendingReady) ? counts[f] : useSaved?.counts[f])?.toLocaleString() ?? notYet;
+  useEffect(() => {
+    if (!pendingReady || !reviewedReady || !regionsReady || loadError || hasDateFilter || !deviceType) return;
+    try { sessionStorage.setItem(totalsKey, JSON.stringify({ counts, hero })); } catch { /* storage full or blocked: fine */ }
+  }, [pendingReady, reviewedReady, regionsReady, loadError, hasDateFilter, deviceType, totalsKey, counts, hero]);
+
   // Keep the sub-menu badges synchronized with the active scope's exact waiting count once full PENDING data + regions load
   const pendingByType = useMemo(() => {
     const c = { pos: 0, sb: 0 };
@@ -861,6 +897,15 @@ export const FieldReviewTab: React.FC<Props> = ({
     }
     return c;
   }, [dateScoped, filter, typeFilter]);
+
+  /** the number after a record type in the drop-down: left out while that list is still being read and no last total is known */
+  const kindText = (k: string) => {
+    if (allHere || (filter === 'PENDING' && pendingReady)) return ` (${kindCounts[k] || 0})`;
+    if (!useSaved || k === 'INSTALL_INTEG') return '';
+    const x = useSaved.hero.byKind[k];
+    const n = k === 'ALL' ? useSaved.counts[filter] : filter === 'PENDING' ? x?.pending : filter === 'APPROVED' ? x?.approved : x?.total;
+    return ` (${n || 0})`;
+  };
 
   const typeCounts = useMemo(() => {
     const c = { pos: 0, sb: 0 };
@@ -1202,18 +1247,18 @@ export const FieldReviewTab: React.FC<Props> = ({
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-2 mt-5 pt-5 border-t border-slate-200/90">
           {availableKinds.map((k) => {
-            const stat = hero.byKind[k];
+            const stat = heroNow.byKind[k];
             const totalN = stat?.total || 0;
             const meta = KIND_CARD_META[k] || {
               icon: deviceType === 'Sound Box' ? Volume2 : Cpu,
               iconCls: 'bg-sky-50 text-sky-600 border-sky-200/80',
             };
             const Icon = meta.icon;
-            const pct = hero.total > 0 && totalN > 0 ? Math.round((totalN / hero.total) * 100) : 0;
+            const pct = heroNow.total > 0 && totalN > 0 ? Math.round((totalN / heroNow.total) * 100) : 0;
             const barWidth =
-              !events || totalN === 0 || hero.maxKind === 0
+              !heroKnown || totalN === 0 || heroNow.maxKind === 0
                 ? 0
-                : Math.max(3, Math.round((totalN / hero.maxKind) * 100));
+                : Math.max(3, Math.round((totalN / heroNow.maxKind) * 100));
             const isActive = recordTypeFilter === k || (recordTypeFilter === 'INSTALL_INTEG' && k === 'INSTALL');   // (integrated: a part of Installation)
             const dimmed = recordTypeFilter !== 'ALL' && !isActive;
 
@@ -1247,15 +1292,15 @@ export const FieldReviewTab: React.FC<Props> = ({
                         {KIND_LABEL[k] || k}
                       </span>
                       <span className="hidden sm:inline text-[11px] font-medium text-slate-400 truncate">
-                        {events ? formatKindSummarySub(stat) : 'Loading…'}
+                        {heroKnown ? formatKindSummarySub(stat) : loadError ? 'Not loaded' : 'Loading…'}
                       </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 font-figure tabular-nums">
                     <span className={`text-[15px] sm:text-base font-bold ${isActive ? 'text-[#004e75]' : 'text-slate-900'}`}>
-                      {events ? totalN.toLocaleString() : '—'}
+                      {heroKnown ? totalN.toLocaleString() : notYet}
                     </span>
-                    {events && hero.total > 0 ? (
+                    {heroKnown && heroNow.total > 0 ? (
                       <span
                         className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md min-w-[2.4rem] text-center transition-colors ${
                           isActive
@@ -1328,7 +1373,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                           : CAPSULE_COUNT_INACTIVE_CLS
                       }`}
                     >
-                      {f !== 'PENDING' && !reviewedReady ? (reviewedLoading ? '…' : '—') : counts[f].toLocaleString()}
+                      {countText(f)}
                     </span>
                   </span>
                 </button>
@@ -1355,13 +1400,13 @@ export const FieldReviewTab: React.FC<Props> = ({
                 recordTypeFilter !== 'ALL' ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
               }`}
             >
-              <option value="ALL">All Types ({kindCounts.ALL || 0})</option>
+              <option value="ALL">All Types{kindText('ALL')}</option>
               {availableKinds.flatMap((k) => [
                 <option key={k} value={k}>
-                  {KIND_LABEL[k] || k} ({kindCounts[k] || 0})
+                  {KIND_LABEL[k] || k}{kindText(k)}
                 </option>,
                 ...(k === 'INSTALL' && deviceType !== 'Sound Box'
-                  ? [<option key="INSTALL_INTEG" value="INSTALL_INTEG">{'\u00a0\u00a0'}Integrated installation ({kindCounts.INSTALL_INTEG || 0})</option>]
+                  ? [<option key="INSTALL_INTEG" value="INSTALL_INTEG">{'\u00a0\u00a0'}Integrated installation{kindText('INSTALL_INTEG')}</option>]
                   : []),
               ])}
             </select>

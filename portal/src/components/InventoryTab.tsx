@@ -1002,8 +1002,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               {pagedDevices.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="py-12 text-center">
-                    <p className="cell-main">No hardware serials match the current filters.</p>
-                    <p className="cell-sub">Try clearing search terms or changing status filter.</p>
+                    <p className="cell-main">No matching serials</p>
                   </td>
                 </tr>
               ) : (

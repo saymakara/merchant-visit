@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   UserRole,
   Branch,
@@ -112,6 +112,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     try { localStorage.setItem('sidebar.folded', JSON.stringify(next)); } catch { /* private mode */ }
     return next;
   });
+  // (26 Dec 2026) a browser refresh keeps the menu where it was: the scroll position is put back before the first paint
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    try { if (navRef.current) navRef.current.scrollTop = Number(sessionStorage.getItem('sidebar.scroll')) || 0; } catch { /* private mode */ }
+  }, []);
+  const keepNavScroll = (e: React.UIEvent<HTMLElement>) => {
+    try { sessionStorage.setItem('sidebar.scroll', String(Math.round(e.currentTarget.scrollTop))); } catch { /* private mode */ }
+  };
   const navGroups: Array<{
     heading: string;
     items: Array<{
@@ -282,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
 
         {/* Modern High-Performance Grouped Navigation (independently scrollable) */}
-        <nav className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
+        <nav ref={isMobileView ? undefined : navRef} onScroll={isMobileView ? undefined : keepNavScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
           {navGroups.map((group) => (
             <div key={group.heading} className="flex flex-col gap-1">
               <div
@@ -419,7 +427,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                               onFocus={() => {
                                 prefetchTabChunk(c.id);
                               }}
-                              className={`group w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left text-[13px] cursor-pointer transition-colors duration-150 ease-out border ${
+                              className={`group w-full min-h-[33.5px] px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left text-[13px] cursor-pointer transition-colors duration-150 ease-out border ${
                                 on
                                   ? 'font-medium text-white bg-white/12 border-white/15 shadow-xs'
                                   : 'font-normal text-zinc-300 hover:text-white hover:bg-white/[0.06] hover:border-white/10 border-transparent'

@@ -1903,101 +1903,48 @@ export const isSlimFieldEvent = (e: FieldEvent | null | undefined): boolean => B
 
 /**
  * Fetches every PENDING record across 1,000-row pages so >1,000 waiting items are never truncated.
- * Calls `onFirstPage` immediately once page 1 arrives, then fetches any remaining pages in parallel.
+ * (26 Dec 2026, speed) `expected` (the last known waiting count) lets the pages be read together instead of the first one
+ * alone; the first page's exact count then adds any page still missing. `onFirstPage` gets page 1 as soon as it is here.
  */
 export async function fetchAllPendingFieldEvents(
   onFirstPage?: (rows: FieldEvent[]) => void,
-  deviceType?: 'POS Terminal' | 'Sound Box'
+  deviceType?: 'POS Terminal' | 'Sound Box',
+  expected = 0
 ): Promise<FieldEvent[] | null> {
-  const out: FieldEvent[] = [];
-  const seenIds = new Set<number>();
-  try {
-    let q0 = supabase
+  const PAGE = 1000, TOGETHER = 4;
+  const page = async (n: number) => {
+    let q = supabase
       .from('field_events')
-      .select(FIELD_EVENT_COLUMNS, { count: 'exact' })
+      .select(FIELD_EVENT_COLUMNS, n === 0 ? { count: 'exact' } : undefined)
       .eq('status', 'PENDING');
-    if (deviceType) q0 = q0.eq('device_type', deviceType);
-    const first = await q0
+    if (deviceType) q = q.eq('device_type', deviceType);
+    const { data, error, count } = await q
       .order('received_at', { ascending: false })
       .order('id', { ascending: false })
-      .limit(1000)
-      .range(0, 999);
-    if (first.error) throw first.error;
-    const firstRows = first.data || [];
-    const firstPage: FieldEvent[] = [];
-    for (const r of firstRows) {
-      const mapped = mapFieldEvent(r);
-      if (!seenIds.has(mapped.id)) {
-        seenIds.add(mapped.id);
-        out.push(mapped);
-        firstPage.push(mapped);
+      .range(n * PAGE, n * PAGE + PAGE - 1);
+    if (error) throw error;
+    return { rows: (data || []).map(mapFieldEvent), count };
+  };
+  try {
+    const first = page(0).then((r) => {
+      if (r.rows.length === PAGE) onFirstPage?.(r.rows);
+      return r;
+    });
+    const early = Math.min(TOGETHER, Math.ceil(expected / PAGE));
+    const pages = await Promise.all([first, ...Array.from({ length: Math.max(0, early - 1) }, (_, i) => page(i + 1))]);
+    const total = pages[0].count;
+    if (typeof total === 'number') {
+      const need = Math.min(100, Math.ceil(total / PAGE));
+      for (let n = pages.length; n < need; n += TOGETHER) {
+        pages.push(...await Promise.all(Array.from({ length: Math.min(TOGETHER, need - n) }, (_, i) => page(n + i))));
       }
+    } else {
+      while (pages[pages.length - 1].rows.length === PAGE && pages.length < 100) pages.push(await page(pages.length));
     }
-    if (firstPage.length > 0 && firstRows.length === 1000) {
-      onFirstPage?.(firstPage);
-    }
-    if (firstRows.length < 1000) return out;
-
-    const total = typeof first.count === 'number' ? first.count : null;
-    if (total !== null && total > 1000) {
-      const offsets: number[] = [];
-      for (let off = 1000; off < Math.min(total, 100000); off += 1000) offsets.push(off);
-      const CONCURRENCY = 4;
-      for (let i = 0; i < offsets.length; i += CONCURRENCY) {
-        const chunk = offsets.slice(i, i + CONCURRENCY);
-        const pages = await Promise.all(
-          chunk.map((off) => {
-            let qp = supabase
-              .from('field_events')
-              .select(FIELD_EVENT_COLUMNS)
-              .eq('status', 'PENDING');
-            if (deviceType) qp = qp.eq('device_type', deviceType);
-            return qp
-              .order('received_at', { ascending: false })
-              .order('id', { ascending: false })
-              .limit(1000)
-              .range(off, off + 999);
-          })
-        );
-        for (const res of pages) {
-          if (res.error) throw res.error;
-          for (const r of res.data || []) {
-            const mapped = mapFieldEvent(r);
-            if (!seenIds.has(mapped.id)) {
-              seenIds.add(mapped.id);
-              out.push(mapped);
-            }
-          }
-        }
-      }
-      return out;
-    }
-
-    for (let offset = 1000; offset < 100000; offset += 1000) {
-      let qn = supabase
-        .from('field_events')
-        .select(FIELD_EVENT_COLUMNS)
-        .eq('status', 'PENDING');
-      if (deviceType) qn = qn.eq('device_type', deviceType);
-      const { data, error } = await qn
-        .order('received_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(1000)
-        .range(offset, offset + 999);
-      if (error) throw error;
-      const rows = data || [];
-      let added = 0;
-      for (const r of rows) {
-        const mapped = mapFieldEvent(r);
-        if (!seenIds.has(mapped.id)) {
-          seenIds.add(mapped.id);
-          out.push(mapped);
-          added++;
-        }
-      }
-      if (added === 0 || rows.length !== 1000) break;
-    }
-    return out;
+    // a record sent while the pages were read can move another one into the next page: each is kept once
+    const byId = new Map<number, FieldEvent>();
+    pages.forEach((p) => p.rows.forEach((e) => { if (!byId.has(e.id)) byId.set(e.id, e); }));
+    return Array.from(byId.values());
   } catch (err) {
     await reportCaughtError('fetchAllPendingFieldEvents', err, { showPopup: false });
     return null;
@@ -2084,13 +2031,16 @@ export async function fetchReviewedFieldEvents(
   onFirst?: (rows: FieldEvent[]) => void
 ): Promise<FieldEvent[] | null> {
   try {
+    const three = (off: number) => Promise.all([0, 1000, 2000].filter((x) => off + x < REVIEWED_MAX)
+      .map((x) => fetchReviewedFieldEventsPage(off + x, Math.min(1000, REVIEWED_MAX - off - x), deviceType)));
+    const next = three(REVIEWED_FIRST_PAGE);                           // (26 Dec 2026) read together with the first 100, not after them
+    next.catch(() => {});                                              // (handled by the await below)
     const head = await fetchReviewedFieldEventsPage(0, REVIEWED_FIRST_PAGE, deviceType);
     const byId = new Map(head.map((e) => [e.id, e] as const));
     if (head.length < REVIEWED_FIRST_PAGE) return head;
     onFirst?.(head);
     for (let off = REVIEWED_FIRST_PAGE; off < REVIEWED_MAX; off += 3000) {
-      const pages = await Promise.all([0, 1000, 2000].filter((x) => off + x < REVIEWED_MAX)
-        .map((x) => fetchReviewedFieldEventsPage(off + x, Math.min(1000, REVIEWED_MAX - off - x), deviceType)));
+      const pages = await (off === REVIEWED_FIRST_PAGE ? next : three(off));
       pages.forEach((rows) => rows.forEach((e) => byId.set(e.id, e)));
       if (pages.some((rows) => rows.length < 1000)) break;
     }

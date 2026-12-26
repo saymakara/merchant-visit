@@ -27,7 +27,6 @@ import {
   Calendar,
   Search,
   FileSpreadsheet,
-  Clock,
   RotateCcw,
   Cpu,
   Volume2,
@@ -70,16 +69,6 @@ interface MerchantHistoryTabProps {
 
 
 const dash = (v: string | null | undefined) => (String(v || '').trim() ? String(v) : '-');
-
-/** Whole months between two YYYY-MM-DD dates; 0 when either date is missing or the order is wrong. */
-function monthsBetween(from: string, to: string): number {
-  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(from || '');
-  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(to || '');
-  if (!a || !b) return 0;
-  let m = (+b[1] - +a[1]) * 12 + (+b[2] - +a[2]);
-  if (+b[3] < +a[3]) m -= 1;
-  return Math.max(0, m);
-}
 
 export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
   records,
@@ -217,26 +206,18 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
     setToDelete(null);
   };
 
-  // Analytics KPIs (lifespan averages only records that have a known service length)
+  // Analytics KPIs
   const stats = useMemo(() => {
     const total = filteredRecords.length;
     let posCount = 0;
     let sbCount = 0;
     let closedCount = 0;
-    let monthsSum = 0;
-    let monthsN = 0;
     for (const r of filteredRecords) {
       if (r.deviceType === 'POS Terminal') posCount++;
       else if (r.deviceType === 'Sound Box') sbCount++;
       if ((r.returnReason || '').toLowerCase().includes('closed')) closedCount++;
-      // (22 Oct 2026) from the two dates, never from a stored or assumed figure
-      if (r.installedDate && r.returnedDate) {
-        monthsSum += monthsBetween(r.installedDate.slice(0, 10), r.returnedDate.slice(0, 10));
-        monthsN++;
-      }
     }
-    const avgDuration = monthsN > 0 ? Math.round(monthsSum / monthsN) : 0;
-    return { total, posCount, sbCount, avgDuration, monthsN, closedCount };
+    return { total, posCount, sbCount, closedCount };
   }, [filteredRecords]);
 
   // Export CSV (phone numbers masked for branch staff, the same as on screen)
@@ -331,8 +312,8 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
           </div>
         </div>
 
-        {/* 5 Analytical Metric Cards (matching Merchant Deployment card format) */}
-        <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 mt-6 pt-6 border-t ${isLight ? 'border-slate-200/90' : 'border-slate-800'}`}>
+        {/* 4 Analytical Metric Cards (matching Merchant Deployment card format) */}
+        <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-6 pt-6 border-t ${isLight ? 'border-slate-200/90' : 'border-slate-800'}`}>
           {/* Card 1: Total Returned */}
           <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
             <div className="flex items-center justify-between">
@@ -378,24 +359,8 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
             </div>
           </div>
 
-          {/* Card 4: Avg. Active Lifespan */}
+          {/* Card 4: Closed Business Ratio */}
           <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Avg. Active Lifespan
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-500 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-            </div>
-            <div className={`text-2xl sm:text-3xl font-bold font-figure tabular-nums mt-2 ${isLight ? 'text-slate-700' : 'text-white'}`}>
-              {stats.monthsN > 0 ? stats.avgDuration : '—'}{' '}
-              <span className="text-sm font-bold text-slate-400">Mos</span>
-            </div>
-          </div>
-
-          {/* Card 5: Closed Business Ratio */}
-          <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border col-span-2 sm:col-span-1 ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 Closure Ratio

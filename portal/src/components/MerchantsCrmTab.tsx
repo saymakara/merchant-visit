@@ -27,7 +27,6 @@ import {
   Volume2,
   CheckCircle2,
   Clock,
-  AlertTriangle,
   Plus,
   X,
   Building2,
@@ -436,14 +435,13 @@ export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
   );
 
   // CRM KPI Metrics (Single pass, zero intermediate array allocations)
-  const { totalMerchants, activeMerchants, bundleMerchants, onboardingMerchants, attentionMerchants } = useKeptMemo('crm.kpis', () => {
-    let active = 0, bundle = 0, onboarding = 0, attention = 0;
+  const { totalMerchants, activeMerchants, bundleMerchants, onboardingMerchants } = useKeptMemo('crm.kpis', () => {
+    let active = 0, bundle = 0, onboarding = 0;
     const len = merchantProfiles.length;
     for (let i = 0; i < len; i++) {
       const m = merchantProfiles[i];
       if (m.crmStatus === 'ACTIVE') active++;
       else if (m.crmStatus === 'ONBOARDING') onboarding++;
-      else if (m.crmStatus === 'ATTENTION') attention++;
       if (m.devices.some((d) => Boolean(d.replacedByStaff || d.replacedPrevSerial))) bundle++;
     }
     return {
@@ -451,7 +449,6 @@ export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
       activeMerchants: active,
       bundleMerchants: bundle,
       onboardingMerchants: onboarding,
-      attentionMerchants: attention,
     };
   }, [merchantProfiles]);
 
@@ -781,9 +778,21 @@ return (
             >
               {fmtNum(totalMerchants)}
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Registered MIDs</span>
-              <span className="text-emerald-400 font-semibold font-figure">{fmtNum(activeMerchants)} Live</span>
+          </div>
+
+          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-semibold ${subtextClass}`}>
+                Installation Live
+              </span>
+              <div className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 flex items-center justify-center">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+            </div>
+            <div
+              className={`text-2xl sm:text-3xl font-extrabold font-figure tabular-nums mt-2 ${headingClass}`}
+            >
+              {fmtNum(activeMerchants)}
             </div>
           </div>
 
@@ -801,11 +810,6 @@ return (
             >
               {bundleMerchants}
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>POS (2…) &bull; SB (6…)</span>
-              <span className="text-[#002F4A] dark:text-[#7cc4ed] font-semibold">Swapped Units</span>
-              {/* Removed Full Suite */}
-            </div>
           </div>
 
           <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
@@ -821,30 +825,6 @@ return (
               className={`text-2xl sm:text-3xl font-extrabold font-figure tabular-nums mt-2 ${headingClass}`}
             >
               {onboardingMerchants}
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Setup / Dispatch</span>
-              <span className="text-amber-400 font-semibold">In Queue</span>
-            </div>
-          </div>
-
-          <div className={`${cardClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xs`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold ${subtextClass}`}>
-                Support &amp; RMA
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-rose-500/12 text-rose-400 flex items-center justify-center">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-            </div>
-            <div
-              className={`text-2xl sm:text-3xl font-extrabold font-figure tabular-nums mt-2 ${headingClass}`}
-            >
-              {attentionMerchants}
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-400 mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-              <span>Faulty / Swap</span>
-              <span className="text-rose-400 font-semibold">Priority</span>
             </div>
           </div>
         </div>
