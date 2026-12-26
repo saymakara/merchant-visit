@@ -3217,7 +3217,7 @@ export interface QrAttempt {
   branchText: string;
   branchId: string | null;
   expectedMid: string;
-  expectedName?: string;      // (26 Dec 2026) merchant of the expected MID, from the saved KHQR entries (fetchQrNamesByMids)
+  expectedName: string;       // (26 Dec 2026) merchant of the expected MID: kept with the record (SQL 68), else from a KHQR entry saved later
   gotMid: string;
   gotName: string;
   scannedCount: number;
@@ -3294,7 +3294,7 @@ export async function fetchQrAttemptsPage(p: {
   const pageSize = p.pageSize === 1000 ? 1000 : p.pageSize === 100 ? 100 : 50;   // (1,000: CSV export)
   const page = Math.max(1, p.page || 1);
   const offset = (page - 1) * pageSize;
-  const COLS = 'id,session_id,activity,staff_id,staff_name,branch_text,branch_id,expected_mid,got_mid,got_name,scanned_count,client_at,received_at';
+  const COLS = 'id,session_id,activity,staff_id,staff_name,branch_text,branch_id,expected_mid,expected_name,got_mid,got_name,scanned_count,client_at,received_at';
   const kind = p.kind || 'ALL';
   try {
     const run = (withKind: boolean) => {
@@ -3312,7 +3312,7 @@ export async function fetchQrAttemptsPage(p: {
     const term = cleanSearchTerm(p.search);
     if (term) {
       if (/^\d{4,15}$/.test(term)) q = q.or(`expected_mid.like.%${term}%,got_mid.like.%${term}%,staff_id.eq.${term}`);
-      else q = q.or(`staff_name.ilike.%${term}%,got_name.ilike.%${term}%,branch_text.ilike.%${term}%`);
+      else q = q.or(`staff_name.ilike.%${term}%,got_name.ilike.%${term}%,expected_name.ilike.%${term}%,branch_text.ilike.%${term}%`);
     }
     return q.order('received_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + pageSize - 1);
     };
@@ -3337,6 +3337,7 @@ export async function fetchQrAttemptsPage(p: {
         branchText: r.branch_text || '',
         branchId: r.branch_id ?? null,
         expectedMid: r.expected_mid || '',
+        expectedName: r.expected_name || '',
         gotMid: r.got_mid || '',
         gotName: r.got_name || '',
         scannedCount: Number(r.scanned_count) || 0,
