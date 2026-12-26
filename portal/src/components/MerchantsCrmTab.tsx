@@ -164,8 +164,8 @@ const kindOf = (pos: boolean, sb: boolean): keyof SplitCounts | null => (pos && 
 /** Under a card's number: how many of these merchants have POS Terminals, Sound Boxes or both. */
 const DeviceSplit = ({ s }: { s: SplitCounts }) => (
   <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] font-medium text-slate-600 tabular-nums">
-    <span className="inline-flex items-center gap-1 whitespace-nowrap"><Cpu className="w-3.5 h-3.5 text-[#155484]" aria-hidden="true" />POS Terminal {fmtNum(s.pos)}</span>
-    <span className="inline-flex items-center gap-1 whitespace-nowrap"><Volume2 className="w-3.5 h-3.5 text-[#4F518C]" aria-hidden="true" />Sound Box {fmtNum(s.sb)}</span>
+    <span className="whitespace-nowrap">POS {fmtNum(s.pos)}</span>
+    <span className="whitespace-nowrap">SB {fmtNum(s.sb)}</span>
     {s.both > 0 && <span className="whitespace-nowrap" title="Merchants with both a POS Terminal and a Sound Box">Both {fmtNum(s.both)}</span>}
   </div>
 );
