@@ -37,15 +37,12 @@ const INPUT =
 
 const LINK_MINUTES = 10;
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-/** Older versions stored the bot's own Telegram address here: it is not a custom webhook, and it holds the old group. */
-const customWebhook = (url: string) => (/^https:\/\/api\.telegram\.org\//i.test(url) ? '' : url);
 
 /** Settings: the Telegram bot and its alert group. The group is linked with one message, as in Merchant Visit. */
 export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast }) => {
   const initial = getTelegramWebhookConfig();
   const [token, setToken] = useState(initial.botToken);
   const [chatId, setChatId] = useState(initial.configChatId);
-  const [webhook, setWebhook] = useState(customWebhook(initial.webhookUrl));
   const [chat, setChat] = useState<TelegramChat | null>(null);
   const [link, setLink] = useState<{ bot: string; code: string } | null>(null);
   const [error, setError] = useState('');
@@ -57,7 +54,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
   const run = useRef(0);   // the link attempt running now (0 after the page is closed)
 
   const toast = (t: string) => onToast?.(t);
-  draft.current = { telegramBotToken: cleanBotToken(token), telegramChatId: chatId, telegramWebhookUrl: webhook };
+  draft.current = { telegramBotToken: cleanBotToken(token), telegramChatId: chatId, telegramWebhookUrl: '' };   // no custom webhook: an old one is cleared
   const latestSave = useRef(onSave);   // a link can take minutes: never save with the page as it was at the start
   latestSave.current = onSave;
   const save = (next: Partial<TelegramSettings> = {}) => {
@@ -70,8 +67,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
   useEffect(() => {
     if (typeof saved.telegramBotToken === 'string') setToken(saved.telegramBotToken);
     if (typeof saved.telegramChatId === 'string') setChatId(saved.telegramChatId);
-    if (typeof saved.telegramWebhookUrl === 'string') setWebhook(customWebhook(saved.telegramWebhookUrl));
-  }, [saved.telegramBotToken, saved.telegramChatId, saved.telegramWebhookUrl]);
+  }, [saved.telegramBotToken, saved.telegramChatId]);
 
   // the name of the group linked now
   const savedToken = saved.telegramBotToken ?? initial.botToken;
@@ -287,21 +283,6 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="tg-webhook" className="text-[12px] font-semibold text-slate-700">Custom Webhook URL</label>
-          <span className="text-[11px] text-slate-400">Optional</span>
-        </div>
-        <input
-          id="tg-webhook"
-          type="text"
-          value={webhook}
-          onChange={(e) => setWebhook(e.target.value)}
-          placeholder="Leave blank to use Bot Token"
-          className={INPUT}
-        />
-      </div>
-
       <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -343,7 +324,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
             <span>{busy === 'test' ? 'Sending…' : 'Send Test'}</span>
           </button>
         </div>
-        {(token || chatId || webhook) && (
+        {(token || chatId) && (
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
@@ -360,7 +341,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
           <div role="dialog" aria-label="Disconnect Telegram" className="modal-glide w-full max-w-md rounded-2xl border p-6 shadow-2xl bg-white border-slate-200 text-slate-900 space-y-4">
             <h3 className="text-base font-black text-zinc-900">Disconnect Telegram?</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              This removes the Bot Token, the alert group and the custom webhook. Alerts stop until a bot is connected again; they are still kept in the audit history.
+              This removes the Bot Token and the alert group. Alerts stop until a bot is connected again; they are still kept in the audit history.
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button type="button" onClick={() => setConfirmDelete(false)} className={BTN_WHITE}>Cancel</button>
@@ -371,7 +352,6 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
                   setToken('');
                   setChatId('');
                   setChat(null);
-                  setWebhook('');
                   setError('');
                   clearTelegramConnection();
                   onSave({ telegramBotToken: '', telegramChatId: '', telegramWebhookUrl: '' });
