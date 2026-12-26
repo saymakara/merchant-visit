@@ -1,12 +1,10 @@
 // (22 Dec 2026, refactor) Moved unchanged from KpiPerformanceTab.tsx (was one 9,556-line file).
-import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import React, { useEffect, useRef, useState, useTransition } from 'react';
 import { Sun, CheckSquare, Diamond, X, ArrowUpDown, ArrowUp, ArrowDown, ShieldCheck } from 'lucide-react';
 
 import { KpiPointRule, KpiRawCounts, rulePts } from '../../services/kpiService';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../../utils/animationRules';
 import { PillMotion, CAPSULE_TRACK_CLS, CAPSULE_PILL_CLS, CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_COUNT_ACTIVE_CLS, CAPSULE_COUNT_INACTIVE_CLS } from '../PillMotion';
-import { KpiMiniSparkline } from './KpiMiniSparkline';
-import type { KpiSparkSummary } from '../../utils/sparkPath';
 import { SPRING, KpiRating, KpiViewCategory, fmtPts, fmtInt, KpiMetricMode } from './kpiShared';
 
 /* ───────────── Custom High-Readability Institutional Chart Tooltips & Axis Ticks ───────────── */
@@ -163,7 +161,6 @@ export const KpiCardSkeleton: React.FC = () => (
         <div className="skeleton h-[27px] w-24 rounded-lg" />
         <div className="skeleton mt-1.5 h-[14px] w-14 rounded-full" />
       </div>
-      <div className="skeleton h-8 w-20 rounded-lg shrink-0" />
     </div>
     <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex items-center justify-between gap-2">
       <div className="skeleton h-3 w-28 rounded-md" />
@@ -243,7 +240,7 @@ const CARD_TONE = {
   amber: 'bg-amber-500/15 text-amber-600',
 } as const;
 
-/** (26 Dec 2026) Same look as the summary cards of the Dashboard: grey card, round icon, figure with a pill, trend line, footer. */
+/** (26 Dec 2026) Same look as the summary cards of the Dashboard: grey card, round icon, figure with a pill, footer. */
 export const BigKpiCard: React.FC<{
   label: string;
   value?: string;
@@ -254,19 +251,10 @@ export const BigKpiCard: React.FC<{
   icon: React.ElementType;
   accentColor?: keyof typeof CARD_TONE;
   badge?: string;
-  /** one value per day; the line is drawn from 2 days on */
-  trend?: number[];
-  trendLabel?: string;
   onClick?: () => void;
   active?: boolean;
   staggerIndex?: number;
-}> = React.memo(({ label, value, valueNode, sub, subRight, icon: Icon, accentColor = 'blue', badge, trend, trendLabel = '', onClick, active, staggerIndex = 0 }) => {
-  const spark = useMemo<KpiSparkSummary | null>(
-    () => (trend && trend.length > 1 && trend.some((v) => v > 0)
-      ? { values: trend, direction: 'up', badgeText: '', colorHex: '#2d6a4f', tooltip: trendLabel }
-      : null),
-    [trend, trendLabel]
-  );
+}> = React.memo(({ label, value, valueNode, sub, subRight, icon: Icon, accentColor = 'blue', badge, onClick, active, staggerIndex = 0 }) => {
   return (
     <button
       type="button"
@@ -284,7 +272,7 @@ export const BigKpiCard: React.FC<{
             <Icon className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="mt-2">
           <div className="min-w-0">
             <div className="text-2xl sm:text-[27px] font-bold font-figure tabular-nums tracking-tight leading-none text-slate-700">
               {valueNode ?? (value === undefined ? '—' : value)}
@@ -295,7 +283,6 @@ export const BigKpiCard: React.FC<{
               </span>
             ) : null}
           </div>
-          {spark && <KpiMiniSparkline metricId={label} summary={spark} cardBgHex="#f8f9fb" />}
         </div>
       </div>
       <div className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-200/50">
