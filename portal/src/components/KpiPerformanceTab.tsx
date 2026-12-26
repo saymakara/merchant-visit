@@ -30,6 +30,7 @@ import { AfterPaint } from './AfterPaint';
 import { MeasuredChart } from './MeasuredChart';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
 import { SPRING, KpiView, Granularity, KpiRating, getKpiRating, KPI_BRANCH_GRID, KPI_BRANCH_TASK_GRID, KPI_STAFF_GRID, KPI_STAFF_TASK_GRID, TOP10_STAFF_COL_WIDTHS, TOP10_BRANCH_COL_WIDTHS, KpiViewCategory, SPLIT_BOOTH, CAT_COLORS, isPointsOnlyBonusRule, subCatTaskVolume, formatSubCatSharePct, allocateShares100, KPI_CAT_CARDS_ORDER_KEY, loadKpiCatOrder, PpDirMember, KpiRegionView, KPI_REGION_KEY, KPI_REGION_TABS, fmtMonth, monthShortParts, emptyRawCounts, accumulateRawCounts, pickCategoryKpiVal, STATIC_SUBCATEGORY_DEFS, STATIC_SUBCATEGORY_MAP, resolveTaskRuleCategory, getTaskMetric, buildSubCategoryItems, mvBoothNote, fmtShortDate, round2, fmtPts, WEEKDAY, fmtInt, OP_HALL_BRANCH_ID, isOperationalHallName, matchStaffQuery, matchBranchQuery, cleanBranchName, fmtBranchLabel, splitBranchText, branchCodeLine, fmtBranchCode, buildDailyContiguousSeries, KpiMetricMode, remapMetricSortKey } from './kpi/kpiShared';
+import { sumExtra } from '../utils/kpiPoints';
 import { KpiTargetComparisonDonut } from './kpi/KpiTargetDonut';
 import { TaskPtsCell, CustomTrendTooltip, KpiCardSkeleton, KpiChartsSkeleton, KpiTableSkeleton, BigKpiCard, RankBadge, MiniMixBar, SortIcon, SortableHeader, SubCatCategoryTabs, InstantTabItem, InstantPillTabs, InstantSelect, TargetBar, RatingBadge, SubCategoryMiniGrid, KpiSearchInput } from './kpi/KpiWidgets';
 
@@ -3639,8 +3640,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         return [
           i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), fmtBranchCode(s.branchId),
           ...(tm ? [tm.count, tm.points] : []),
-          s.posInstall, s.posReplace, s.posBattery, Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0, s.posPoints,
-          s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint, s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
+          // each column adds up its request types, which the KPI counts on their own lines
+          s.posInstall + (Number(s.extra?.['POS_INTEGRATED']) || 0), s.posReplace, s.posBattery, (Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0) + sumExtra(s.extra, 'POS_OP_'), s.posPoints,
+          s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint + sumExtra(s.extra, 'SB_OP_'), s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
           s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? '—' : `${s.targetPct}%`, s.rating,
         ];
       })
