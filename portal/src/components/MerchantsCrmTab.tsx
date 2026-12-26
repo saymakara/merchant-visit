@@ -738,7 +738,7 @@ return (
               onClick={handleExportCsv}
               disabled={filteredMerchants.length === 0}
               className="btn btn-secondary"
-              title="Export Merchant 360 Registry Table to CSV (matching table columns)"
+              title="Export Merchant Table to CSV (matching table columns)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Export CSV</span>
@@ -1181,7 +1181,7 @@ return (
                 <SortTh k="serial" sort={crmSort} onSort={crmToggle}>Serial Number</SortTh>
                 <SortTh k="installed" sort={crmSort} onSort={crmToggle}>Installed Date</SortTh>
                 <SortTh k="status" sort={crmSort} onSort={crmToggle}>Status</SortTh>
-                <th className="text-right col-actions">Actions</th>
+                <th className="!text-center col-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1253,9 +1253,9 @@ return (
                     <td className="whitespace-nowrap">
                       <span className={`chip ${chip}`}>{statusLabel}</span>
                     </td>
-                    <td className="text-right col-actions">
-                      <button type="button" onClick={() => setSelectedMid(m.mid)} className="row-btn" title="Open the merchant's 360 view">
-                        360 View
+                    <td className="!text-center col-actions">
+                      <button type="button" onClick={() => setSelectedMid(m.mid)} className="row-btn" title="Open merchant details">
+                        Details
                       </button>
                     </td>
                   </tr>
@@ -1368,7 +1368,7 @@ return (
                 onClose={() => setSelectedMid(null)}
                 zClass="z-50"
                 isLight={isLight}
-                ariaLabel={`Merchant 360 ${dash(selectedMerchantProfile.merchantName)}`}
+                ariaLabel={`Merchant details ${dash(selectedMerchantProfile.merchantName)}`}
               >
               <div className={SIM_HEADER_CLS}>
                 <div className="flex items-center justify-between gap-3">
@@ -1382,7 +1382,7 @@ return (
                           {dash(selectedMerchantProfile.merchantName)}
                         </h3>
                         <span className={SIM_HEADER_TAG_CLS}>
-                          Merchant 360
+                          Merchant Details
                         </span>
                       </div>
                       <p
