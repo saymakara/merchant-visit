@@ -30,6 +30,7 @@ import { dayLong, rangeLong } from '../utils/reportPeriods';
 import { safeMapLink } from '../utils/mapLink';
 import { addDaysYmd, todayPP } from '../utils/time';
 import { shareRequest, tabDataById } from '../utils/tabData';
+import { SortTh, useSort } from '../utils/sort';
 import { ReportStatus } from './ReportStatus';
 import { usePager, type Pager as PagerState } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
@@ -55,6 +56,28 @@ type KrpCached = { at: number; data: KrpData; report: KrpReport; booths: BoothPl
 const krpCache = new Map<string, KrpCached>();
 // (20 Dec 2026) first open lands on Markets; after that the last tab and date range are remembered while the portal is open.
 const krpView: { tab: TabId; rangeId: RangeId; custom: { from: string; to: string } | null } = { tab: 'markets', rangeId: 'all', custom: null };
+/** (26 Dec 2026) Markets table: every heading sorts. Status follows the work order, Dates the start date. */
+type MarketRow = KrpReport['markets'][number];
+const MARKET_STATUS_ORDER: ReadonlyArray<string> = ['Not Yet Scheduled', 'Scheduled', 'In Progress', 'Completed'];
+const MARKET_COLS: Array<{ k: string; label: string; left?: boolean; v: (m: MarketRow) => string | number | null }> = [
+  { k: 'name', label: 'Market', left: true, v: (m) => m.name },
+  { k: 'type', label: 'Type', v: (m) => m.market_type },
+  { k: 'tag', label: 'Tag', v: (m) => m.tag },
+  { k: 'branch', label: 'Nearest Branch', left: true, v: (m) => m.branch_name },
+  { k: 'status', label: 'Status', v: (m) => MARKET_STATUS_ORDER.indexOf(m.status) },
+  { k: 'dates', label: 'Dates', v: (m) => m.start },
+  { k: 'staff', label: 'Staff', v: (m) => m.staff },
+  { k: 'estimate', label: 'Estimate', v: (m) => m.estimate },
+  { k: 'visited', label: 'Visited', v: (m) => m.visited },
+  { k: 'replaced', label: 'Replaced', v: (m) => m.replaced },
+  { k: 'good', label: 'Good QR', v: (m) => m.good },
+  { k: 'new', label: 'New QR', v: (m) => m.new },
+  { k: 'competitor', label: 'Competitor', v: (m) => m.competitor },
+  { k: 'issue', label: 'KHQR Issue', v: (m) => m.issue },
+  { k: 'declined', label: 'Declined', v: (m) => m.declined },
+  { k: 'coverage', label: 'Coverage', v: (m) => krpCoverage(m, m.estimate) },
+];
+const MARKET_SORT = Object.fromEntries(MARKET_COLS.map((c) => [c.k, c.v]));
 const krpKey = (r: { from: string; to: string }) => `${r.from}|${r.to}`;
 function keepKrp(key: string, got: KrpPage): number {
   const at = Date.now() - got.age * 1000;
@@ -359,7 +382,8 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
   };
 
   const schedTicked = scheduleRows.filter(({ l }) => schedSel.sel.has(l.id));
-  const marketsPg = usePager(markets.length, [range.from, range.to, search, zone, status], tab);
+  const { sorted: marketRows, sort: marketSort, toggle: toggleMarketSort } = useSort(markets, MARKET_SORT);
+  const marketsPg = usePager(markets.length, [range.from, range.to, search, zone, status, marketSort], tab);
   const schedulePg = usePager(scheduleRows.length, [range.from, range.to, search, zone, status], tab);
   const boothPg = usePager(boothRows.length, [range.from, range.to, search, zone], tab);
   const branchPg = usePager(branches.length, [range.from, range.to, zone], tab);
@@ -630,11 +654,13 @@ export const KhqrRefreshmentTab: React.FC<Props> = ({ role, theme = 'light', tri
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={`${th} text-center`}>No.</th><th className={th}>Market</th><th className={thc}>Type</th><th className={thc}>Tag</th><th className={th}>Nearest Branch</th><th className={thc}>Status</th><th className={thc}>Dates</th>
-                  <th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Estimate</th><CntHead /><th className={`${th} text-center`}>Coverage</th>{canEdit && <th className={thc}>Actions</th>}
+                  <th className={`${th} text-center`}>No.</th>
+                  {/* the arrow sits in the cell's own padding, so the table is no wider and the text stays centred */}
+                  {MARKET_COLS.map((c) => <SortTh key={c.k} k={c.k} sort={marketSort} onSort={toggleMarketSort} className={`${c.left ? th : thc} [&_button]:gap-1 [&_svg]:-mr-4`} align={c.left ? 'left' : 'center'}>{c.label}</SortTh>)}
+                  {canEdit && <th className={thc}>Actions</th>}
                 </tr></thead>
                 <tbody>
-                  {markets.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
+                  {marketRows.slice(marketsPg.start, marketsPg.drawEnd).map((m, i) => (
                     <tr key={m.id} className={`${rowLine} ${m.active ? '' : 'opacity-60'}`}>
                       <td className={`${td} text-center tabular-nums ${muted}`}>{marketsPg.start + i + 1}</td>
                       <td className={td}><div className="font-medium">{m.name}</div>{(m.name_kh || !m.active) && <div className={`text-[13px] leading-snug ${muted}`}>{m.name_kh || ''}{m.active ? '' : `${m.name_kh ? ' · ' : ''}inactive`}</div>}</td>
