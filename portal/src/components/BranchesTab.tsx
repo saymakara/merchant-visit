@@ -570,13 +570,13 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
           <div className="overflow-x-auto overflow-y-hidden">
             <table className="data-table branches-table w-full min-w-[1040px] table-fixed">
               <colgroup>
-                {['4.0%', '18.6%', '9.0%', '6.8%', '8.0%', '7.0%', '9.4%', '8.2%', '6.2%', '9.2%', '6.8%', ...(canEdit ? ['6.8%'] : [])].map((w, idx) => (
+                {['4.8%', '17.8%', '9.0%', '6.8%', '8.0%', '7.0%', '9.4%', '8.2%', '6.2%', '9.2%', '6.8%', ...(canEdit ? ['6.8%'] : [])].map((w, idx) => (
                   <col key={idx} style={{ width: w }} />
                 ))}
               </colgroup>
               <thead className="glass-table-thead text-[11px] font-extrabold uppercase tracking-wider text-white">
                 <tr>
-                  <th className="text-right">No.</th>
+                  <th className="text-center">No.</th>
                   <SortTh k="name" sort={brSort} onSort={brToggle}>Branch Name</SortTh>
                   <SortTh k="code" sort={brSort} onSort={brToggle} align="center" className="text-center whitespace-nowrap">Branch Code</SortTh>
                   <SortTh k="pos" sort={brSort} onSort={brToggle} align="center" className="text-center">POS</SortTh>
@@ -608,7 +608,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
 
                     return (
                         <tr key={b.code} className="hover:bg-slate-50/90 transition-colors">
-                          <td className="text-right text-slate-500 tabular-nums">{pg.start + rowIdx + 1}</td>
+                          <td className="text-center text-slate-500 tabular-nums">{pg.start + rowIdx + 1}</td>
 
                           {/* Branch Name */}
                           <td className="min-w-0">
