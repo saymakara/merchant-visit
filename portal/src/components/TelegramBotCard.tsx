@@ -5,7 +5,9 @@ import {
   DEFAULT_TELEGRAM_CHAT_ID,
   cleanBotToken,
   clearTelegramConnection,
+  getTelegramMyChat,
   getTelegramWebhookConfig,
+  saveTelegramMyChat,
   saveTelegramWebhookConfig,
   sendDeviceConfigTelegramAlert,
   telegramGroup,
@@ -35,7 +37,7 @@ const BTN_WHITE =
 const INPUT =
   'w-full px-3 py-2 rounded-xl text-xs font-mono border outline-none bg-slate-50/80 border-slate-200 text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-[#155484] transition';
 
-const LINK_MINUTES = 10;
+const LINK_MINUTES = 30;   // the bot's message says the same (SQL 72)
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 /** Settings: the Telegram bot and its alert group. The group is linked with one message, as in Merchant Visit. */
@@ -44,7 +46,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
   const [token, setToken] = useState(initial.botToken);
   const [chatId, setChatId] = useState(initial.configChatId);
   const [chat, setChat] = useState<TelegramChat | null>(null);
-  const [link, setLink] = useState<{ bot: string; code: string } | null>(null);
+  const [link, setLink] = useState<{ bot: string; code: string; sent: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'' | 'link' | 'test'>('');
   const [showToken, setShowToken] = useState(false);
@@ -94,7 +96,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
     setBusy('');
   };
 
-  const startLink = async () => {
+  const startLink = async (otherChat = false) => {
     const id = Date.now();
     run.current = id;
     setError('');
@@ -102,6 +104,9 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
     const code = newCode();
     const until = id + LINK_MINUTES * 60_000;
     let misses = 0;
+    // the admin's own chat with the bot; before any group is linked it can be the chat that gets the alerts now
+    let me = otherChat ? '' : getTelegramMyChat() || (/^\d+$/.test(chatId) ? chatId : '');
+    let sent = false;
     while (run.current === id && Date.now() < until) {
       const r = await telegramGroup({ token, code });
       if (run.current !== id) return;
@@ -116,7 +121,14 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
       }
       if (r.ok) {
         misses = 0;
-        setLink({ bot: r.botUsername, code });
+        if (r.me) me = r.me.id;
+        if (me && !sent) {
+          sent = !!(await telegramGroup({ token, code, sendTo: me })).sent;
+          if (run.current !== id) return;
+          if (sent) saveTelegramMyChat(me);
+          else me = '';   // the bot may not write there: ask for Start
+        }
+        setLink({ bot: r.botUsername, code, sent });
       } else if (r.busy) {
         stopLink();
         setError(`@${r.botUsername} is already used by another system, for example the Merchant Visit app. Create a separate bot with @BotFather and paste its token here.`);
@@ -130,7 +142,7 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
     }
     if (run.current === id) {
       stopLink();
-      setError('The link message expired. Click Link Group for a new one.');
+      setError('The link message expired. Click Generate Link for a new one.');
     }
   };
 
@@ -212,36 +224,44 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
           </div>
           <button type="button" disabled={!token.trim() || busy !== ''} onClick={() => void startLink()} className={BTN_GREEN}>
             {busy === 'link' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-            <span>{isDefault || isPrivate ? 'Link Group' : 'Change Group'}</span>
+            <span>Generate Link</span>
           </button>
         </div>
 
         {link && (
           <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 text-xs text-slate-700 space-y-2.5">
-            <div>Drop this message in your Telegram group. The bot must be in the group.</div>
+            <div>
+              {link.sent
+                ? `Sent to your chat with @${link.bot}. Copy it there and paste it in the group you want to link.`
+                : `Open @${link.bot} and press Start. The bot then sends you this message to paste in the group.`}
+            </div>
             <code className="block px-3 py-2 rounded-lg bg-white border border-sky-200 font-mono text-slate-900 break-all select-all">{message}</code>
             <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`https://t.me/${link.bot}${link.sent ? '' : `?start=${link.code}`}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={BTN_WHITE}
+              >
+                <Send className="w-3.5 h-3.5 text-slate-500" />
+                <span>Open Bot</span>
+              </a>
               <button type="button" onClick={() => copy(message)} className={BTN_WHITE}>
                 <Copy className="w-3.5 h-3.5 text-slate-500" />
                 <span>Copy</span>
               </button>
-              <a
-                href={`https://t.me/${link.bot}?startgroup=${link.code}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Choose the group in Telegram: the bot is added and linked"
-                className={BTN_WHITE}
-              >
-                <Send className="w-3.5 h-3.5 text-slate-500" />
-                <span>Open in Telegram</span>
-              </a>
+              {link.sent && (
+                <button type="button" onClick={() => void startLink(true)} className="px-2 py-2 text-xs font-medium text-[#155484] hover:underline cursor-pointer">
+                  Use another chat
+                </button>
+              )}
               <button type="button" onClick={stopLink} className="px-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-700 cursor-pointer">
                 Cancel
               </button>
             </div>
             <div role="status" className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Waiting for the message. Keep this page open.</span>
+              <span>Waiting for the group. The bot must be in it. Keep this page open.</span>
             </div>
           </div>
         )}
