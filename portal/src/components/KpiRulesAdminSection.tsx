@@ -130,7 +130,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
       </td>
       <td className="py-2.5 px-3.5 whitespace-nowrap">{kpiSubCategory(rule)}</td>
       <td className="py-2.5 px-3.5 leading-tight">
-        <div className="text-slate-900 whitespace-nowrap" title={rule.code}>
+        <div className="text-slate-900 2xl:whitespace-nowrap" title={rule.code}>
           {rule.subCategory}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
