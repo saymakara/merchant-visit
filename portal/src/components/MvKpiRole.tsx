@@ -70,7 +70,7 @@ export function useKpiRoles(isAdmin: boolean, triggerToast: (m: string) => void)
 
 /** the badges of the KPI Role column */
 export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamLead }> = ({ level, teamLead }) => (
-  <span className="inline-flex flex-wrap items-center gap-1">
+  <span className="inline-flex flex-wrap md:flex-nowrap items-center gap-1">
     <span title={LEVEL_OPTIONS.find((o) => o.v === level)?.note} data-badge-level={level}
       className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${LEVEL_BADGE[level]}`}>
       {KPI_LEVEL_LABEL[level]}
@@ -78,7 +78,7 @@ export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamL
     {teamLead && (
       <span title={`Team lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.map((b) => (b === 'OP_HALL' ? '100 Operational Hall' : b)).join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
         className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${teamLead.active ? 'bg-[#002F4A]/5 text-[#002F4A] border-[#002F4A]/20' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-        Team lead · {teamLead.branchIds.length} {teamLead.branchIds.length === 1 ? 'Branch' : 'Branches'}
+        Team lead · {teamLead.branchIds.length}
       </span>
     )}
   </span>

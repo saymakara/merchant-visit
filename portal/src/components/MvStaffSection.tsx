@@ -335,7 +335,7 @@ export const MvStaffSection: React.FC<{
       <div className="overflow-x-auto">
         <table className={`w-full text-left border-collapse min-w-[1020px] text-[12.5px]`}>
           <thead>
-            <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
+            <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wide whitespace-nowrap">
               <th className="px-3 py-2.5 w-12 text-center">No.</th>
               <SortTh k="id" sort={sort} onSort={toggle} className="px-3 py-2.5">Staff ID</SortTh>
               <SortTh k="name" sort={sort} onSort={toggle} className="px-3 py-2.5">Name</SortTh>
@@ -349,16 +349,19 @@ export const MvStaffSection: React.FC<{
           </thead>
           <tbody className="divide-y divide-slate-100">
             {sorted.slice(pg.start, pg.drawEnd).map((s, i) => (
-              <tr key={s.staffId} className={`hover:bg-slate-50/70 ${s.inSheet ? '' : 'opacity-55'}`} data-mv-staff-row={s.staffId}>
+              /* (26 Dec 2026) every row one line and the same height; on a phone the cards keep wrapping */
+              <tr key={s.staffId} className={`md:h-[46px] md:whitespace-nowrap hover:bg-slate-50/70 ${s.inSheet ? '' : 'opacity-55'}`} data-mv-staff-row={s.staffId}>
                 <td className="px-3 py-2 text-center font-figure tabular-nums text-slate-400" data-mv-staff-no>{pg.start + i + 1}</td>
                 <td className="px-3 py-2 font-figure tabular-nums text-slate-700">{s.staffId}</td>
-                <td className="px-3 py-2 text-slate-900">{s.name || '—'}</td>
+                <td className="px-3 py-2 text-slate-900"><span className="md:block md:max-w-[156px] md:truncate" title={s.name}>{s.name || '—'}</span></td>
                 <td className="px-3 py-2 text-slate-600 whitespace-nowrap" data-mv-telegram>
-                  {s.telegram ? `@${s.telegram}` : <span className="text-slate-300">—</span>}
+                  {s.telegram ? <span className="md:block md:max-w-[160px] md:truncate" title={`@${s.telegram}`}>@{s.telegram}</span> : <span className="text-slate-300">—</span>}
                 </td>
                 <td className="px-3 py-2 text-slate-700">
-                  {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
-                  {branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '—'}
+                  <span className="md:block md:max-w-[172px] md:truncate" title={s.branchText || undefined}>
+                    {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
+                    {branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '—'}
+                  </span>
                 </td>
                 <td className="px-3 py-2" data-kpi-role-cell={s.staffId}>
                   <span className="inline-flex items-center gap-1.5">
@@ -373,7 +376,7 @@ export const MvStaffSection: React.FC<{
                   </span>
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-slate-600">
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex flex-wrap md:flex-nowrap items-center gap-1.5">
                     <span>{[s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff'}</span>
                     {s.branchReport && (
                       <span title="Can export the Performance Report of the whole branch in the Merchant Visit app" data-mv-branch-report={s.staffId}
