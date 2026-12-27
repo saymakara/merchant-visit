@@ -453,7 +453,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
                 <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
                 <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
