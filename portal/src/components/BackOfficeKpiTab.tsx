@@ -114,7 +114,12 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   // (9 Dec 2026) a save or a delete shows in the points AT ONCE: the change is kept here and added to the server's
   // figures until the server sends figures recalculated after it (its full recalculation can take a minute or two)
   const [pendingAdj, setPendingAdj] = useState<Array<{ day: string; pts: number; tasks: number; at: number }>>([]);
-  const loadKpi = useCallback(async (force = false) => {
+  // (27 Dec 2026) live: the Refresh button - the server calculates the figures of right now (as Sync in KPI Performance)
+  const liveRef = useRef(false);                                  // one live calculation at a time; nothing older replaces it
+  const [liveBusy, setLiveBusy] = useState(false);
+  const loadKpi = useCallback(async (force = false, live = false) => {
+    if (liveRef.current) return;
+    if (live) { liveRef.current = true; setLiveBusy(true); }
     const seq = ++kpiSeqRef.current;
     const askedAt = Date.now();
     const r = kpiPeriodRange('MONTH');
@@ -124,7 +129,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     }
     setKpiBusy(true);
     try {
-      const fresh = await fetchKpiSummary(r.from, r.to, force);
+      const fresh = await fetchKpiSummary(r.from, r.to, force, live);
       if (seq !== kpiSeqRef.current) return;
       setKpi(fresh);
       setKpiErr('');
@@ -138,6 +143,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       setKpiErr(x instanceof Error ? x.message : String(x));
     } finally {
       if (seq === kpiSeqRef.current) setKpiBusy(false);
+      if (live) { liveRef.current = false; setLiveBusy(false); }
     }
   }, []);
   useEffect(() => { void loadKpi(false); }, [loadKpi]);
@@ -540,9 +546,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
             </div>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
-            <button type="button" onClick={() => { void load(true, false); void loadKpi(true); }} disabled={refreshing || starting} aria-label="Refresh My Daily KPI"
+            <button type="button" onClick={() => { void load(true, false); void loadKpi(true, true); }} disabled={refreshing || starting || liveBusy} aria-label="Refresh My Daily KPI"
               className={`${BTN2} bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:cursor-wait`}>
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing || starting ? 'animate-spin' : ''}`} aria-hidden />{refreshing || starting ? 'Refreshing…' : 'Refresh'}
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing || starting || liveBusy ? 'animate-spin' : ''}`} aria-hidden />{refreshing || starting || liveBusy ? 'Refreshing…' : 'Refresh'}
             </button>
             {onOpenKpiPerformance && (
               <button type="button" onClick={onOpenKpiPerformance} className={`${BTN2} bg-white hover:bg-slate-50 text-[#002F4A] border-slate-200`} data-bo-open-kpi>
