@@ -58,7 +58,7 @@ export const PlannerView: React.FC<{ roster: Roster; loads: BranchLoad[] | null;
             {list.map((c, i) => {
               const on = picked.includes(c.s.id);
               const facts = [c.s.branch_id === HEAD_OFFICE ? '' : c.left === Infinity ? '' : c.left < c.need ? `Only ${c.left} would stay at the branch` : `${c.left} stay at the branch`,
-                c.shiftDays ? `${c.shiftDays} booth or market days` : 'no booth or market days', c.load != null ? `branch does ${c.load} tasks a day` : '', c.km != null ? `${c.km.toFixed(1)} km` : '', ...c.notes.map((n) => n.toLowerCase())].filter(Boolean);
+                c.shiftDays ? `${c.shiftDays} booth or market days` : 'no booth or market days', c.load != null ? `branch does ${c.load} points a day` : '', c.km != null ? `${c.km.toFixed(1)} km` : '', ...c.notes.map((n) => n.toLowerCase())].filter(Boolean);
               return (
                 <li key={c.s.id}>
                   <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(c.s.id)} className={`w-full text-left px-5 py-3.5 flex items-center gap-4 cursor-pointer transition-colors ${on ? 'bg-[#f3f8fc]' : 'hover:bg-slate-50'}`}>

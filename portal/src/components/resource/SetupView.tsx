@@ -16,7 +16,7 @@ export const SetupView: React.FC<{ roster: Roster; loads: BranchLoad[] | null; o
   };
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start">
-      <LimitsCard limits={page.limits} loads={loads || []} canEdit={edit} onSave={onSaveLimits} />
+      <LimitsCard limits={page.limits} target={page.target} loads={loads || []} canEdit={edit} onSave={onSaveLimits} />
       <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Staff without a user">
         <div className="flex items-start justify-between gap-3">
           <div><h3 className="text-base font-semibold">Staff without a user</h3><p className={`text-sm ${muted}`}>Add people who do not use the Merchant Visit app, so their leave can be recorded. Everyone else comes from the staff list.</p></div>

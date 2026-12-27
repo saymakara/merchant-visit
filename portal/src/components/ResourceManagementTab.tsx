@@ -74,7 +74,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
   const page = state?.page, today = page?.today || todayPP();
   const roster = useMemo(() => (page ? new Roster(page) : null), [page]);
 
-  // finished tasks: read on their own (heavier), for Branches, Planner and Setup
+  // KPI points: read on their own (heavier), for Branches, Planner and Setup
   const [period, setPeriod] = useState<WorkPeriod>('last30');
   const [work, setWork] = useState<{ key: string; work: RmWork; at: number } | null>(null), [workErr, setWorkErr] = useState(''), [workBusy, setWorkBusy] = useState(false);
   const w = workRange(tab === 'branches' ? period : 'last30', today), workKey = `${w.from}|${w.to}`, wantsWork = tab === 'branches' || tab === 'planner' || tab === 'setup', wseq = useRef(0);
@@ -132,7 +132,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
       ) : (
         <>
           {tab === 'today' && <TodayView roster={roster} day={theDay} setDay={setDayRaw} onRecord={setDraft} />}
-          {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
+          {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'planner' && <PlannerView roster={roster} loads={loads} onOpenPlan={onOpenPlan} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
           {tab === 'records' && <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast} />}

@@ -1,8 +1,8 @@
 /**
  * (27 Dec 2026) Resource Management: the rules of the page, without any drawing.
  *   At the branch  : not on leave that day (a half day counts as away) and not in a booth or market team. It is the plan, not proof of presence.
- *   Workload       : finished tasks per staff a day at the branch. Counted days are Monday to Friday without public holidays, plus any
- *                    other day the person worked. Leave days and booth or market days are left out, with their tasks.
+ *   Workload       : KPI points per staff a day at the branch (KPI Settings). Counted days are Monday to Friday without public holidays, plus any
+ *                    other day the person worked. Leave days and booth or market days are left out, with their points; a submitted booth counts as a booth day even without a plan.
  *   Advice         : first a nearby branch that has time and can spare one person; only then one more person.
  */
 import type { LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
@@ -76,10 +76,10 @@ export function kmBetween(a?: RmBranch | null, b?: RmBranch | null): number | nu
 }
 
 export type LoadStatus = 'busy' | 'normal' | 'free' | 'none';
-export interface Advice { text: string; act: boolean; partner?: string; km?: number; /** tasks per staff a day at this branch afterwards */ after?: number }
+export interface Advice { text: string; act: boolean; partner?: string; km?: number; /** points per staff a day at this branch afterwards */ after?: number }
 export interface BranchLoad {
-  id: string; name: string; staff: number; tasks: Array<{ k: string; n: number }>; total: number; days: number; atBranch: number;
-  load: number | null; status: LoadStatus; advice: Advice; people: Array<{ id: string; name: string; tasks: number; days: number; load: number | null; noUser: boolean }>;
+  id: string; name: string; staff: number; tasks: Array<{ k: string; label: string; p: number; n: number }>; total: number; days: number; atBranch: number;
+  load: number | null; status: LoadStatus; advice: Advice; people: Array<{ id: string; name: string; points: number; days: number; load: number | null; noUser: boolean }>;
 }
 const NEAR_KM = 8, MIN_DAYS = 5;
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -87,29 +87,29 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 export function branchLoads(r: Roster, work: RmWork, from: string, to: string): BranchLoad[] {
   const { limits } = r.page, period = daysBetween(from, to);
   const byDay = new Map(work.days.map(([s, d, n]) => [`${s}|${d}`, Number(n)]));
-  const byTask = new Map<string, Array<[string, number]>>();
-  work.tasks.forEach(([s, k, n]) => byTask.set(s, [...(byTask.get(s) || []), [k, Number(n)]]));
+  const booth = new Set(work.booth.map(([s, d]) => `${s}|${d}`)), byTask = new Map<string, Array<[string, number, number]>>();
+  work.tasks.forEach(([s, k, p, n]) => byTask.set(s, [...(byTask.get(s) || []), [k, Number(p), Number(n)]]));
   const rows = r.branches.map((b): BranchLoad => {
-    const team = r.team.get(b.id) || [], sum = new Map<string, number>();
+    const team = r.team.get(b.id) || [], sum = new Map<string, { p: number; n: number }>();
     const people = team.map((s) => {
-      let days = 0, atBranch = 0, tasks = 0;
-      (byTask.get(s.id) || []).forEach(([k, n]) => { sum.set(k, (sum.get(k) || 0) + n); tasks += n; });
+      let days = 0, atBranch = 0, points = 0;
+      (byTask.get(s.id) || []).forEach(([k, p, n]) => { const had = sum.get(k); sum.set(k, { p: (had?.p || 0) + p, n: (had?.n || 0) + n }); points += p; });
       if (!s.no_user) period.forEach((d) => {
-        if (r.shiftOf(s.id, d)) return;
+        if (r.shiftOf(s.id, d) || booth.has(`${s.id}|${d}`)) return;
         const n = byDay.get(`${s.id}|${d}`) || 0, away = r.awayOf(s.id, d);
         atBranch += n;
         days += away ? (away.part === 'FULL' ? (n ? 1 : 0) : 0.5) : n || !restDay(d) ? 1 : 0;
       });
-      return { id: s.id, name: s.name, tasks, days, atBranch, load: days > 0 ? round1(atBranch / days) : null, noUser: s.no_user };
+      return { id: s.id, name: s.name, points: round1(points), days, atBranch, load: days > 0 ? round1(atBranch / days) : null, noUser: s.no_user };
     });
     const days = people.reduce((a, p) => a + p.days, 0), atBranch = people.reduce((a, p) => a + p.atBranch, 0);
     const load = days >= MIN_DAYS ? round1(atBranch / days) : null;
-    const tasks = [...sum].map(([k, n]) => ({ k, n })).sort((x, y) => y.n - x.n || x.k.localeCompare(y.k));
+    const tasks = [...sum].map(([k, x]) => ({ k, label: work.names[k] || k, p: round1(x.p), n: x.n })).sort((x, y) => y.p - x.p || x.label.localeCompare(y.label));
     return {
-      id: b.id, name: b.name, staff: team.length, tasks, total: tasks.reduce((a, t) => a + t.n, 0), days, atBranch, load,
+      id: b.id, name: b.name, staff: team.length, tasks, total: round1(tasks.reduce((a, t) => a + t.p, 0)), days, atBranch: round1(atBranch), load,
       status: load == null ? 'none' : load >= limits.busy ? 'busy' : load <= limits.free ? 'free' : 'normal',
       advice: { text: 'No change', act: false },
-      people: people.map(({ atBranch: _own, ...p }) => p).sort((x, y) => y.tasks - x.tasks || x.name.localeCompare(y.name)),
+      people: people.map(({ atBranch: _own, ...p }) => p).sort((x, y) => y.points - x.points || x.name.localeCompare(y.name)),
     };
   });
   // busiest first; each branch with time gives one person at most

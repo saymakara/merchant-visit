@@ -7,7 +7,7 @@ const ok = (c: boolean, t: string, got?: unknown) => { if (!c) bad++; console.lo
 const lv = (staff_id: string, kind: LeaveRow['kind'], start: string, end = start, part: LeaveRow['part'] = 'FULL'): LeaveRow => ({ id: 1, staff_id, staff_name: '', kind, start, end, part, time: null, approved_by: 'S', note: '', by: '', at: '' });
 const people = (b: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${b}-${i + 1}`, name: `P ${b}-${i + 1}`, branch_id: b, supervisor: 'Z', no_user: false }));
 const page = (x: Partial<RmPage> = {}): RmPage => ({
-  today: '2026-12-07', from: '2026-10-01', to: '2027-03-01', can_edit: true, limits: { busy: 18, free: 12, min_staff: 2 },
+  today: '2026-12-07', from: '2026-10-01', to: '2027-03-01', can_edit: true, limits: { busy: 18, free: 12, min_staff: 2 }, target: 25,
   branches: [{ id: '100', name: 'Head Office', lat: 11.57, lng: 104.92 }, { id: 'A', name: 'Alpha Branch', lat: 11.55, lng: 104.9 }, { id: 'B', name: 'Beta Branch', lat: 11.56, lng: 104.91 }, { id: 'C', name: 'Far Branch', lat: 11.8, lng: 105.2 }, { id: 'D', name: 'Empty Branch', lat: null, lng: null }],
   staff: [...people('100', 2), ...people('A', 3), ...people('B', 3), ...people('C', 1)], leave: [], lines: [], changes: [], people: [], ...x });
 
@@ -25,26 +25,28 @@ ok(restDay('2026-12-12') === 'Weekend' && !!restDay('2026-12-29') && !restDay('2
 
 // workload: Mon 30 Nov to Fri 4 Dec = 5 days
 const wk = daysBetween('2026-11-30', '2026-12-04');
-const work = (per: Record<string, number>): RmWork => ({ age: 0, days: Object.entries(per).flatMap(([s, n]) => wk.map((d) => [s, d, n] as [string, string, number])),
-  tasks: Object.entries(per).flatMap(([s, n]) => [[s, 'qrNew', n * 3], [s, 'mv:QR Refreshment', n * 2]] as Array<[string, string, number]>) });
+const work = (per: Record<string, number>): RmWork => ({ age: 0, booth: [], names: { KHQR_INSTALL: 'KHQR New Installation', MV_QR_REFRESHMENT: 'QR Refreshment' }, days: Object.entries(per).flatMap(([s, n]) => wk.map((d) => [s, d, n] as [string, string, number])),
+  tasks: Object.entries(per).flatMap(([s, n]) => [[s, 'MV_QR_REFRESHMENT', n * 2, n * 4], [s, 'KHQR_INSTALL', n * 3, n]] as Array<[string, string, number, number]>) });
 const w = work({ 'A-1': 20, 'A-2': 20, 'A-3': 20, 'B-1': 9, 'B-2': 9, 'B-3': 9, 'C-1': 15 });
 r = new Roster(page());
 let L = branchLoads(r, w, '2026-11-30', '2026-12-04'); const g = (id: string) => L.find((x) => x.id === id)!;
 ok(g('A').load === 20 && g('A').status === 'busy' && g('B').status === 'free' && g('C').status === 'normal', 'status by the limits', L.map((x) => [x.id, x.load]));
 ok(g('A').advice.text === 'Move 1 staff from Beta' && g('A').advice.after === 15 && g('B').advice.text === 'Give 1 staff to Alpha' && g('B').advice.after === 13.5, 'moves one person from the near branch', [g('A').advice, g('B').advice]);
-ok(g('A').tasks[0].k === 'qrNew' && g('A').tasks[0].n === 180 && g('A').tasks[1].k === 'mv:QR Refreshment' && g('A').total === 300, 'top task and totals');
+ok(g('A').tasks[0].label === 'KHQR New Installation' && g('A').tasks[0].p === 180 && g('A').tasks[0].n === 60 && g('A').tasks[1].n === 240 && g('A').total === 300, 'the task with most points comes first, not the one done most often', g('A').tasks);
 L = branchLoads(new Roster(page({ branches: page().branches.map((b) => (b.id === 'B' ? { ...b, lat: 12.2 } : b)) })), w, '2026-11-30', '2026-12-04');
 ok(g('A').advice.text === 'Add 1 staff' && g('B').advice.text === 'Can help another branch', 'too far away: add one person');
 L = branchLoads(new Roster(page({ limits: { busy: 18, free: 12, min_staff: 3 } })), w, '2026-11-30', '2026-12-04');
 ok(g('A').advice.text === 'Add 1 staff' && g('B').advice.text === 'Keep: only 3 staff', 'a branch at its fewest staff gives nobody');
 L = branchLoads(new Roster(page({ leave: [lv('A-1', 'ANNUAL', '2026-11-30', '2026-12-04')], lines: [{ ...booth, start: '2026-12-01', end: '2026-12-02', staff_ids: ['A-2'] }] })), { ...w, days: w.days.filter(([s]) => s !== 'A-1') }, '2026-11-30', '2026-12-04');
 ok(g('A').days === 8 && g('A').atBranch === 160 && g('A').load === 20, 'leave and booth days are left out with their tasks', g('A'));
+L = branchLoads(r, { ...w, booth: [['A-1', '2026-12-01'], ['A-1', '2026-12-02']] }, '2026-11-30', '2026-12-04');
+ok(g('A').days === 13 && g('A').atBranch === 260 && g('A').load === 20, 'a submitted booth without a plan is left out too', g('A'));
 L = branchLoads(r, { ...w, days: [...w.days, ['A-1', '2026-12-05', 6]] }, '2026-11-30', '2026-12-06');
 ok(g('A').days === 16 && g('B').days === 15, 'a worked Saturday counts, a free one does not');
-L = branchLoads(r, { age: 0, days: [], tasks: [] }, '2026-12-05', '2026-12-06');
+L = branchLoads(r, { age: 0, days: [], tasks: [], names: {}, booth: [] }, '2026-12-05', '2026-12-06');
 ok(g('A').status === 'none' && g('A').load === null && suggestLimits(L) === null, 'no working day: no judgement');
 const three = daysBetween('2026-11-16', '2026-12-04').filter((d) => !restDay(d)), all = r.page.staff.filter((s) => s.branch_id !== '100');
-L = branchLoads(r, { age: 0, days: three.flatMap((d) => all.map((s) => [s.id, d, 15] as [string, string, number])), tasks: [] }, '2026-11-16', '2026-12-04');
+L = branchLoads(r, { age: 0, days: three.flatMap((d) => all.map((s) => [s.id, d, 15] as [string, string, number])), tasks: [], names: {}, booth: [] }, '2026-11-16', '2026-12-04');
 ok(JSON.stringify(suggestLimits(L)) === JSON.stringify({ avg: 15, busy: 19, free: 12 }), 'suggested limits: 25% above and 20% below the average', suggestLimits(L));
 
 // planner
