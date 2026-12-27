@@ -1954,12 +1954,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [batterySettled, setBatterySettled] = useState<boolean>(
     () => !isSupabaseConfigured || activeDevices.length > 0 || serverBatterySummary !== null
   );
+  // (27 Dec 2026) until the staff list is here the branches are not known: asking then counted every branch, then asked again
+  const batteryScopeKnown = batteryBranchIds !== null || ppStockScope.hasDirectory;
   useEffect(() => {
     if (activeDevices.length > 0) {
       setBatterySettled(true);
       return;
     }
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !batteryScopeKnown) return;
     let alive = true;
     const hit = getCachedPosBatterySummary(batteryBranchIds, batteryLifespanMonths, batteryWarningMonths);
     if (hit) {
@@ -1976,7 +1978,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         if (alive) setBatterySettled(true);
       });
     return () => { alive = false; };
-  }, [activeDevices.length, batteryBranchIds, batteryLifespanMonths, batteryWarningMonths]);
+  }, [activeDevices.length, batteryScopeKnown, batteryBranchIds, batteryLifespanMonths, batteryWarningMonths]);
 
   const hardwareSummary = useMemo(() => {
     let pos = 0;

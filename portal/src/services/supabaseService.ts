@@ -1852,23 +1852,25 @@ function mapFieldEvent(r: any): FieldEvent {
 }
 
 let cachedBranchRegions: Record<string, string> | null = null;
+/** The reading of the whole branch list now on its way, if any. */
+let branchListRead: Promise<unknown> | null = null;
 
 export const getCachedBranchRegions = (): Record<string, string> | null => cachedBranchRegions;
 
 export async function fetchBranchRegions(): Promise<Record<string, string>> {
   if (cachedBranchRegions) return cachedBranchRegions;
+  if (branchListRead) { await branchListRead; if (cachedBranchRegions) return cachedBranchRegions; }   // (27 Dec 2026) the full list on its way brings them
   return shareInflight('branchRegions', readBranchRegions);           // (25 Nov 2026) one read when asked twice at once
+}
+function keepBranchRegions(rows: any[]): Record<string, string> {
+  cachedBranchRegions = Object.fromEntries(rows.map((b) => [String(b.id), String(b.region || '')]));
+  return cachedBranchRegions;
 }
 async function readBranchRegions(): Promise<Record<string, string>> {
   try {
     const { data, error } = await supabase.from('branches').select('id,region').limit(1000);
     if (error) throw error;
-    const m: Record<string, string> = {};
-    (data || []).forEach((b: any) => {
-      m[String(b.id)] = String(b.region || '');
-    });
-    cachedBranchRegions = m;
-    return m;
+    return keepBranchRegions(data || []);
   } catch (err) {
     await reportCaughtError('fetchBranchRegions', err, { showPopup: false });
     return {};
@@ -3425,10 +3427,18 @@ export async function fetchBranchesFromSupabase(
   try {
     const read = (cols: string) => supabase.from('branches').select(cols).order('id').limit(safeLimit).range(safeOffset, safeOffset + safeLimit - 1);
     // (SQL 34) map link + location; before SQL 34 is applied the columns are missing: read without them
-    let { data, error } = await read('id,code,name,region,active,map_link,lat,lng');
-    if (error && isMissingColumn(error)) ({ data, error } = await read('id,code,name,region,active'));
-    if (error) throw error;
-    return ((data || []) as any[])
+    const all = (async () => {
+      let { data, error } = await read('id,code,name,region,active,map_link,lat,lng');
+      if (error && isMissingColumn(error)) ({ data, error } = await read('id,code,name,region,active'));
+      if (error) throw error;
+      const rows = (data || []) as any[];
+      if (safeOffset === 0 && rows.length > 0 && rows.length < safeLimit) keepBranchRegions(rows);   // the whole list (closed branches too)
+      return rows;
+    })();
+    const waiting = all.catch(() => null).finally(() => { if (branchListRead === waiting) branchListRead = null; });
+    if (safeOffset === 0) branchListRead = waiting;
+    const data = await all;
+    return data
       .filter((b: any) => b.active !== false)
       .map((b: any) => ({
         id: String(b.id),
