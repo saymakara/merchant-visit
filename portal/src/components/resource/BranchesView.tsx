@@ -1,0 +1,173 @@
+/** (27 Dec 2026) Branches: which branch is too busy, which can help, and what to do. */
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, FileSpreadsheet } from 'lucide-react';
+import { taskLabel, type RmLimits } from '../../services/resourceService';
+import { branchShort, suggestLimits, type BranchLoad, type LoadStatus } from '../../utils/resourcePlan';
+import { rangeLong } from '../../utils/reportPeriods';
+import { SortTh, useSort } from '../../utils/sort';
+import { downloadXlsx, type XRow } from '../../utils/xlsx';
+import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
+import { Empty, Figure, STATUS, SearchBox, Seg, StatusTag, Stepper, card, field, muted, td, th } from './rmUi';
+
+export type WorkPeriod = 'last30' | 'month' | 'lastmonth';
+const PERIODS: Array<{ id: WorkPeriod; label: string }> = [{ id: 'last30', label: 'Last 30 days' }, { id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }];
+const num = (n: number) => n.toLocaleString('en-US');
+
+export const LimitsCard: React.FC<{ limits: RmLimits; loads: BranchLoad[]; canEdit: boolean; onSave: (l: { busy: number; free: number; min_staff: number }) => Promise<boolean> }> = ({ limits, loads, canEdit, onSave }) => {
+  const [v, setV] = useState({ busy: Number(limits.busy), free: Number(limits.free), min_staff: limits.min_staff }), [busy, setBusy] = useState(false);
+  useEffect(() => setV({ busy: Number(limits.busy), free: Number(limits.free), min_staff: limits.min_staff }), [limits]);
+  const tip = useMemo(() => suggestLimits(loads), [loads]);
+  const changed = v.busy !== Number(limits.busy) || v.free !== Number(limits.free) || v.min_staff !== limits.min_staff;
+  const row = 'flex items-center justify-between gap-3';
+  return (
+    <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Limits">
+      <div><h3 className="text-base font-semibold">Limits</h3><p className={`text-sm ${muted}`}>Tasks per staff a day</p></div>
+      <div className={row}><span className="text-sm">Too busy, from</span><Stepper name="Too busy" value={v.busy} min={v.free + 0.5} max={200} step={0.5} disabled={!canEdit} set={(busyAt) => setV({ ...v, busy: busyAt })} /></div>
+      <div className={row}><span className="text-sm">Has time to help, up to</span><Stepper name="Has time to help" value={v.free} min={0} max={v.busy - 0.5} step={0.5} disabled={!canEdit} set={(free) => setV({ ...v, free })} /></div>
+      <div className={row}><span className="text-sm">Fewest staff at a branch</span><Stepper name="Fewest staff at a branch" value={v.min_staff} min={1} max={10} disabled={!canEdit} set={(min_staff) => setV({ ...v, min_staff })} /></div>
+      {tip && (
+        <div className="rounded-xl bg-slate-50 px-3.5 py-3 text-sm text-slate-600 flex items-center justify-between gap-3">
+          <span>All branches average {tip.avg}. Suggested: {tip.busy} and {tip.free}.</span>
+          {canEdit && (v.busy !== tip.busy || v.free !== tip.free) && <button type="button" className="font-semibold text-[#23618b] hover:underline cursor-pointer whitespace-nowrap" onClick={() => setV({ ...v, busy: tip.busy, free: tip.free })}>Use these</button>}
+        </div>
+      )}
+      {changed && canEdit && (
+        <div className="flex justify-end gap-2">
+          <button type="button" className={btnLight} disabled={busy} onClick={() => setV({ busy: Number(limits.busy), free: Number(limits.free), min_staff: limits.min_staff })}>Cancel</button>
+          <button type="button" className={btnPrimary} disabled={busy} onClick={async () => { setBusy(true); await onSave(v); setBusy(false); }}><BusyLabel busy={busy}>Save limits</BusyLabel></button>
+        </div>
+      )}
+      {!changed && limits.updated_by && <p className="text-xs text-slate-400">Set by {limits.updated_by}</p>}
+    </section>
+  );
+};
+
+/** The bar of tasks per staff a day, with the two limits as thin marks. */
+const LoadBar: React.FC<{ x: BranchLoad; top: number; limits: RmLimits }> = ({ x, top, limits }) => (
+  <span className="flex items-center gap-3 min-w-44">
+    <span className="font-figure w-9 text-right font-semibold">{x.load ?? '—'}</span>
+    <span className="relative flex-1 h-2 rounded-full bg-slate-100" aria-hidden>
+      {x.load != null && <i className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300" style={{ width: `${Math.min(100, (x.load / top) * 100)}%`, background: STATUS[x.status].bar }} />}
+      {[limits.free, limits.busy].map((l) => <i key={l} className="absolute -inset-y-1 w-px bg-slate-400/70" style={{ left: `${Math.min(100, (Number(l) / top) * 100)}%` }} />)}
+    </span>
+  </span>
+);
+
+export const BranchesView: React.FC<{
+  loads: BranchLoad[] | null; error: string; limits: RmLimits; canEdit: boolean; period: WorkPeriod; setPeriod: (p: WorkPeriod) => void; from: string; to: string; stale: boolean;
+  onSaveLimits: (l: { busy: number; free: number; min_staff: number }) => Promise<boolean>; triggerToast?: (m: string) => void;
+}> = ({ loads, error, limits, canEdit, period, setPeriod, from, to, stale, onSaveLimits, triggerToast }) => {
+  const [q, setQ] = useState(''), [status, setStatus] = useState<LoadStatus | ''>(''), [open, setOpen] = useState<string | null>(null), [task, setTask] = useState('');
+  const all = useMemo(() => loads || [], [loads]);
+  const shown = useMemo(() => all.filter((x) => (!status || x.status === status) && (!q.trim() || `${x.name} ${x.id}`.toLowerCase().includes(q.trim().toLowerCase()))), [all, status, q]);
+  const { sorted, sort, toggle } = useSort(shown, { name: (x) => x.name, staff: (x) => x.staff, task: (x) => (x.tasks[0] ? taskLabel(x.tasks[0].k) : ''), times: (x) => x.tasks[0]?.n, load: (x) => x.load, status: (x) => ['free', 'normal', 'busy'].indexOf(x.status), advice: (x) => x.advice.text }, { key: 'load', dir: 'desc' });
+  const top = Math.max(Number(limits.busy) * 1.15, ...all.map((x) => x.load || 0));
+  const n = (s: LoadStatus) => all.filter((x) => x.status === s).length;
+  const tasks = useMemo(() => { const m = new Map<string, number>(); all.forEach((x) => x.tasks.forEach((t) => m.set(t.k, (m.get(t.k) || 0) + t.n))); return [...m].sort((a, b) => b[1] - a[1]); }, [all]);
+  const chosen = task && tasks.some(([k]) => k === task) ? task : tasks[0]?.[0] || '';
+  const best = useMemo(() => all.map((x) => ({ x, n: x.tasks.find((t) => t.k === chosen)?.n || 0 })).filter((r) => r.n > 0).sort((a, b) => b.n - a.n || a.x.name.localeCompare(b.x.name)).slice(0, 5), [all, chosen]);
+  const x = open ? all.find((r) => r.id === open) : undefined, partner = x?.advice.partner ? all.find((r) => r.id === x.advice.partner) : undefined;
+
+  const excel = () => {
+    const head = (t: string): XRow[] => [{ s: 1, c: [t] }, { s: 8, c: [`${rangeLong(from, to)}. Too busy from ${limits.busy}, has time to help up to ${limits.free} tasks per staff a day.`] }, { c: [''] }];
+    const rows: XRow[] = [...head('Branch Workload'), { s: 2, w: 9, c: ['No.', 'Branch', 'Staff', 'Task Done Most', 'Times', 'All Tasks', 'Staff Days', 'Tasks per Staff a Day', 'Status', 'Recommendation'] },
+      ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, { n: r.staff, s: 20 }, r.tasks[0] ? taskLabel(r.tasks[0].k) : '-', { n: r.tasks[0]?.n || 0, s: 20 }, { n: r.total, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] }))];
+    const list: XRow[] = [...head('Tasks by Branch'), { s: 2, c: ['No.', 'Branch', 'Task', 'Times'] }];
+    let i = 0; sorted.forEach((r) => r.tasks.forEach((t) => list.push({ s: 12, c: [{ n: ++i, s: 20 }, r.name, taskLabel(t.k), { n: t.n, s: 20 }] })));
+    downloadXlsx(`Resource_Branches_${to}.xlsx`, [{ name: 'Branch Workload', rows, widths: [6, 28, 8, 34, 9, 10, 11, 20, 18, 34], freeze: 4, filter: true, filterRow: 4 }, { name: 'Tasks by Branch', rows: list, widths: [6, 28, 40, 9], freeze: 4, filter: true, filterRow: 4 }]);
+    triggerToast?.('Excel downloaded');
+  };
+
+  if (!loads) return <section className={`${card} !rounded-2xl`}>{error ? <Empty title="The workload could not be read" text={error} /> : <div className="p-5 flex flex-col gap-3" aria-label="Loading">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton h-9 rounded-xl" />)}</div>}</section>;
+  return (
+    <div className={`flex flex-col gap-4 transition-opacity ${stale ? 'opacity-60' : ''}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {([['busy', `${limits.busy} or more tasks per staff a day`], ['normal', `Between ${limits.free} and ${limits.busy}`], ['free', `${limits.free} or fewer`]] as Array<[LoadStatus, string]>).map(([s, sub]) => (
+          <Figure key={s} text={STATUS[s].label} sub={sub} tone={STATUS[s].bar} value={<>{n(s)} <span className="text-sm font-medium text-slate-500">{n(s) === 1 ? 'branch' : 'branches'}</span></>} on={status === s} onClick={() => setStatus(status === s ? '' : s)} />
+        ))}
+      </div>
+      <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Branch workload">
+        <div className="p-4 flex flex-wrap items-center gap-3">
+          <SearchBox value={q} set={setQ} hint="Search branch" className="w-full sm:w-56" />
+          <Seg id="period" name="Period" items={PERIODS} value={period} onChange={setPeriod} />
+          <span className={`text-xs ${muted}`}>{rangeLong(from, to)}</span>
+          <button type="button" className={`${btnLight} sm:ml-auto`} disabled={!sorted.length} onClick={excel}><FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />Export Excel</button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead><tr>
+              <SortTh k="name" sort={sort} onSort={toggle} className={th}>Branch</SortTh>
+              <SortTh k="staff" sort={sort} onSort={toggle} className={th} align="center">Staff</SortTh>
+              <SortTh k="task" sort={sort} onSort={toggle} className={th}>Task done most</SortTh>
+              <SortTh k="times" sort={sort} onSort={toggle} className={th} align="center">Times</SortTh>
+              <SortTh k="load" sort={sort} onSort={toggle} className={th}>Tasks per staff a day</SortTh>
+              <SortTh k="status" sort={sort} onSort={toggle} className={th}>Status</SortTh>
+              <SortTh k="advice" sort={sort} onSort={toggle} className={th}>Recommendation</SortTh>
+            </tr></thead>
+            <tbody>
+              {sorted.map((r) => (
+                <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setOpen(r.id)}>
+                  <td className={td}><button type="button" className="text-left hover:underline cursor-pointer" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{branchShort(r.name)}</button></td>
+                  <td className={`${td} text-center font-figure`}>{r.staff}</td>
+                  <td className={td}>{r.tasks[0] ? taskLabel(r.tasks[0].k) : '—'}</td>
+                  <td className={`${td} text-center font-figure`}>{r.tasks[0] ? num(r.tasks[0].n) : '—'}</td>
+                  <td className={td}><LoadBar x={r} top={top} limits={limits} /></td>
+                  <td className={td}><StatusTag s={r.status} /></td>
+                  <td className={`${td} ${r.advice.act ? 'font-medium text-[#002f49]' : 'text-slate-400'}`}>{r.advice.text}{r.status === 'busy' && !r.advice.partner && <span className="font-normal text-slate-500"> (no free branch nearby)</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!sorted.length && <Empty title="No branch found" text={status || q ? 'Change the search or the status.' : 'No branch has staff yet.'} />}
+        </div>
+      </section>
+      <div className="grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-4 items-start">
+        <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Which branch does this task most">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-base font-semibold">Which branch does this task most?</h3>
+            <select className={`${field} !w-auto max-w-full`} value={chosen} onChange={(e) => setTask(e.target.value)} aria-label="Task">{tasks.map(([k]) => <option key={k} value={k}>{taskLabel(k)}</option>)}</select>
+          </div>
+          {!best.length ? <Empty title="No tasks in this period" /> : best.map((r) => (
+            <div key={r.x.id} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
+              <span className="truncate" title={r.x.name}>{branchShort(r.x.name)}</span>
+              <span className="h-2 rounded-full bg-slate-100"><i className="block h-full rounded-full bg-[#2f7fb5]" style={{ width: `${(r.n / best[0].n) * 100}%` }} /></span>
+              <span className="font-figure font-semibold text-right">{num(r.n)}</span>
+            </div>
+          ))}
+        </section>
+        <LimitsCard limits={limits} loads={all} canEdit={canEdit} onSave={onSaveLimits} />
+      </div>
+
+      <MaterialDialog open={!!x} title={x ? branchShort(x.name) : ''} sub={rangeLong(from, to)} onClose={() => setOpen(null)}>
+        {x && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3"><span className="flex items-baseline gap-2"><span className="font-figure text-3xl font-semibold text-[#002f49]">{x.load ?? '—'}</span><span className="text-sm text-slate-500">tasks per staff a day</span></span><StatusTag s={x.status} /></div>
+              <p className="text-sm text-slate-700">{x.advice.text}{x.advice.km != null ? `, ${x.advice.km.toFixed(1)} km away` : ''}{x.status === 'busy' && !x.advice.partner ? '. No nearby branch has time and enough staff.' : '.'}</p>
+              {x.advice.after != null && x.load != null && (
+                <div className="flex flex-col gap-1.5 text-sm text-slate-600 border-t border-slate-100 pt-3">
+                  <span className="flex items-center gap-2"><span className="flex-1 truncate">{branchShort(x.name)}</span><b className="font-figure">{x.load}</b><ArrowRight className="w-3.5 h-3.5 text-slate-400" aria-label="to" /><b className="font-figure text-[#14705a]">{x.advice.after}</b></span>
+                  {partner?.advice.after != null && <span className="flex items-center gap-2"><span className="flex-1 truncate">{branchShort(partner.name)}</span><b className="font-figure">{partner.load}</b><ArrowRight className="w-3.5 h-3.5 text-slate-400" aria-label="to" /><b className="font-figure text-[#14705a]">{partner.advice.after}</b></span>}
+                </div>
+              )}
+              <p className="text-xs text-slate-500">{num(x.atBranch)} tasks in {num(x.days)} staff days. Leave, booth and market days are left out.</p>
+            </div>
+            <div className="rounded-2xl bg-white border border-slate-200 p-4">
+              <h3 className="text-sm font-semibold text-slate-800 mb-1">Staff</h3>
+              <ul className="divide-y divide-slate-100">{x.people.map((p) => (
+                <li key={p.id} className="py-2 flex items-center justify-between gap-3 text-sm"><span className="truncate text-slate-700">{p.name}</span><span className="text-slate-500 whitespace-nowrap">{p.noUser ? 'No user' : <>{num(p.tasks)} tasks, <b className="font-figure text-slate-800">{p.load ?? '—'}</b> a day</>}</span></li>
+              ))}</ul>
+            </div>
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col gap-2.5">
+              <h3 className="text-sm font-semibold text-slate-800">Tasks</h3>
+              {x.tasks.map((t) => (
+                <div key={t.k} className="text-sm"><div className="flex justify-between gap-3 text-slate-700"><span className="truncate">{taskLabel(t.k)}</span><span className="font-figure font-semibold">{num(t.n)}</span></div><span className="mt-1 block h-1.5 rounded-full bg-slate-100"><i className="block h-full rounded-full bg-[#2f7fb5]" style={{ width: `${(t.n / x.tasks[0].n) * 100}%` }} /></span></div>
+              ))}
+              {!x.tasks.length && <p className="text-sm text-slate-500">No tasks in this period.</p>}
+            </div>
+          </div>
+        )}
+      </MaterialDialog>
+    </div>
+  );
+};

@@ -9,6 +9,7 @@ import {
   Device,
 } from '../types';
 import { AppBrandLogo } from './AppBrandLogo';
+import { keepSidebarShape } from './SidebarPlaceholder';
 import { todayPP } from '../utils/time';
 import { useDrawerOpen, setDrawerOpen } from '../utils/drawerStore';
 import { OnlineOperatorPresence } from '../services/supabaseService';
@@ -57,6 +58,7 @@ import {
   Briefcase,
   BarChart3,
   MapPinned,
+  UsersRound,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { prefetchTabChunk } from '../app/appSetup';
@@ -156,6 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           ? [
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
               { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined },
+              { id: 'resource_management', label: 'Resource Management', icon: UsersRound },   // (27 Dec 2026)
             ]
           : []),
         {
@@ -235,6 +238,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       ],
     },
   ];
+
+  // (27 Dec 2026) the rows as shown now: the placeholder drawn after a browser refresh has the same ones, so nothing moves
+  const shape = JSON.stringify(navGroups.map((g) => g.items.map((i) => (i.foldable && folded[i.id] ? 0 : i.children?.length || 0))));
+  useEffect(() => { keepSidebarShape(shape); }, [shape]);
 
   const renderNavContent = (isMobileView: boolean) => (
     <>
