@@ -86,7 +86,8 @@ tabDataById.set('performance_report', () => {   // the pointer is on the menu it
   if (!perfCache.has(perfKey(perfArgs(p, v.branch, v.zoneLead, v.staff)))) quickPerf(p, v.branch, v.zoneLead, v.staff).catch(() => {});
 });
 
-const TelegramSummaryDialog = lazy(() => import('./TelegramSummaryDialog').then((m) => ({ default: m.TelegramSummaryDialog })));
+const loadSummary = () => import('./TelegramSummaryDialog').then((m) => ({ default: m.TelegramSummaryDialog }));
+const TelegramSummaryDialog = lazy(loadSummary);
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
@@ -95,6 +96,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const allowed = seesAllBranches(role);
   const [summaryOpen, setSummaryOpen] = useState(false);   // Send Summary (Telegram), Super Admin only
   const closeSummary = useCallback(() => setSummaryOpen(false), []);
+  useEffect(() => { if (role === 'SUPER_ADMIN') loadSummary().catch(() => { /* loaded again when opened */ }); }, [role]);   // ready before the click
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
