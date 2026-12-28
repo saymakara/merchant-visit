@@ -9,7 +9,7 @@ import {
   type SummaryKind, type SummaryPage, type SummaryPost, type SummaryPreview, type SummaryQuery, type SummaryScope, type SummarySettings,
 } from '../services/telegramSummaryService';
 
-/** (28 Dec 2026) KPI Performance > Send Summary (Super Admin): post the results to a Telegram group by hand, or set the automatic Zone-Lead summary. */
+/** (28 Dec 2026) Performance Report > Send Summary (Super Admin): post the results to a Telegram group by hand, or set the automatic Zone-Lead summary. */
 
 const day = (iso: string, add: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
