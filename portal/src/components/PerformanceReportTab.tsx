@@ -6,10 +6,10 @@
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
 import { seesAllBranches } from '../utils/access';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
+  AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
   Store, TrendingDown, TrendingUp, Users,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
@@ -86,11 +86,15 @@ tabDataById.set('performance_report', () => {   // the pointer is on the menu it
   if (!perfCache.has(perfKey(perfArgs(p, v.branch, v.zoneLead, v.staff)))) quickPerf(p, v.branch, v.zoneLead, v.staff).catch(() => {});
 });
 
+const TelegramSummaryDialog = lazy(() => import('./TelegramSummaryDialog').then((m) => ({ default: m.TelegramSummaryDialog })));
+
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
 export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
   const allowed = seesAllBranches(role);
+  const [summaryOpen, setSummaryOpen] = useState(false);   // Send Summary (Telegram), Super Admin only
+  const closeSummary = useCallback(() => setSummaryOpen(false), []);
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
@@ -355,9 +359,21 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>Download Excel</span>
             </button>
+            {role === 'SUPER_ADMIN' && (
+              <button type="button" onClick={() => setSummaryOpen(true)} title="Send the KPI results to your Telegram group"
+                className="btn btn-secondary px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <Send className="w-3.5 h-3.5 text-[#004e75]" aria-hidden="true" />
+                <span>Send Summary</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
+      {summaryOpen && (
+        <Suspense fallback={null}>
+          <TelegramSummaryDialog onClose={closeSummary} onToast={(text) => triggerToast?.(text)} />
+        </Suspense>
+      )}
 
       {/* Filters */}
       <div className={`${card} rounded-2xl p-4 flex flex-col gap-3`}>
