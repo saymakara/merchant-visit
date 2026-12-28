@@ -3,11 +3,13 @@ import { supabase } from '../lib/supabase';
 /** (28 Dec 2026) Performance summary to a Telegram group: automatic for the Zone-Leads, by hand for any selection (SQL 83), with an Excel file as an option (SQL 84). Super Admin only. */
 export type SummaryScope = 'all' | 'teams' | 'branches' | 'staff';
 export type SummaryKind = 'day' | 'week' | 'month' | 'custom';
-export interface SummaryQuery { kind: SummaryKind; from: string; to: string; scope: SummaryScope; ids: string[]; names: boolean }
+export interface SummaryQuery { kind: SummaryKind; from: string; to: string; scope: SummaryScope; ids: string[]; names: boolean; mentions?: string[] }
 export interface SummarySettings {
   active: boolean; time: string; days: number[]; report_day: 'today' | 'previous'; names: boolean;
   /** attach the Excel file (missing until SQL 84) */
   excel?: boolean;
+  /** who the automatic post is about: `all` = every Zone-Lead; and the Telegram names it mentions, without @ (SQL 88) */
+  scope?: 'all' | 'teams' | 'branches'; ids?: string[]; mentions?: string[];
   /** the bot that posts, without @ (SQL 85) */
   bot?: string;
   linked: boolean; group: string; updated_by: string | null; updated_at: string | null;
@@ -43,5 +45,5 @@ export const summaryFile = async (q: SummaryQuery) => {
 export const linkSummary = (p: { token: string } | { link: string }) => call<SummarySettings>('zs_link', p);
 /** One message that links a group (SQL 86): `fresh` makes a new code, otherwise asks whether the last one is still waiting. */
 export const summaryLinkCode = (fresh: boolean) => call<{ code: string | null; waiting: boolean; settings: SummarySettings }>('zs_link_code', fresh ? { new: true } : {});
-export const saveSummarySettings = (s: Partial<Pick<SummarySettings, 'active' | 'time' | 'days' | 'report_day' | 'names' | 'excel'>>) =>
+export const saveSummarySettings = (s: Partial<Pick<SummarySettings, 'active' | 'time' | 'days' | 'report_day' | 'names' | 'excel' | 'scope' | 'ids' | 'mentions'>>) =>
   call<SummarySettings>('zs_save', s);

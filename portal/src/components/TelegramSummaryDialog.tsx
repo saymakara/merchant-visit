@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Copy, Download, Loader2, Save, Search, Send, X } from 'lucide-react';
+import { ChevronDown, Copy, Download, Loader2, Save, Send, X } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
 import { BTN_GREEN, BTN_WHITE } from './TelegramLink';
 import { SummaryBotLink } from './SummaryBotLink';
+import { SummaryMentions, SummaryPicker } from './SummaryPicker';
 import {
   loadSummaryPage, previewSummary, saveSummarySettings, sendSummary, sendSummaryFile, summaryFile,
   type SummaryKind, type SummaryPage, type SummaryPost, type SummaryPreview, type SummaryQuery, type SummaryScope, type SummarySettings,
 } from '../services/telegramSummaryService';
 
-/** (28 Dec 2026) Performance Report > Send Summary (Super Admin): post the results to a Telegram group by hand, or set the automatic Zone-Lead summary. */
+/** (28 Dec 2026) Performance Report > Send Summary (Super Admin): post the results to a Telegram group by hand, or set the automatic summary. */
 
 const day = (iso: string, add: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -19,6 +20,7 @@ const day = (iso: string, add: number) => {
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
 const PERIODS: [Period, string][] = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 Days'], ['month', 'This Month'], ['custom', 'Custom']];
 const SCOPES: [SummaryScope, string][] = [['all', 'All Staff'], ['teams', 'Zone-Lead'], ['branches', 'Branch'], ['staff', 'Staff']];
+const AUTO: [NonNullable<SummarySettings['scope']>, string][] = [['all', 'All Zone-Leads'], ['teams', 'Zone-Lead'], ['branches', 'Branch']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIMES = Array.from({ length: 34 }, (_, i) => `${String(6 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 const time12 = (t: string) => `${Number(t.slice(0, 2)) % 12 || 12}:${t.slice(3)} ${Number(t.slice(0, 2)) < 12 ? 'AM' : 'PM'}`;
@@ -54,7 +56,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   const [scope, setScope] = useState<SummaryScope>('all');
   const [picked, setPicked] = useState<Record<SummaryScope, string[]>>({ all: [], teams: [], branches: [], staff: [] });
   const [names, setNames] = useState(true);
-  const [find, setFind] = useState('');
+  const [cc, setCc] = useState<string[]>([]);   // Telegram names mentioned in this post
   const [view, setView] = useState<{ q: string; data?: SummaryPreview; error?: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState<'' | 'send' | 'test' | 'save' | 'file'>('');
@@ -66,6 +68,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   const [draft, setDraft] = useState<SummarySettings | null>(null);
 
   const canExcel = page?.settings.excel !== undefined;   // the database has SQL 84
+  const canPick = page?.settings.scope !== undefined;   // the database has SQL 88
   const settle = (settings: SummarySettings) => setPage((p) => (p ? { ...p, settings } : p));
   useEffect(() => {
     let alive = true;
@@ -73,7 +76,10 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
       (p) => {
         if (!alive) return;
         setPage(p);
-        setDraft(p.settings);
+        // a Zone-Lead or branch that no longer has staff is left out of the selection
+        const { scope: s, ids } = p.settings;
+        setDraft(s && s !== 'all' ? { ...p.settings, ids: ids!.filter((id) => p.staff.some((x) => (s === 'teams' ? x.lead : x.branch) === id)) } : p.settings);
+        setCc(p.settings.mentions || []);
         setFrom(p.today);
         setTo(p.today);
       },
@@ -99,8 +105,8 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
       period === 'today' ? ['day', t, t] : period === 'yesterday' ? ['day', day(t, -1), day(t, -1)] : period === 'week' ? ['week', day(t, -6), t]
         : period === 'month' ? ['month', `${t.slice(0, 8)}01`, t] : [from === to ? 'day' : 'custom', from, to];
     if (!a || !b || a > b || (scope !== 'all' && !picked[scope].length)) return null;
-    return { kind, from: a, to: b, scope, ids: scope === 'all' ? [] : picked[scope], names };
-  }, [page, period, from, to, scope, picked, names]);
+    return { kind, from: a, to: b, scope, ids: scope === 'all' ? [] : picked[scope], names, ...(cc.length ? { mentions: cc } : {}) };
+  }, [page, period, from, to, scope, picked, names, cc]);
   const qText = query ? JSON.stringify(query) : '';
 
   useEffect(() => {
@@ -122,26 +128,6 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   }, [qText]);
   const ready = !!query && view?.q === qText;
   const data = ready ? view?.data : undefined;
-
-  const options = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; sub: string; n: number }>();
-    for (const s of page?.staff || []) {
-      const id = scope === 'teams' ? s.lead : scope === 'branches' ? s.branch : s.id;
-      if (!id) continue;
-      const o = m.get(id);
-      if (o) o.n++;
-      else m.set(id, { id, name: scope === 'teams' ? s.lead_name || id : scope === 'branches' ? s.branch : s.name, sub: scope === 'staff' ? s.branch : '', n: 1 });
-    }
-    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  }, [page, scope]);
-  const shown = useMemo(() => {
-    const f = find.trim().toLowerCase();
-    return f ? options.filter((o) => `${o.name} ${o.sub} ${o.id}`.toLowerCase().includes(f)) : options;
-  }, [options, find]);
-  const chosen = new Set(picked[scope]);
-  const pick = (ids: string[]) => setPicked((p) => ({ ...p, [scope]: ids }));
-  const toggle = (id: string) => pick(chosen.has(id) ? picked[scope].filter((x) => x !== id) : [...picked[scope], id]);
-  const allShown = shown.length > 0 && shown.every((o) => chosen.has(o.id));
 
   /** The Excel file of a message that is already posted. */
   const postFile = async (q: SummaryQuery, key: string) => {
@@ -208,9 +194,10 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
     setBusy('save');
     setError('');
     try {
-      const s = await saveSummarySettings({ active: next.active, time: next.time, days: next.days, report_day: next.report_day, names: next.names, ...(canExcel ? { excel: next.excel } : {}) });
+      const s = await saveSummarySettings(patch.active === false ? { active: false } : { active: next.active, time: next.time, days: next.days, report_day: next.report_day, names: next.names, ...(canExcel ? { excel: next.excel } : {}), ...(canPick ? { scope: next.scope, ids: next.scope === 'all' ? [] : next.ids, mentions: next.mentions } : {}) });
       settle(s);
-      setDraft(s);
+      setDraft(patch.active === false ? { ...draft, active: false } : s);
+      if (patch.active !== false) setCc(s.mentions || []);
       onToast(patch.active === undefined ? 'Settings saved.' : s.active ? 'Automatic summary is on.' : 'Automatic summary is off.');
     } catch (e) {
       setError(message(e));
@@ -221,7 +208,9 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
 
   const settings = page?.settings;
   const linked = !!settings?.linked;
-  const changed = !!draft && !!settings && (['time', 'report_day', 'names', 'excel'].some((k) => (draft as any)[k] !== (settings as any)[k]) || draft.days.join() !== settings.days.join());
+  const changed = !!draft && !!settings && (['time', 'report_day', 'names', 'excel'].some((k) => (draft as any)[k] !== (settings as any)[k]) || draft.days.join() !== settings.days.join()
+    || (canPick && (draft.scope !== settings.scope || [...draft.ids!].sort().join('|') !== [...settings.ids!].sort().join('|') || draft.mentions!.join() !== settings.mentions!.join())));
+  const noOne = canPick && !!draft && draft.scope !== 'all' && !draft.ids!.length;
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/50 backdrop-blur-xs" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -298,32 +287,12 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                     <div className="space-y-2">
                       <div className={LABEL}>Who</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {SCOPES.map(([id, t]) => <button key={id} type="button" aria-pressed={scope === id} onClick={() => { setScope(id); setFind(''); }} className={chip(scope === id)}>{t}</button>)}
+                        {SCOPES.map(([id, t]) => <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)} className={chip(scope === id)}>{t}</button>)}
                       </div>
                       {scope === 'all' ? (
                         <p className="text-[11.5px] text-slate-500">All {page.staff.length} staff, listed by Zone-Lead.</p>
                       ) : (
-                        <div className="rounded-xl border border-slate-200 overflow-hidden">
-                          <div className="flex items-center gap-2 px-2.5 py-2 border-b border-slate-100 bg-slate-50/60">
-                            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <input aria-label="Search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search" className="flex-1 min-w-0 bg-transparent text-xs font-normal outline-none placeholder:text-slate-400" />
-                            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">{picked[scope].length} selected</span>
-                            <button type="button" className="text-[11px] font-medium text-[#155484] hover:underline cursor-pointer whitespace-nowrap"
-                              onClick={() => { const s = new Set(shown.map((o) => o.id)); pick(allShown ? picked[scope].filter((x) => !s.has(x)) : [...new Set([...picked[scope], ...s])]); }}>
-                              {allShown ? 'Clear' : 'Select All'}
-                            </button>
-                          </div>
-                          <div className="max-h-56 overflow-y-auto py-1">
-                            {shown.map((o) => (
-                              <label key={o.id} className="flex items-center gap-2.5 px-3 py-1.5 text-xs hover:bg-slate-50 cursor-pointer">
-                                <input type="checkbox" checked={chosen.has(o.id)} onChange={() => toggle(o.id)} className="w-3.5 h-3.5 accent-[#1d5c55]" />
-                                <span className="flex-1 min-w-0 truncate text-slate-800">{o.name}</span>
-                                <span className="text-[11px] text-slate-500 truncate max-w-[45%]">{o.sub || `${o.n} staff`}</span>
-                              </label>
-                            ))}
-                            {!shown.length && <div className="px-3 py-3 text-xs text-slate-500">Nothing found</div>}
-                          </div>
-                        </div>
+                        <SummaryPicker key={scope} staff={page.staff} scope={scope} value={picked[scope]} onChange={(ids) => setPicked((p) => ({ ...p, [scope]: ids }))} />
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -333,6 +302,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                       </div>
                       <ToggleSwitch checked={names} onChange={setNames} label="Show staff names" />
                     </div>
+                    {canPick && <SummaryMentions value={cc} onChange={setCc} />}
                     {canExcel && (
                       <div className="flex items-center justify-between gap-3">
                         <div>
@@ -377,11 +347,20 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <div className={LABEL}>Zone-Lead summary</div>
+                          <div className={LABEL}>Automatic summary</div>
                           <div className="text-[11.5px] text-slate-500">{settings!.active ? 'On: one post on each selected day' : 'Off: nothing is posted automatically'}</div>
                         </div>
-                        <ToggleSwitch checked={settings!.active} disabled={!!busy || (!linked && !settings!.active)} onChange={(active) => void save({ active })} label="Automatic Zone-Lead summary" />
+                        <ToggleSwitch checked={settings!.active} disabled={!!busy || ((!linked || noOne) && !settings!.active)} onChange={(active) => void save({ active })} label="Automatic summary" />
                       </div>
+                      {canPick && (
+                        <div className="space-y-2">
+                          <div className={LABEL}>Who</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {AUTO.map(([id, t]) => <button key={id} type="button" aria-pressed={draft.scope === id} onClick={() => draft.scope !== id && setDraft({ ...draft, scope: id, ids: settings!.scope === id ? settings!.ids : [] })} className={chip(draft.scope === id)}>{t}</button>)}
+                          </div>
+                          {draft.scope !== 'all' && <SummaryPicker key={draft.scope} staff={page.staff} scope={draft.scope!} value={draft.ids!} onChange={(ids) => setDraft({ ...draft, ids })} />}
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1.5 block">
                           <span className={LABEL}>Time</span>
@@ -413,13 +392,16 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                         </div>
                         <p className="text-[11.5px] text-slate-500">No post on public holidays.</p>
                       </div>
+                    </div>
+                    <div className="space-y-4 min-w-0">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className={LABEL}>Show staff names</div>
-                          <div className="text-[11.5px] text-slate-500">Off: totals of each Zone-Lead only</div>
+                          <div className="text-[11.5px] text-slate-500">Off: totals only</div>
                         </div>
                         <ToggleSwitch checked={draft.names} onChange={(v) => setDraft({ ...draft, names: v })} label="Show staff names" />
                       </div>
+                      {canPick && <SummaryMentions value={draft.mentions!} onChange={(mentions) => setDraft({ ...draft, mentions })} />}
                       {canExcel && (
                         <div className="flex items-center justify-between gap-3">
                           <div>
@@ -429,8 +411,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                           <ToggleSwitch checked={!!draft.excel} onChange={(v) => setDraft({ ...draft, excel: v })} label="Attach Excel" />
                         </div>
                       )}
-                    </div>
-                    <div className="space-y-2 min-w-0">
+                      <div className="space-y-2">
                       <div className={LABEL}>Recent posts</div>
                       {page.history.length ? (
                         <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
@@ -451,6 +432,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                       ) : (
                         <div className="rounded-xl border border-slate-200 px-3 py-6 text-center text-xs text-slate-500">No posts yet</div>
                       )}
+                      </div>
                     </div>
                   </div>
                 )
@@ -462,7 +444,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
         {page && (
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-slate-100 bg-white">
             {tab === 'auto' ? (
-              <button type="button" disabled={!changed || !!busy || !draft?.days.length} onClick={() => void save({})} className={BTN_GREEN}>
+              <button type="button" disabled={!changed || !!busy || !draft?.days.length || noOne} onClick={() => void save({})} className={BTN_GREEN}>
                 {busy === 'save' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>Save</span>
               </button>
