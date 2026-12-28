@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Loader2, Send } from 'lucide-react';
 import { getTelegramMyChat, saveTelegramMyChat, telegramGroup, type TelegramChat } from '../utils/telegram';
 
-/** Linking a Telegram group with one message ("Generate Link"): used by the alert group and by the performance summary group. */
+/** Linking a Telegram group with one message ("Generate Link"): used by the alert group in Settings. */
 
 export const BTN_GREEN =
   'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition disabled:opacity-40 disabled:cursor-default whitespace-nowrap shadow-2xs inline-flex items-center justify-center gap-1.5';
@@ -14,7 +14,7 @@ const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b)
 
 export interface TelegramLinkState { bot: string; code: string; sent: boolean }
 
-export function useTelegramLink(o: { onLinked: (chat: TelegramChat) => void; onError: (text: string) => void; knownChat?: string; purpose?: 'summary' }) {
+export function useTelegramLink(o: { onLinked: (chat: TelegramChat) => void; onError: (text: string) => void; knownChat?: string }) {
   const [link, setLink] = useState<TelegramLinkState | null>(null);
   const [linking, setLinking] = useState(false);
   const run = useRef(0);   // the link attempt running now (0 after the page is closed)
@@ -37,12 +37,11 @@ export function useTelegramLink(o: { onLinked: (chat: TelegramChat) => void; onE
     setLinking(true);
     const code = newCode();
     const until = id + LINK_MINUTES * 60_000;
-    const purpose = latest.current.purpose;
     let misses = 0;
     let me = otherChat ? '' : getTelegramMyChat() || latest.current.knownChat || '';   // the admin's own chat with the bot
     let sent = false;
     while (run.current === id && Date.now() < until) {
-      const r = await telegramGroup({ token, code, purpose });
+      const r = await telegramGroup({ token, code });
       if (run.current !== id) return;
       if (r.ok && r.chat) {
         stop();

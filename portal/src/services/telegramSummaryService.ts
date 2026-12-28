@@ -8,6 +8,8 @@ export interface SummarySettings {
   active: boolean; time: string; days: number[]; report_day: 'today' | 'previous'; names: boolean;
   /** attach the Excel file (missing until SQL 84) */
   excel?: boolean;
+  /** the bot that posts, without @ (SQL 85) */
+  bot?: string;
   linked: boolean; group: string; updated_by: string | null; updated_at: string | null;
 }
 export type SummaryFileState = 'WAIT' | 'SENDING' | 'SENT' | 'FAILED' | 'UNSURE';
@@ -37,5 +39,7 @@ export const summaryFile = async (q: SummaryQuery) => {
   const { name, data } = await call<{ name: string; data: string }>('zs_excel', q);
   return { name, blob: new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
 };
-export const saveSummarySettings = (s: Partial<Pick<SummarySettings, 'active' | 'time' | 'days' | 'report_day' | 'names' | 'excel'>> & { chat_id?: string; chat_title?: string }) =>
+/** Connect the bot that posts, or link its group with the link of a message in it. */
+export const linkSummary = (p: { token: string } | { link: string }) => call<SummarySettings>('zs_link', p);
+export const saveSummarySettings = (s: Partial<Pick<SummarySettings, 'active' | 'time' | 'days' | 'report_day' | 'names' | 'excel'>>) =>
   call<SummarySettings>('zs_save', s);

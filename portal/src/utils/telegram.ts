@@ -788,12 +788,12 @@ interface TelegramGroupResult {
  * message to the admin's own chat. With `chatId`: the name of that chat.
  * Runs on the server (admin only), so a browser that blocks Telegram is no problem.
  */
-export async function telegramGroup(q: { token: string; code?: string; chatId?: string; sendTo?: string; purpose?: 'summary' }): Promise<TelegramGroupResult> {
+export async function telegramGroup(q: { token: string; code?: string; chatId?: string; sendTo?: string }): Promise<TelegramGroupResult> {
   const token = cleanBotToken(q.token);
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return { ok: false, botUsername: '', fatal: true, error: 'Please paste a valid Bot Token from @BotFather.' };
   try {
     const { data, error } = await withTimeout(
-      supabase.rpc('admin_telegram_group', { p: { token, code: q.code || '', chat_id: q.chatId || '', send_to: q.sendTo || '', ...(q.purpose ? { purpose: q.purpose } : {}) } }),
+      supabase.rpc('admin_telegram_group', { p: { token, code: q.code || '', chat_id: q.chatId || '', send_to: q.sendTo || '' } }),
       15000,
       'Telegram did not answer in time.'
     );

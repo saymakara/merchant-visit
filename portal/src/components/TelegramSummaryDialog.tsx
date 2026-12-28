@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Copy, Download, Link2, Loader2, Save, Search, Send, X } from 'lucide-react';
+import { ChevronDown, Copy, Download, Loader2, Save, Search, Send, X } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
-import { BTN_GREEN, BTN_WHITE, TelegramLinkPanel, useTelegramLink } from './TelegramLink';
-import { getTelegramWebhookConfig } from '../utils/telegram';
+import { BTN_GREEN, BTN_WHITE } from './TelegramLink';
+import { SummaryBotLink } from './SummaryBotLink';
 import {
   loadSummaryPage, previewSummary, saveSummarySettings, sendSummary, sendSummaryFile, summaryFile,
   type SummaryKind, type SummaryPage, type SummaryPost, type SummaryPreview, type SummaryQuery, type SummaryScope, type SummarySettings,
@@ -60,6 +60,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   const [busy, setBusy] = useState<'' | 'send' | 'test' | 'save' | 'file'>('');
   const [excel, setExcel] = useState(false);
   const [retry, setRetry] = useState<{ q: SummaryQuery; key: string } | null>(null);   // the message is posted, its Excel file is not
+  const [step, setStep] = useState<'bot' | 'group' | null>(null);   // changing the bot or the group
   const sendKey = useRef('');
   // automatic
   const [draft, setDraft] = useState<SummarySettings | null>(null);
@@ -82,19 +83,6 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
       alive = false;
     };
   }, []);
-
-  const linker = useTelegramLink({
-    purpose: 'summary',
-    onError: setError,
-    onLinked: (chat) =>
-      void saveSummarySettings({ chat_id: chat.id, chat_title: chat.title }).then(
-        (s) => {
-          settle(s);
-          onToast(`Linked to "${chat.title}".`);
-        },
-        (e) => setError(message(e))
-      ),
-  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -266,23 +254,25 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
               <div className="px-4 sm:px-5 pt-4 space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border bg-slate-50/80 border-slate-200">
                   <div className="min-w-0 flex-1 basis-44">
-                    <div className="text-xs font-semibold text-slate-900 truncate">{linked ? settings!.group || 'Group linked' : 'No group linked yet'}</div>
-                    <div className="text-[11px] text-slate-500">{linked ? 'Summaries are posted here' : page.bot ? 'Link the group that receives the summary' : 'Set up the Telegram Bot in Settings first'}</div>
+                    <div className="text-xs font-semibold text-slate-900 truncate">{linked ? settings!.group || 'Group linked' : settings!.bot ? 'No group linked yet' : 'No bot connected yet'}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{settings!.bot ? `Posted by @${settings!.bot}` : 'Connect the bot that posts the summary'}</div>
                   </div>
                   <div className="flex items-center gap-2">
-                  {linked && (
-                    <button type="button" disabled={!!busy || linker.linking} onClick={() => void post(true)} className={BTN_WHITE}>
-                      <span>{busy === 'test' ? 'Sending…' : 'Send Test'}</span>
-                    </button>
-                  )}
-                  <button type="button" disabled={!page.bot || !!busy || linker.linking} className={linked ? BTN_WHITE : BTN_GREEN}
-                    onClick={() => { setError(''); void linker.start(getTelegramWebhookConfig().botToken); }}>
-                    {linker.linking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-                    <span>{linked ? 'Change Group' : 'Generate Link'}</span>
-                  </button>
+                    {linked && <button type="button" disabled={!!busy} onClick={() => void post(true)} className={BTN_WHITE}>{busy === 'test' ? 'Sending…' : 'Send Test'}</button>}
+                    {linked && <button type="button" disabled={!!busy} onClick={() => setStep('group')} className={BTN_WHITE}>Change Group</button>}
+                    {settings!.bot && <button type="button" disabled={!!busy} onClick={() => setStep('bot')} className={BTN_WHITE}>Change Bot</button>}
                   </div>
                 </div>
-                {linker.link && <TelegramLinkPanel link={linker.link} onToast={onToast} onCancel={linker.stop} onOtherChat={() => void linker.start(getTelegramWebhookConfig().botToken, true)} />}
+                {(step || !linked) && (
+                  <SummaryBotLink key={step || (settings!.bot ? 'group' : 'bot')} step={step || (settings!.bot ? 'group' : 'bot')} bot={settings!.bot || ''} onCancel={step ? () => setStep(null) : undefined}
+                    onDone={(s) => {
+                      settle(s);
+                      setDraft((d) => (d ? { ...d, active: s.active } : d));
+                      setStep(null);
+                      setError('');
+                      onToast(step === 'bot' || !settings!.bot ? `@${s.bot} is connected.` : `Linked to "${s.group}".`);
+                    }} />
+                )}
                 {error && <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
                   {error}
                   {retry && <button type="button" disabled={!!busy} onClick={() => void again()} className="ml-2 font-semibold underline cursor-pointer">Send Excel Again</button>}
