@@ -1,9 +1,9 @@
 import { seesAllBranches } from '../utils/access';
 import { PHONE_QUERY } from '../utils/phoneCards';
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, BarChart3, Building2, Users, UserCheck, Calendar, Layers, Award, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Target, CheckSquare, X, ShieldCheck, List, MapPin, GripVertical, Briefcase } from 'lucide-react';
+import { Send, Trophy, BarChart3, Building2, Users, UserCheck, Calendar, Layers, Award, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, Target, CheckSquare, X, ShieldCheck, List, MapPin, GripVertical, Briefcase } from 'lucide-react';
 import { Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ComposedChart, ReferenceArea } from 'recharts';
 import { Branch, User, UserRole } from '../types';
 import { Pager } from './Pager';
@@ -34,6 +34,8 @@ import { sumExtra } from '../utils/kpiPoints';
 import { KpiTargetComparisonDonut } from './kpi/KpiTargetDonut';
 import { TaskPtsCell, CustomTrendTooltip, KpiCardSkeleton, KpiChartsSkeleton, KpiTableSkeleton, BigKpiCard, RankBadge, MiniMixBar, SortIcon, SortableHeader, SubCatCategoryTabs, InstantTabItem, InstantPillTabs, InstantSelect, TargetBar, RatingBadge, SubCategoryMiniGrid, KpiSearchInput } from './kpi/KpiWidgets';
 
+const TelegramSummaryDialog = lazy(() => import('./TelegramSummaryDialog').then((m) => ({ default: m.TelegramSummaryDialog })));
+
 interface Props {
   role: UserRole;
   userBranchId?: string;
@@ -45,6 +47,8 @@ interface Props {
 
 export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches, users = [], triggerToast }) => {
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const [summaryOpen, setSummaryOpen] = useState(false);   // Send Summary (Telegram), Super Admin only
+  const closeSummary = useCallback(() => setSummaryOpen(false), []);
   const [period, setPeriod] = useState<KpiPeriod>('MONTH');
   const [customFrom, setCustomFrom] = useState<string>(() => todayPP());
   const [customTo, setCustomTo] = useState<string>(() => todayPP());
@@ -4012,6 +4016,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               <RefreshCw className={`w-3.5 h-3.5 text-[#004e75] ${loading ? 'animate-spin' : ''}`} aria-hidden />
               <span>Sync KPI</span>
             </button>
+            {role === 'SUPER_ADMIN' && (
+              <button
+                type="button"
+                onClick={() => setSummaryOpen(true)}
+                title="Send the KPI results to your Telegram group"
+                className="btn-press inline-flex items-center gap-1.5 px-3 py-[7px] rounded-full border border-slate-200/90 bg-white shadow-2xs text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5 text-[#004e75]" aria-hidden />
+                <span>Send Summary</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -4104,7 +4119,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       </section>
     // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
+  ), [role, activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, data, effCustomHi, effCustomLo, filteredStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.staffOnTarget, totals.targetAchievementPct, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
@@ -7560,6 +7575,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     <div className="flex flex-col gap-6 sm:gap-7 apple-tab-panel" aria-label="KPI Performance">
       {/* ───────────── 1. HERO HEADER & 6 BIG KPI CARDS (Push Configuring Hub Backdrop Style) ───────────── */}
       {statsSection}
+      {summaryOpen && (
+        <Suspense fallback={null}>
+          <TelegramSummaryDialog onClose={closeSummary} onToast={triggerToast} />
+        </Suspense>
+      )}
 
       {/* ───────────── Navigation & Filter Bar ───────────── */}
       {navSection}
