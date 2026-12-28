@@ -264,7 +264,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                   </div>
                 </div>
                 {(step || !linked) && (
-                  <SummaryBotLink key={step || (settings!.bot ? 'group' : 'bot')} step={step || (settings!.bot ? 'group' : 'bot')} bot={settings!.bot || ''} onCancel={step ? () => setStep(null) : undefined}
+                  <SummaryBotLink key={step || (settings!.bot ? 'group' : 'bot')} step={step || (settings!.bot ? 'group' : 'bot')} bot={settings!.bot || ''} onToast={onToast} onCancel={step ? () => setStep(null) : undefined}
                     onDone={(s) => {
                       settle(s);
                       setDraft((d) => (d ? { ...d, active: s.active } : d));

@@ -41,5 +41,7 @@ export const summaryFile = async (q: SummaryQuery) => {
 };
 /** Connect the bot that posts, or link its group with the link of a message in it. */
 export const linkSummary = (p: { token: string } | { link: string }) => call<SummarySettings>('zs_link', p);
+/** One message that links a group (SQL 86): `fresh` makes a new code, otherwise asks whether the last one is still waiting. */
+export const summaryLinkCode = (fresh: boolean) => call<{ code: string | null; waiting: boolean; settings: SummarySettings }>('zs_link_code', fresh ? { new: true } : {});
 export const saveSummarySettings = (s: Partial<Pick<SummarySettings, 'active' | 'time' | 'days' | 'report_day' | 'names' | 'excel'>>) =>
   call<SummarySettings>('zs_save', s);
