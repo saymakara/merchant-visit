@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Copy, Link2, Loader2, Save, Search, Send, X } from 'lucide-react';
+import { ChevronDown, Copy, Download, Link2, Loader2, Save, Search, Send, X } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
 import { BTN_GREEN, BTN_WHITE, TelegramLinkPanel, useTelegramLink } from './TelegramLink';
 import { getTelegramWebhookConfig } from '../utils/telegram';
 import {
-  loadSummaryPage, previewSummary, saveSummarySettings, sendSummary,
+  loadSummaryPage, previewSummary, saveSummarySettings, sendSummary, sendSummaryFile, summaryFile,
   type SummaryKind, type SummaryPage, type SummaryPost, type SummaryPreview, type SummaryQuery, type SummaryScope, type SummarySettings,
 } from '../services/telegramSummaryService';
 
@@ -30,6 +30,7 @@ const STATE: Record<SummaryPost['state'], [string, string]> = {
   SENT: ['Sent', 'text-[#1d5c55]'], PENDING: ['Trying again', 'text-slate-600'], SENDING: ['Sending', 'text-slate-600'],
   FAILED: ['Not sent', 'text-amber-700'], UNSURE: ['Check the group', 'text-amber-700'],
 };
+const FILE: Record<string, string> = { SENT: 'With Excel', WAIT: 'Excel not sent yet', SENDING: 'Sending the Excel', FAILED: 'Excel not sent', UNSURE: 'Check the group for the Excel' };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The bot's text: only <b> is used; everything else is shown as plain text. */
@@ -56,11 +57,14 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   const [find, setFind] = useState('');
   const [view, setView] = useState<{ q: string; data?: SummaryPreview; error?: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState<'' | 'send' | 'test' | 'save'>('');
+  const [busy, setBusy] = useState<'' | 'send' | 'test' | 'save' | 'file'>('');
+  const [excel, setExcel] = useState(false);
+  const [retry, setRetry] = useState<{ q: SummaryQuery; key: string } | null>(null);   // the message is posted, its Excel file is not
   const sendKey = useRef('');
   // automatic
   const [draft, setDraft] = useState<SummarySettings | null>(null);
 
+  const canExcel = page?.settings.excel !== undefined;   // the database has SQL 84
   const settle = (settings: SummarySettings) => setPage((p) => (p ? { ...p, settings } : p));
   useEffect(() => {
     let alive = true;
@@ -151,15 +155,55 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
   const toggle = (id: string) => pick(chosen.has(id) ? picked[scope].filter((x) => x !== id) : [...picked[scope], id]);
   const allShown = shown.length > 0 && shown.every((o) => chosen.has(o.id));
 
+  /** The Excel file of a message that is already posted. */
+  const postFile = async (q: SummaryQuery, key: string) => {
+    setRetry(null);
+    try {
+      const r = await sendSummaryFile(q, key);
+      setPage((p) => (p ? { ...p, history: r.history } : p));
+      if (r.state === 'SENT') return onToast(`Message and Excel sent to "${page?.settings.group || 'the group'}".`);
+      setError(`The message was sent. ${r.error || 'The Excel file was not sent.'}`);
+      if (r.state === 'FAILED') setRetry({ q, key });
+    } catch (e) {
+      setError(`The message was sent, but not the Excel file. ${message(e)}`);
+      setRetry({ q, key });
+    }
+  };
+  const again = async () => {
+    if (busy || !retry) return;
+    setBusy('send');
+    setError('');
+    await postFile(retry.q, retry.key);
+    setBusy('');
+  };
+  const download = async () => {
+    if (busy || !query) return;
+    setBusy('file');
+    setError('');
+    try {
+      const { name, blob } = await summaryFile(query);
+      const url = URL.createObjectURL(blob);
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
   const post = async (test: boolean) => {
     if (busy || (!test && !query)) return;
+    const file = !test && canExcel && excel;
+    setRetry(null);
     setBusy(test ? 'test' : 'send');
     setError('');
     if (test || !sendKey.current) sendKey.current = crypto.randomUUID();
     try {
-      const r = await sendSummary(test ? { test: true } : query!, sendKey.current);
+      const r = await sendSummary(test ? { test: true } : file ? { ...query!, excel: true } : query!, sendKey.current);
       setPage((p) => (p ? { ...p, history: r.history } : p));
-      if (r.state === 'SENT') onToast(test ? 'Test message sent. Check your Telegram group.' : `Sent to "${page?.settings.group || 'the group'}".`);
+      if (r.state === 'SENT' && file) await postFile(query!, sendKey.current);
+      else if (r.state === 'SENT') onToast(test ? 'Test message sent. Check your Telegram group.' : `Sent to "${page?.settings.group || 'the group'}".`);
       else setError(`${r.sent ? `${r.sent} of ${r.parts} messages were sent. ` : ''}${r.error || 'The message was not sent.'}`);
       sendKey.current = '';
       setConfirm(false);
@@ -176,7 +220,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
     setBusy('save');
     setError('');
     try {
-      const s = await saveSummarySettings({ active: next.active, time: next.time, days: next.days, report_day: next.report_day, names: next.names });
+      const s = await saveSummarySettings({ active: next.active, time: next.time, days: next.days, report_day: next.report_day, names: next.names, ...(canExcel ? { excel: next.excel } : {}) });
       settle(s);
       setDraft(s);
       onToast(patch.active === undefined ? 'Settings saved.' : s.active ? 'Automatic summary is on.' : 'Automatic summary is off.');
@@ -189,7 +233,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
 
   const settings = page?.settings;
   const linked = !!settings?.linked;
-  const changed = !!draft && !!settings && (['time', 'report_day', 'names'].some((k) => (draft as any)[k] !== (settings as any)[k]) || draft.days.join() !== settings.days.join());
+  const changed = !!draft && !!settings && (['time', 'report_day', 'names', 'excel'].some((k) => (draft as any)[k] !== (settings as any)[k]) || draft.days.join() !== settings.days.join());
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/50 backdrop-blur-xs" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -239,7 +283,10 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                   </div>
                 </div>
                 {linker.link && <TelegramLinkPanel link={linker.link} onToast={onToast} onCancel={linker.stop} onOtherChat={() => void linker.start(getTelegramWebhookConfig().botToken, true)} />}
-                {error && <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">{error}</div>}
+                {error && <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+                  {error}
+                  {retry && <button type="button" disabled={!!busy} onClick={() => void again()} className="ml-2 font-semibold underline cursor-pointer">Send Excel Again</button>}
+                </div>}
               </div>
 
               {tab === 'send' ? (
@@ -296,6 +343,22 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                       </div>
                       <ToggleSwitch checked={names} onChange={setNames} label="Show staff names" />
                     </div>
+                    {canExcel && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className={LABEL}>Attach Excel</div>
+                          <div className="text-[11.5px] text-slate-500">{names ? 'Summary, staff KPI and activities' : 'Summary only, without staff names'}</div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {excel && (
+                            <button type="button" disabled={!data || !!busy} onClick={() => void download()} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#155484] hover:underline cursor-pointer disabled:opacity-50 whitespace-nowrap">
+                              {busy === 'file' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />} View File
+                            </button>
+                          )}
+                          <ToggleSwitch checked={excel} onChange={setExcel} label="Attach Excel" />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="min-w-0 flex flex-col gap-2">
@@ -367,6 +430,15 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                         </div>
                         <ToggleSwitch checked={draft.names} onChange={(v) => setDraft({ ...draft, names: v })} label="Show staff names" />
                       </div>
+                      {canExcel && (
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <div className={LABEL}>Attach Excel</div>
+                            <div className="text-[11.5px] text-slate-500">{draft.names ? 'Summary, staff KPI and activities' : 'Summary only, without staff names'}</div>
+                          </div>
+                          <ToggleSwitch checked={!!draft.excel} onChange={(v) => setDraft({ ...draft, excel: v })} label="Attach Excel" />
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-2 min-w-0">
                       <div className={LABEL}>Recent posts</div>
@@ -381,6 +453,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
                               <div className="text-[11px] text-slate-500">
                                 {new Date(h.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Phnom_Penh' })} · {h.auto ? 'Automatic' : h.by || 'By hand'}
                                 {h.error && h.state !== 'SENT' ? ` · ${h.error}` : ''}
+                                {h.file && h.state === 'SENT' ? ` · ${FILE[h.file]}` : ''}
                               </div>
                             </li>
                           ))}
@@ -405,7 +478,7 @@ export const TelegramSummaryDialog: React.FC<{ onClose: () => void; onToast: (te
               </button>
             ) : confirm ? (
               <>
-                <span className="mr-auto text-xs text-slate-700">Post {data && data.texts.length > 1 ? `${data.texts.length} messages` : 'this message'} to "{settings!.group || 'the group'}"?</span>
+                <span className="mr-auto text-xs text-slate-700">Post {data && data.texts.length > 1 ? `${data.texts.length} messages` : 'this message'}{canExcel && excel ? ' and the Excel file' : ''} to "{settings!.group || 'the group'}"?</span>
                 <button type="button" disabled={!!busy} onClick={() => setConfirm(false)} className={BTN_WHITE}>Cancel</button>
                 <button type="button" disabled={!!busy || !data} onClick={() => void post(false)} className={BTN_GREEN}>
                   {busy === 'send' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
