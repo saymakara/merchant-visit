@@ -1406,7 +1406,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                   {KIND_LABEL[k] || k}{kindText(k)}
                 </option>,
                 ...(k === 'INSTALL' && deviceType !== 'Sound Box'
-                  ? [<option key="INSTALL_INTEG" value="INSTALL_INTEG">{'\u00a0\u00a0'}Integrated installation{kindText('INSTALL_INTEG')}</option>]
+                  ? [<option key="INSTALL_INTEG" value="INSTALL_INTEG">Integrated installation{kindText('INSTALL_INTEG')}</option>]
                   : []),
               ])}
             </select>
