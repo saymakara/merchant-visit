@@ -20,7 +20,15 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Other'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Team-Lead', 'Other', 'Back Office'];
+
+const displayCategory = (r: { code: string; category: string }): string =>
+  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Team-Lead' : r.category;
+
+const catRank = (r: { code: string; category: string }): number => {
+  const i = CATEGORY_ORDER.indexOf(displayCategory(r));
+  return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
+};
 
 /** A task added by hand has no fixed place: its name decides, else "Others". */
 const guess = (name: string): string =>
@@ -50,10 +58,10 @@ const rank = (group: string): number => {
 
 type SortableRule = GroupedRule & { category: string; sortOrder: number };
 
-/** Matrix order: the items of one category and sub-category stay together. */
+/** Matrix order: field categories first, Team-Lead next, Back Office tasks at the bottom by default. */
 export function compareKpiRules(a: SortableRule, b: SortableRule): number {
   const ga = kpiSubCategory(a), gb = kpiSubCategory(b);
-  return (CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
+  return (catRank(a) - catRank(b))
     || (rank(ga) - rank(gb))
     || ga.localeCompare(gb)
     || (a.sortOrder - b.sortOrder)
