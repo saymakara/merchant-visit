@@ -39,6 +39,11 @@ const workRange = (p: WorkPeriod, today: string): Range => {
 
 // kept while the portal is open, so coming back to the page shows it at once; it is always read again in the background
 let kept: { page: RmPage; at: number } | null = null;
+const TAB_KEY = 'rm_active_tab_v1', PERIOD_KEY = 'rm_work_period_v1';
+const isTabId = (v: unknown): v is TabId => TABS.some((t) => t.id === v);
+const isWorkPeriod = (v: unknown): v is WorkPeriod => v === 'last30' || v === 'month' || v === 'lastmonth';
+let keptTab: TabId = (() => { try { const s = sessionStorage.getItem(TAB_KEY); return isTabId(s) ? s : 'today'; } catch { return 'today'; } })();
+let keptPeriod: WorkPeriod = (() => { try { const s = sessionStorage.getItem(PERIOD_KEY); return isWorkPeriod(s) ? s : 'last30'; } catch { return 'last30'; } })();
 const works = new Map<string, { work: RmWork; at: number }>();
 const readPage = (r: Range) => shareRequest(`rm|${r.from}|${r.to}`, () => fetchRmPage(r));
 const readWork = (r: Range, fresh = false) => shareRequest(`rmw|${r.from}|${r.to}|${fresh}`, async () => { const work = await fetchRmWork(r.from, r.to, fresh); const x = { work, at: Date.now() - work.age * 1000 }; works.set(`${r.from}|${r.to}`, x); return x; });
@@ -50,7 +55,12 @@ tabDataById.set('resource_management', () => {
 
 export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m: string) => void; onOpenPlan?: () => void }> = ({ role, triggerToast, onOpenPlan }) => {
   const allowed = seesAllBranches(role);
-  const [tab, setTab] = useState<TabId>('today');
+  const [tab, setTabRaw] = useState<TabId>(keptTab);
+  const setTab = useCallback((t: TabId) => {
+    keptTab = t;
+    try { sessionStorage.setItem(TAB_KEY, t); } catch { /* ignore */ }
+    setTabRaw(t);
+  }, []);
   const [state, setState] = useState(kept);
   const [range, setRange] = useState<Range>(() => (kept ? { from: kept.page.from, to: kept.page.to } : homeRange()));
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -75,9 +85,15 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
   const roster = useMemo(() => (page ? new Roster(page) : null), [page]);
 
   // KPI points: read on their own (heavier), for Branches, Planner and Setup
-  const [period, setPeriod] = useState<WorkPeriod>('last30');
-  const [work, setWork] = useState<{ key: string; work: RmWork; at: number } | null>(null), [workErr, setWorkErr] = useState(''), [workBusy, setWorkBusy] = useState(false);
+  const [period, setPeriodRaw] = useState<WorkPeriod>(keptPeriod);
+  const setPeriod = useCallback((p: WorkPeriod) => {
+    keptPeriod = p;
+    try { sessionStorage.setItem(PERIOD_KEY, p); } catch { /* ignore */ }
+    setPeriodRaw(p);
+  }, []);
   const w = workRange(tab === 'branches' ? period : 'last30', today), workKey = `${w.from}|${w.to}`, wantsWork = tab === 'branches' || tab === 'planner' || tab === 'setup', wseq = useRef(0);
+  const [work, setWork] = useState<{ key: string; work: RmWork; at: number } | null>(() => { const had = works.get(workKey); return had ? { key: workKey, ...had } : null; });
+  const [workErr, setWorkErr] = useState(''), [workBusy, setWorkBusy] = useState(false);
   const loadWork = useCallback(async (fresh: boolean) => {
     const my = ++wseq.current, [from, to] = workKey.split('|'), had = works.get(workKey);
     if (had) setWork({ key: workKey, ...had });
