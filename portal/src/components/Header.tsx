@@ -780,16 +780,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           )}
 
           {/* Global Quick Search Bar */}
-          <div ref={searchContainerRef} className="relative flex-1 min-w-0 sm:min-w-[180px] max-w-[340px] sm:max-w-[420px]">
+          <div ref={searchContainerRef} className="relative flex-1 min-w-0 sm:min-w-[160px] max-w-[260px] sm:max-w-[310px]">
             <div
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all duration-150 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all duration-150 ${
                 isSearchFocused
                   ? 'bg-white border-[#002F4A] ring-3 ring-[#002F4A]/15 shadow-sm'
                   : 'bg-slate-100/90 hover:bg-slate-100 border-slate-200/90 hover:border-slate-300 shadow-2xs'
               }`}
             >
               <Search
-                className={`w-4 h-4 shrink-0 transition-colors ${
+                className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                   isSearchFocused ? 'text-[#002F4A]' : 'text-slate-400'
                 }`}
               />
