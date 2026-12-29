@@ -1,6 +1,6 @@
 import React, { memo, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useSort, SortTh } from '../utils/sort';
+import { useSort, SortTh, type SortState } from '../utils/sort';
 import { compareKpiRules, kpiSubCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
@@ -72,6 +72,20 @@ const mvCodeOf = (activity: string): string =>
 const NF_PTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });   // supports 2-decimal weights like 0.78
 const fmtPts = (n: number) => NF_PTS.format(n);
 
+const KPI_MATRIX_SORT_KEY = 'kpi_matrix_sort_v1';
+const VALID_SORT_KEYS = new Set(['category', 'group', 'subCategory', 'description', 'unit', 'points', 'status']);
+function loadSavedMatrixSort(): SortState | null {
+  try {
+    const raw = localStorage.getItem(KPI_MATRIX_SORT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.key === 'string' && VALID_SORT_KEYS.has(parsed.key) && (parsed.dir === 'asc' || parsed.dir === 'desc')) {
+      return { key: parsed.key, dir: parsed.dir };
+    }
+  } catch { /* ignore storage errors */ }
+  return null;
+}
+
 interface KpiRulesAdminSectionProps {
   isAdmin: boolean;
   rules: KpiPointRule[];
@@ -131,9 +145,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
   return (
-    <tr className={`group/row hover:bg-slate-50/70 transition-colors ${isNew ? 'bg-sky-50/70' : !rule.active ? 'opacity-60' : ''}`}>
-      <td className="py-2.5 px-3 text-right tabular-nums text-slate-500">{index + 1}</td>
-      <td className="py-2.5 px-3">
+    <tr className={`group/row h-12 hover:bg-slate-50/70 transition-colors ${isNew ? 'bg-sky-50/70' : !rule.active ? 'opacity-60' : ''}`}>
+      <td className="py-2 px-3 align-middle text-right tabular-nums text-slate-500 whitespace-nowrap">{index + 1}</td>
+      <td className="py-2 px-3 align-middle whitespace-nowrap">
         <span
           className={`inline-flex items-center gap-1.5 text-[13px] px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${catStyle.badge}`}
           title={isBackOffice ? 'Recorded in the portal: My Daily KPI' : undefined}
@@ -141,7 +155,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
-      <td className="py-2.5 px-3 min-w-[170px] max-w-[260px]">
+      <td className="py-2 px-3 align-middle whitespace-nowrap">
         {isAdmin ? (
           editingGroup ? (
             <input
@@ -167,7 +181,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
                   setEditingGroup(false);
                 }
               }}
-              className="w-full min-w-[175px] -ml-2 px-2 py-1 text-[13px] text-slate-900 rounded-lg border border-[#002F4A]/50 bg-white ring-2 ring-[#002F4A]/10 outline-none"
+              className="h-8 w-56 -ml-2 px-2 text-[13px] text-slate-900 rounded-lg border border-[#002F4A]/50 bg-white ring-2 ring-[#002F4A]/10 outline-none"
             />
           ) : (
             <button
@@ -176,15 +190,15 @@ const KpiRuleRow = memo(function KpiRuleRow({
               onClick={() => setEditingGroup(true)}
               aria-label={`Edit Sub-Category for ${rule.subCategory}: ${nextGroup}`}
               title={`${nextGroup} — click to edit`}
-              className={`group/sub -ml-2 px-2 py-1 rounded-lg text-left leading-snug inline-flex items-start gap-1.5 max-w-full cursor-pointer transition-colors disabled:opacity-50 ${
+              className={`group/sub h-8 -ml-2 px-2 rounded-lg text-left whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
                 groupChanged
                   ? 'bg-[#eaf4f2]/85 text-[#1d5c55] ring-1 ring-[#c3e0da] hover:bg-[#d5eae6]/80'
                   : 'text-slate-700 hover:bg-slate-100/90 hover:text-slate-900'
               }`}
             >
-              <span className="break-words">{nextGroup}</span>
+              <span>{nextGroup}</span>
               <Pencil
-                className={`w-3 h-3 mt-1 shrink-0 transition-opacity ${
+                className={`w-3 h-3 shrink-0 transition-opacity ${
                   groupChanged
                     ? 'text-[#1d5c55] opacity-80'
                     : 'text-slate-400 opacity-0 group-hover/row:opacity-55 group-hover/sub:opacity-100 group-hover/sub:text-[#002F4A]'
@@ -194,23 +208,23 @@ const KpiRuleRow = memo(function KpiRuleRow({
             </button>
           )
         ) : (
-          <span className="text-slate-700 leading-snug break-words">{group}</span>
+          <span className="text-slate-700 whitespace-nowrap">{group}</span>
         )}
       </td>
-      <td className="py-2.5 px-3 leading-tight">
-        <div className="text-slate-900 2xl:whitespace-nowrap" title={rule.code}>
-          {rule.subCategory}
-          {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
+      <td className="py-2 px-3 align-middle whitespace-nowrap">
+        <div className="inline-flex items-center gap-1.5 max-w-[360px] text-slate-900" title={`${rule.subCategory} (${rule.code})`}>
+          <span className="truncate">{rule.subCategory}</span>
+          {isNew && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
       </td>
-      <td className="py-2.5 px-3 text-slate-600" title={rule.description || undefined}>
-        <span className="inline-flex items-center gap-1.5 leading-snug">
+      <td className="py-2 px-3 align-middle text-slate-600 whitespace-nowrap" title={rule.description || undefined}>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>{shortRuleDescription(rule)}</span>
         </span>
       </td>
-      <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{rule.unit}</td>
-      <td className="py-2.5 px-3 text-right">
+      <td className="py-2 px-3 align-middle text-slate-500 whitespace-nowrap">{rule.unit}</td>
+      <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
         {isAdmin ? (
           <div className="inline-flex items-center justify-end gap-1">
             <input
@@ -221,7 +235,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
               aria-label={`Points for ${rule.subCategory}`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="w-20 px-2 py-1 text-right font-figure font-medium text-slate-900 rounded-lg border border-slate-200 bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none"
+              className="w-20 h-8 px-2 text-right font-figure font-medium text-slate-900 rounded-lg border border-slate-200 bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none"
             />
             <span className="text-slate-500">pts</span>
           </div>
@@ -229,7 +243,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <span className="font-figure font-medium text-slate-900 tabular-nums">{fmtPts(rule.points)} pts</span>
         )}
       </td>
-      <td className="py-2.5 px-3 text-center">
+      <td className="py-2 px-3 align-middle text-center whitespace-nowrap">
         {isAdmin ? (
           <button
             type="button"
@@ -250,13 +264,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
         )}
       </td>
       {isAdmin && (
-        <td className="py-2.5 px-3 text-right">
+        <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
           <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
             <button
               type="button"
               disabled={busy || !changed}
               onClick={save}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[13px] cursor-pointer transition border ${
+              className={`h-8 inline-flex items-center gap-1 px-2.5 rounded-lg text-[13px] cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
             >
@@ -269,7 +283,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
               data-kpi-delete-rule={rule.code}
               aria-label={`Delete ${rule.subCategory}`}
               title={`Delete ${rule.subCategory} (${rule.code})`}
-              className="inline-flex items-center justify-center p-1.5 rounded-lg border border-rose-200/75 bg-rose-50/40 text-rose-600 hover:bg-rose-50 hover:border-rose-300 disabled:opacity-50 cursor-pointer transition"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-rose-200/75 bg-rose-50/40 text-rose-600 hover:bg-rose-50 hover:border-rose-300 disabled:opacity-50 cursor-pointer transition"
             >
               {deletingCode === rule.code ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
             </button>
@@ -378,6 +392,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     [rules, catFilter]
   );
 
+  const [initialSort] = useState<SortState | null>(loadSavedMatrixSort);
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
     category: ruleLabel,
     group: kpiSubCategory,
@@ -386,7 +401,14 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     unit: (r) => r.unit,
     points: (r) => r.points,
     status: (r) => (r.active ? 'Active' : 'Inactive'),
-  });
+  }, initialSort);
+
+  useEffect(() => {
+    try {
+      if (ruleSort) localStorage.setItem(KPI_MATRIX_SORT_KEY, JSON.stringify(ruleSort));
+      else localStorage.removeItem(KPI_MATRIX_SORT_KEY);
+    } catch { /* ignore storage errors */ }
+  }, [ruleSort]);
 
   const subCategories = useMemo(() => [...new Set(rules.map(kpiSubCategory))].sort((a, b) => a.localeCompare(b)), [rules]);
 
