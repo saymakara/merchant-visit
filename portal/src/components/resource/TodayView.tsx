@@ -25,7 +25,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   }), [page, roster, day]);
   const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); people.forEach((p) => { const b = p.s.branch_id || ''; m.set(b, [...(m.get(b) || []), p]); }); return m; }, [people]);
   const count = (id: Place) => people.filter((p) => p.place === id).length;
-  const late = people.filter((p) => p.other.length), away = people.filter((p) => p.place !== 'branch' || p.other.length);
+  const away = people.filter((p) => p.place !== 'branch' || p.other.length);
   const short = roster.branches.filter((b) => roster.cover(b.id, day).short);
   const boards = [...roster.branches].sort((a, b) => Number(roster.cover(b.id, day).short) - Number(roster.cover(a.id, day).short) || a.name.localeCompare(b.name));
   const office = page.branches.find((b) => b.id === HEAD_OFFICE && byBranch.has(b.id));
@@ -55,10 +55,9 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             </div>
           </div>
         )}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-4">
-          {[...PLACES.filter((x) => !rest || x.id !== 'branch').map((x) => ({ t: x.label, n: count(x.id), c: TONE[x.id] as string })),
-            { t: 'Late', n: late.filter((p) => p.other.some((l) => l.kind === 'LATE')).length, c: TONE.late }, { t: 'Leave early', n: late.filter((p) => p.other.some((l) => l.kind === 'EARLY')).length, c: TONE.late }].map((x) => (
-            <div key={x.t} className="flex flex-col gap-1"><span className="flex items-center gap-2 text-xs text-slate-500"><i className="w-2 h-2 rounded-full" style={{ background: x.c }} aria-hidden />{x.t}</span><span className="font-figure text-2xl font-semibold">{x.n}</span></div>
+        <div className={`grid grid-cols-2 ${rest ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-x-6 gap-y-4`}>
+          {PLACES.filter((x) => !rest || x.id !== 'branch').map((x) => (
+            <div key={x.id} className="flex flex-col gap-1"><span className="flex items-center gap-2 text-xs text-slate-500"><i className="w-2 h-2 rounded-full" style={{ background: TONE[x.id] }} aria-hidden />{x.label}</span><span className="font-figure text-2xl font-semibold">{count(x.id)}</span></div>
           ))}
         </div>
       </section>
