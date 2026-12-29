@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, FileSpreadsheet } from 'lucide-react';
 import type { RmLimits } from '../../services/resourceService';
-import { branchShort, suggestLimits, type BranchLoad, type LoadStatus } from '../../utils/resourcePlan';
+import { branchLabel, branchShort, suggestLimits, type BranchLoad, type LoadStatus } from '../../utils/resourcePlan';
 import { rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort } from '../../utils/sort';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
@@ -107,7 +107,7 @@ export const BranchesView: React.FC<{
             <tbody>
               {sorted.map((r) => (
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setOpen(r.id)}>
-                  <td className={td}><button type="button" className="text-left hover:underline cursor-pointer" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{branchShort(r.name)}</button></td>
+                  <td className={td}><button type="button" className="text-left hover:underline cursor-pointer" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{branchShort(r.name)}{r.id ? <span className="text-slate-500"> ({r.id})</span> : null}</button></td>
                   <td className={`${td} text-center font-figure`}>{r.staff}</td>
                   <td className={td}>{r.tasks[0]?.label || '—'}</td>
                   <td className={`${td} text-center font-figure`}>{r.tasks[0] ? num(r.tasks[0].p) : '—'}</td>
@@ -138,7 +138,7 @@ export const BranchesView: React.FC<{
         <LimitsCard limits={limits} target={target} loads={all} canEdit={canEdit} onSave={onSaveLimits} />
       </div>
 
-      <MaterialDialog open={!!x} title={x ? branchShort(x.name) : ''} sub={rangeLong(from, to)} onClose={() => setOpen(null)}>
+      <MaterialDialog open={!!x} title={x ? branchLabel(x.name, x.id) : ''} sub={rangeLong(from, to)} onClose={() => setOpen(null)}>
         {x && (
           <div className="flex flex-col gap-4">
             <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col gap-3">

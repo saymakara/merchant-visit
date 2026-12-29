@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
-import { HEAD_OFFICE, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { HEAD_OFFICE, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { addDaysYmd } from '../../utils/time';
 import { MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
@@ -74,7 +74,9 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
               const team = byBranch.get(b.id) || [], c = roster.cover(b.id, day), low = c.short && b.id !== HEAD_OFFICE;
               return (
                 <button key={b.id} type="button" onClick={() => setOpen(b.id)} className={`text-left rounded-2xl border p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition hover:shadow-sm ${low ? 'bg-[#fdf8ed] border-[#ecd6a6]' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
-                  <span className="text-[13px] font-medium leading-snug line-clamp-1" title={b.name}>{branchShort(b.name)}</span>
+                  <span className="text-[13px] font-medium leading-snug line-clamp-1" title={branchLabel(b.name, b.id)}>
+                    {branchShort(b.name)}{b.id ? <span className="font-normal text-slate-500"> ({b.id})</span> : null}
+                  </span>
                   <span className="flex flex-wrap gap-1 min-h-3" aria-hidden>{team.slice(0, 14).map((p) => <i key={p.s.id} title={`${p.s.name}: ${why(p)}`} className="w-3 h-3 rounded-full" style={{ background: rest && p.place === 'branch' ? '#e2e8f0' : TONE[p.place] }} />)}{team.length > 14 && <span className="text-[11px] leading-3 text-slate-500">+{team.length - 14}</span>}</span>
                   <span className={`text-xs ${low ? 'text-[#8a5c0c]' : 'text-slate-500'}`}>{rest ? `${c.total} staff` : `${c.here} of ${c.total} ${b.id === HEAD_OFFICE ? 'in office' : 'at branch'}`}</span>
                 </button>
@@ -97,7 +99,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         </section>
       </div>
 
-      <MaterialDialog open={!!open} title={open ? branchShort(roster.branchById.get(open)?.name || '') : ''} sub={dayLong(day)} onClose={() => setOpen(null)}>
+      <MaterialDialog open={!!open} title={open ? branchLabel(roster.branchById.get(open)?.name || '', open) : ''} sub={dayLong(day)} onClose={() => setOpen(null)}>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 px-4">
           {opened.map((p) => (
             <li key={p.s.id} className="py-3 flex items-center justify-between gap-3">
