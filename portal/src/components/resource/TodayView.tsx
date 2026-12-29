@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
-import { HEAD_OFFICE, branchCode, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { addDaysYmd } from '../../utils/time';
 import { MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
@@ -27,7 +27,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   const count = (id: Place) => people.filter((p) => p.place === id).length;
   const away = people.filter((p) => p.place !== 'branch');
   const short = roster.branches.filter((b) => roster.cover(b.id, day).short);
-  const boards = [...roster.branches].sort((a, b) => Number(roster.cover(b.id, day).short) - Number(roster.cover(a.id, day).short) || a.name.localeCompare(b.name));
+  const boards = [...roster.branches].sort((a, b) => Number(roster.cover(b.id, day).short) - Number(roster.cover(a.id, day).short) || compareBranchCode(a, b));
   const office = page.branches.find((b) => b.id === HEAD_OFFICE && byBranch.has(b.id));
   const step = 'w-9 h-9 grid place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer';
   const total = people.length || 1, opened = open ? byBranch.get(open) || [] : [];

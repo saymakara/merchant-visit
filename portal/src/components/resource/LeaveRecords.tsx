@@ -2,7 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
 import { importLeave, type LeaveKind, type LeaveRow } from '../../services/resourceService';
-import { LEAVE_COLUMNS, LEAVE_KINDS, branchShort, daysBetween, isFullLeave, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type Roster } from '../../utils/resourcePlan';
+import { LEAVE_COLUMNS, LEAVE_KINDS, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type Roster } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort } from '../../utils/sort';
@@ -196,7 +196,7 @@ export const LeaveRecords: React.FC<{
           <span className="basis-full h-0 max-lg:hidden" />
           <SearchBox value={q} set={setQ} hint="Search name or ID" className="w-full sm:w-60" />
           <select className={`${field} !w-auto`} value={kind} onChange={(e) => setKind(e.target.value as LeaveKind | '')} aria-label="Type"><option value="">All types</option>{LEAVE_KINDS.map((k) => <option key={k.k} value={k.k}>{k.label}</option>)}</select>
-          <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{page.branches.filter((b) => roster.team.has(b.id)).map((b) => <option key={b.id} value={b.id}>{branchShort(b.name)}</option>)}</select>
+          <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{[...page.branches].filter((b) => roster.team.has(b.id)).sort(compareBranchCode).map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>
           <span className="text-xs text-slate-500">{rangeLong(from, to)}</span>
         </div>
         <div className={`overflow-x-auto transition-opacity ${stale ? 'opacity-60' : ''}`}>
