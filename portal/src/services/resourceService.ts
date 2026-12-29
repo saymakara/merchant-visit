@@ -12,10 +12,11 @@ export interface LeaveRow {
 }
 export interface RmStaff { id: string; name: string; branch_id: string | null; supervisor: string | null; no_user: boolean; group?: string | null }
 export interface RmBranch { id: string; name: string; lat: number | null; lng: number | null }
+export interface RmZoneLead { id: string; name: string; branch_ids: string[] }
 export interface RmLine { kind: 'booth' | 'market'; id: number; name: string; start: string; end: string; hours: string; place: string; staff_ids: string[] }
 export interface RmLimits { busy: number; free: number; min_staff: number; updated_by?: string | null; updated_at?: string | null }
 export interface RmPage {
-  today: string; from: string; to: string; can_edit: boolean; limits: RmLimits; /** KPI points a person should make a day */ target: number | null; branches: RmBranch[]; staff: RmStaff[]; all_staff?: RmStaff[]; leave: LeaveRow[]; lines: RmLine[];
+  today: string; from: string; to: string; can_edit: boolean; limits: RmLimits; /** KPI points a person should make a day */ target: number | null; branches: RmBranch[]; staff: RmStaff[]; all_staff?: RmStaff[]; zone_leads?: RmZoneLead[]; leave: LeaveRow[]; lines: RmLine[];
   /** one person on one day that differs from the line (approved change requests) */
   changes: Array<{ kind: 'booth' | 'market'; id: number; staff_id: string; day: string; on: boolean }>;
   people: Array<{ id: string; name: string; branch_id: string }>;

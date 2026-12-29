@@ -1,6 +1,6 @@
 /** (27 Dec 2026) Today: where everyone is, branch by branch. One dot is one person. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Filter, Plus, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Filter, Plus, Users, X } from 'lucide-react';
 import type { LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
 import { HEAD_OFFICE, branchCode, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
@@ -31,21 +31,21 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   const [open, setOpen] = useState<string | null>(null);
   const [includeHoMgmt, setIncludeHoMgmt] = useState(false);
   const [selected, setSelectedRaw] = useState<string[]>(keptFilter);
-  const [pickerOpen, setPickerOpen] = useState(false), [pickQ, setPickQ] = useState('');
-  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const [menu, setMenu] = useState<'branch' | 'zone' | null>(null), [pickQ, setPickQ] = useState('');
+  const filterRef = useRef<HTMLDivElement | null>(null);
   const setSelected = (next: string[]) => {
     keptFilter = next;
     try { sessionStorage.setItem(FILTER_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     setSelectedRaw(next);
   };
   useEffect(() => {
-    if (!pickerOpen) return;
-    const onDown = (e: MouseEvent) => { if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPickerOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPickerOpen(false); };
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => { if (filterRef.current && !filterRef.current.contains(e.target as Node)) setMenu(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [pickerOpen]);
+  }, [menu]);
   const hoMgmtExtra = useMemo(() => {
     const seen = new Set(page.staff.map((s) => s.id));
     return roster.allStaff.filter((s) => !seen.has(s.id) && (s.group === 'HO Support' || s.group === 'Management Level'));
@@ -74,6 +74,17 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   const allShort = roster.branches.filter((b) => roster.cover(b.id, day).short);
   const short = filtering ? allShort.filter((b) => selectedSet.has(b.id)) : allShort;
   const toggleBranch = (id: string) => setSelected(selectedSet.has(id) ? [...selectedSet].filter((x) => x !== id) : [...selectedSet, id]);
+  const zoneLeads = useMemo(() => {
+    const valid = new Set(allCards.map((b) => b.id));
+    return (page.zone_leads || []).map((z) => ({ ...z, branch_ids: z.branch_ids.filter((id) => valid.has(id)) })).filter((z) => z.branch_ids.length > 0);
+  }, [page.zone_leads, allCards]);
+  const activeZones = useMemo(() => zoneLeads.filter((z) => z.branch_ids.every((id) => selectedSet.has(id))), [zoneLeads, selectedSet]);
+  const toggleZone = (branchIds: string[]) => {
+    const allOn = branchIds.every((id) => selectedSet.has(id));
+    const next = new Set(selectedSet);
+    branchIds.forEach((id) => (allOn ? next.delete(id) : next.add(id)));
+    setSelected([...next]);
+  };
   const pickerList = useMemo(() => {
     const q = pickQ.trim().toLowerCase();
     return q ? allCards.filter((b) => `${b.name} ${branchCode(b.id)}`.toLowerCase().includes(q)) : allCards;
@@ -122,15 +133,15 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
       <div className="grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-4 lg:items-stretch">
         <section className={`${card} !rounded-2xl p-5 ${away.length > 0 ? 'lg:min-h-[300px]' : ''}`} aria-label="Branches">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5" ref={filterRef}>
               <h3 className="text-base font-semibold">Branches</h3>
-              <div className="relative" ref={pickerRef}>
-                <button type="button" aria-expanded={pickerOpen} onClick={() => setPickerOpen((v) => !v)}
+              <div className="relative">
+                <button type="button" aria-expanded={menu === 'branch'} onClick={() => setMenu((m) => (m === 'branch' ? null : 'branch'))}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold border transition cursor-pointer ${filtering ? 'bg-[#e8f2f9] text-[#23618b] border-[#2f7fb5]/40' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
                   <Filter className="w-3.5 h-3.5 shrink-0" aria-hidden />
                   {filtering ? `${selectedSet.size} ${selectedSet.size === 1 ? 'branch' : 'branches'}` : 'Filter branches'}
                 </button>
-                {pickerOpen && (
+                {menu === 'branch' && (
                   <div className="absolute left-0 mt-2 w-72 sm:w-80 rounded-2xl border border-slate-200 bg-white shadow-xl p-3 z-30 flex flex-col gap-2.5">
                     <SearchBox value={pickQ} set={setPickQ} hint="Search branch or code" />
                     <div className="flex items-center justify-between gap-2 text-xs px-0.5">
@@ -140,7 +151,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                         {filtering && <button type="button" className="font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => setSelected([])}>Clear</button>}
                       </span>
                     </div>
-                    <div className="max-h-64 overflow-y-auto custom-scrollbar divide-y divide-slate-100 -mx-1 px-1">
+                    <div className="max-h-[min(480px,65vh)] overflow-y-auto custom-scrollbar divide-y divide-slate-100 -mx-1 px-1">
                       {pickerList.map((b) => {
                         const on = selectedSet.has(b.id), cnt = (byBranch.get(b.id) || []).length;
                         return (
@@ -161,6 +172,44 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                   </div>
                 )}
               </div>
+              {zoneLeads.length > 0 && (
+                <div className="relative">
+                  <button type="button" aria-expanded={menu === 'zone'} onClick={() => setMenu((m) => (m === 'zone' ? null : 'zone'))}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold border transition cursor-pointer ${activeZones.length ? 'bg-[#e8f2f9] text-[#23618b] border-[#2f7fb5]/40' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+                    <Users className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    {activeZones.length === 1 ? activeZones[0].name : activeZones.length > 1 ? `${activeZones.length} Zone-Leads` : 'Zone-Lead'}
+                  </button>
+                  {menu === 'zone' && (
+                    <div className="absolute left-0 mt-2 w-72 sm:w-80 rounded-2xl border border-slate-200 bg-white shadow-xl p-3 z-30 flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2 text-xs px-1">
+                        <span className="font-semibold text-slate-600">Filter by Zone-Lead</span>
+                        {filtering && <button type="button" className="font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => setSelected([])}>Clear</button>}
+                      </div>
+                      <div className="max-h-[min(480px,65vh)] overflow-y-auto custom-scrollbar divide-y divide-slate-100 -mx-1 px-1">
+                        {zoneLeads.map((z) => {
+                          const allOn = z.branch_ids.every((id) => selectedSet.has(id));
+                          const someOn = !allOn && z.branch_ids.some((id) => selectedSet.has(id));
+                          return (
+                            <button key={z.id} type="button" role="checkbox" aria-checked={allOn ? true : someOn ? 'mixed' : false} onClick={() => toggleZone(z.branch_ids)}
+                              className="w-full py-2 px-2 rounded-lg flex items-center justify-between gap-2 text-left hover:bg-slate-50 cursor-pointer">
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <span className={`w-4 h-4 rounded-[5px] grid place-items-center border shrink-0 transition ${allOn ? 'bg-[#2f7fb5] border-[#2f7fb5] text-white' : someOn ? 'bg-[#e8f2f9] border-[#2f7fb5]' : 'border-slate-300 bg-white'}`}>
+                                  {allOn ? <Check className="w-3 h-3" aria-hidden /> : someOn ? <span className="w-2 h-0.5 rounded-full bg-[#2f7fb5]" aria-hidden /> : null}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-sm text-slate-800 truncate">{z.name}</span>
+                                  <span className="block text-[11px] text-slate-400 truncate">{z.branch_ids.map((id) => branchCode(id)).join(', ')}</span>
+                                </span>
+                              </span>
+                              <span className="text-xs font-figure text-slate-400 shrink-0">{z.branch_ids.length}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {filtering && (
                 <button type="button" onClick={() => setSelected([])} className="text-xs font-medium text-slate-500 hover:text-[#002f49] hover:underline cursor-pointer">Clear</button>
               )}
