@@ -9,8 +9,8 @@ import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
 import { Empty, Figure, STATUS, SearchBox, Seg, StatusTag, Stepper, card, field, muted, td, th } from './rmUi';
 
-export type WorkPeriod = 'last30' | 'month' | 'lastmonth';
-const PERIODS: Array<{ id: WorkPeriod; label: string }> = [{ id: 'last30', label: 'Last 30 days' }, { id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }];
+export type WorkPeriod = 'last30' | 'month' | 'lastmonth' | 'custom';
+const PERIODS: Array<{ id: WorkPeriod; label: string }> = [{ id: 'last30', label: 'Last 30 days' }, { id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }, { id: 'custom', label: 'Custom' }];
 const num = (n: number) => Math.round(n).toLocaleString('en-US'), one = (n: number | null | undefined) => (n == null ? '—' : n.toFixed(1));
 const dec1 = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const avgPerStaff = (r: BranchLoad): number | null => {
@@ -59,9 +59,9 @@ const LoadBar: React.FC<{ x: BranchLoad; top: number; limits: RmLimits }> = ({ x
 );
 
 export const BranchesView: React.FC<{
-  loads: BranchLoad[] | null; error: string; limits: RmLimits; target: number | null; canEdit: boolean; period: WorkPeriod; setPeriod: (p: WorkPeriod) => void; from: string; to: string; stale: boolean;
+  loads: BranchLoad[] | null; error: string; limits: RmLimits; target: number | null; canEdit: boolean; period: WorkPeriod; setPeriod: (p: WorkPeriod) => void; from: string; to: string; maxDate: string; setRange: (from: string, to: string, changed: 'from' | 'to') => void; stale: boolean;
   onSaveLimits: (l: { busy: number; free: number; min_staff: number }) => Promise<boolean>; triggerToast?: (m: string) => void;
-}> = ({ loads, error, limits, target, canEdit, period, setPeriod, from, to, stale, onSaveLimits, triggerToast }) => {
+}> = ({ loads, error, limits, target, canEdit, period, setPeriod, from, to, maxDate, setRange, stale, onSaveLimits, triggerToast }) => {
   const [q, setQ] = useState(''), [status, setStatus] = useState<LoadStatus | ''>(''), [open, setOpen] = useState<string | null>(null), [task, setTask] = useState('');
   const all = useMemo(() => loads || [], [loads]);
   const shown = useMemo(() => all.filter((x) => (!status || x.status === status) && (!q.trim() || `${x.name} ${x.id}`.toLowerCase().includes(q.trim().toLowerCase()))), [all, status, q]);
@@ -98,7 +98,15 @@ export const BranchesView: React.FC<{
         <div className="p-4 flex flex-wrap items-center gap-3">
           <SearchBox value={q} set={setQ} hint="Search branch" className="w-full sm:w-56" />
           <Seg id="period" name="Period" items={PERIODS} value={period} onChange={setPeriod} />
-          <span className={`text-xs ${muted}`}>{rangeLong(from, to)}</span>
+          {period === 'custom' ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <input type="date" aria-label="From" className={`${field} !w-auto !py-1.5 text-xs`} value={from} max={to} onChange={(e) => e.target.value && setRange(e.target.value, to, 'from')} />
+              <span className={`text-xs ${muted}`}>to</span>
+              <input type="date" aria-label="To" className={`${field} !w-auto !py-1.5 text-xs`} value={to} min={from} max={maxDate} onChange={(e) => e.target.value && setRange(from, e.target.value, 'to')} />
+            </span>
+          ) : (
+            <span className={`text-xs ${muted}`}>{rangeLong(from, to)}</span>
+          )}
           <button type="button" className={`${btnLight} sm:ml-auto`} disabled={!sorted.length} onClick={excel}><FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />Export Excel</button>
         </div>
         <div className="overflow-x-auto">
