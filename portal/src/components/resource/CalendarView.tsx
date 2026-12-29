@@ -1,7 +1,7 @@
 /** (27 Dec 2026) Calendar: one month, by branch or by staff. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { HEAD_OFFICE, branchCode, branchShort, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { usePager } from '../../utils/usePager';
 import { addDaysYmd } from '../../utils/time';
@@ -43,7 +43,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
         </div>
         <Seg id="calby" name="Show" value={by} onChange={setBy} items={[{ id: 'branch', label: 'By branch' }, { id: 'staff', label: 'By staff' }]} />
         <SearchBox value={q} set={setQ} hint={by === 'branch' ? 'Search branch' : 'Search name or ID'} className="w-full sm:w-52" />
-        {by === 'staff' && <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{page.branches.filter((b) => roster.team.has(b.id)).map((b) => <option key={b.id} value={b.id}>{branchShort(b.name)}</option>)}</select>}
+        {by === 'staff' && <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{[...page.branches].filter((b) => roster.team.has(b.id)).sort(compareBranchCode).map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>}
         <span className="flex flex-wrap gap-x-4 gap-y-1 lg:ml-auto">{legend.map(([n, c]) => <span key={n} className="flex items-center gap-1.5 text-xs text-slate-500"><i className="w-2.5 h-2.5 rounded-[4px]" style={{ background: c }} aria-hidden />{n}</span>)}</span>
       </div>
       <p className={`text-sm ${muted} -mt-1`}>{by === 'branch' ? 'The number is how many staff are planned at the branch. Choose a day to see it.' : canEdit ? 'Choose a day to add or edit a record.' : 'Letters: A annual, S sick, L late, E leave early, B booth, M market.'}</p>

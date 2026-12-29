@@ -22,6 +22,13 @@ export const isFullLeave = (l: { kind: LeaveKind }) => l.kind === 'ANNUAL' || l.
 export const branchShort = (name: string) => name.replace(/\s+Branch$/i, '');
 /** Display code for a branch ID (Operational Hall shares code 100 with Head Office). */
 export const branchCode = (id?: string | null): string => (id === OP_HALL ? '100' : String(id || '').trim());
+/** Sort branches by numeric branch code ascending (100, 101, 102, ..., 135, 801), then name. */
+export const compareBranchCode = (a: { id: string; name: string }, b: { id: string; name: string }): number => {
+  const ca = branchCode(a.id), cb = branchCode(b.id);
+  const na = Number(ca), nb = Number(cb);
+  if (Number.isFinite(na) && Number.isFinite(nb) && ca !== '' && cb !== '' && na !== nb) return na - nb;
+  return ca.localeCompare(cb, undefined, { numeric: true }) || a.name.localeCompare(b.name);
+};
 /** "Sample (105)" — short branch name with its numeric/string code in brackets. */
 export const branchLabel = (name: string, id?: string | null) => {
   const short = branchShort(name).trim();
@@ -55,7 +62,7 @@ export class Roster {
     this.allStaffById = new Map(this.allStaff.map((s) => [s.id, s]));
     this.branchById = new Map(page.branches.map((b) => [b.id, b]));
     page.staff.forEach((s) => { if (s.branch_id) this.team.set(s.branch_id, [...(this.team.get(s.branch_id) || []), s]); });
-    this.branches = page.branches.filter((b) => b.id !== HEAD_OFFICE && this.team.has(b.id));
+    this.branches = page.branches.filter((b) => b.id !== HEAD_OFFICE && this.team.has(b.id)).sort(compareBranchCode);
     page.leave.forEach((l) => this.leaves.set(l.staff_id, [...(this.leaves.get(l.staff_id) || []), l]));
     const byLine = new Map(page.lines.map((l) => [`${l.kind}|${l.id}`, l]));
     const off = new Set(page.changes.filter((c) => !c.on).map((c) => `${c.kind}|${c.id}|${c.staff_id}|${c.day}`));
