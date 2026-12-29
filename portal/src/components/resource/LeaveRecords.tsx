@@ -2,7 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
 import { importLeave, type LeaveKind, type LeaveRow } from '../../services/resourceService';
-import { LEAVE_COLUMNS, LEAVE_KINDS, branchShort, isFullLeave, leaveLabel, readLeaveRows, totalLeaveDays, type LeaveFileRow, type Roster } from '../../utils/resourcePlan';
+import { LEAVE_COLUMNS, LEAVE_KINDS, branchShort, daysBetween, isFullLeave, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type Roster } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort } from '../../utils/sort';
@@ -13,7 +13,11 @@ import { readXlsxRows } from '../../utils/xlsxRead';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
 import { Pager } from '../Pager';
 import type { LeaveDraft } from './LeaveForm';
-import { Empty, Figure, SearchBox, Seg, TONE, Tag, card, field, kindTone, td, th } from './rmUi';
+import { Empty, SearchBox, Seg, Tag, card, field, kindTone, muted, td, th } from './rmUi';
+
+const BAR_COLOR: Record<LeaveKind, string> = { ANNUAL: '#2f7fb5', SICK: '#8276c9', LATE: '#d9982b', EARLY: '#64748b' };
+const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+const fmtTick = (d: string) => SHORT_DATE.format(new Date(`${d}T00:00:00Z`));
 
 export type RecPeriod = 'month' | 'lastmonth' | 'next' | 'custom';
 const PERIODS: Array<{ id: RecPeriod; label: string }> = [{ id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }, { id: 'next', label: 'Next 30 days' }, { id: 'custom', label: 'Custom' }];
@@ -46,6 +50,56 @@ export const LeaveRecords: React.FC<{
   const days = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).reduce((a, l) => a + totalLeaveDays(l, from, to), 0);
   const times = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).length;
   const awayNow = roster.allStaff.filter((s) => (!branch || s.branch_id === branch) && roster.awayOf(s.id, page.today)).length;
+  const summary = useMemo(() => LEAVE_KINDS.map((k) => {
+    const lv = isFullLeave({ kind: k.k }), value = lv ? days(k.k) : times(k.k), count = times(k.k);
+    return { ...k, lv, value, count, unit: lv ? (value === 1 ? 'day' : 'days') : value === 1 ? 'time' : 'times', color: BAR_COLOR[k.k] };
+  }), [inPeriod, from, to]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const maxBar = Math.max(1, ...summary.map((x) => x.value));
+  const trend = useMemo(() => {
+    const allDays = daysBetween(from, to);
+    if (!allDays.length) return { buckets: [] as Array<{ key: string; label: string; tip: string; ANNUAL: number; SICK: number; LATE: number; EARLY: number; total: number }>, max: 1, hasAny: false };
+    const weekly = allDays.length > 45;
+    const step = weekly ? 7 : 1;
+    const buckets: Array<{ key: string; start: string; end: string; label: string; ANNUAL: number; SICK: number; LATE: number; EARLY: number; total: number }> = [];
+    const idxByDay = new Map<string, number>();
+    for (let i = 0; i < allDays.length; i += step) {
+      const slice = allDays.slice(i, i + step);
+      const bIdx = buckets.length;
+      slice.forEach((d) => idxByDay.set(d, bIdx));
+      buckets.push({ key: slice[0], start: slice[0], end: slice[slice.length - 1], label: fmtTick(slice[0]), ANNUAL: 0, SICK: 0, LATE: 0, EARLY: 0, total: 0 });
+    }
+    const src = kind ? inPeriod.filter((l) => l.kind === kind) : inPeriod;
+    src.forEach((l) => {
+      if (isFullLeave(l)) {
+        const s = l.start > from ? l.start : from, e = l.end < to ? l.end : to;
+        const w = l.part === 'FULL' ? 1 : 0.5;
+        daysBetween(s, e).forEach((d) => {
+          if (restDay(d)) return;
+          const bi = idxByDay.get(d);
+          if (bi != null) { buckets[bi][l.kind] += w; buckets[bi].total += w; }
+        });
+      } else if (l.start >= from && l.start <= to) {
+        const bi = idxByDay.get(l.start);
+        if (bi != null) { buckets[bi][l.kind] += 1; buckets[bi].total += 1; }
+      }
+    });
+    const max = Math.max(1, ...buckets.map((b) => b.total));
+    const hasAny = buckets.some((b) => b.total > 0);
+    return {
+      max, hasAny,
+      buckets: buckets.map((b) => {
+        const parts = LEAVE_KINDS.filter((k) => b[k.k] > 0).map((k) => `${k.short}: ${b[k.k]}`);
+        const rangeTxt = b.start === b.end ? dayLong(b.start) : rangeLong(b.start, b.end);
+        return { ...b, tip: parts.length ? `${rangeTxt} · ${parts.join(', ')}` : `${rangeTxt} · 0` };
+      }),
+    };
+  }, [inPeriod, from, to, kind]);
+  const tickSet = useMemo(() => {
+    const n = trend.buckets.length;
+    if (!n) return new Set<number>();
+    if (n <= 6) return new Set(trend.buckets.map((_, i) => i));
+    return new Set([0, Math.round((n - 1) * 0.25), Math.round((n - 1) * 0.5), Math.round((n - 1) * 0.75), n - 1]);
+  }, [trend.buckets]);
 
   const excel = () => {
     const out: XRow[] = [{ s: 1, c: ['Leave Records'] }, { s: 8, c: [rangeLong(from, to)] }, { c: [''] },
@@ -58,9 +112,77 @@ export const LeaveRecords: React.FC<{
 
   return (
     <div className="flex flex-col gap-4">
-      <div className={`grid grid-cols-2 lg:grid-cols-5 gap-3 transition-opacity ${stale ? 'opacity-60' : ''}`}>
-        {LEAVE_KINDS.map((k) => { const lv = isFullLeave({ kind: k.k }), v = lv ? days(k.k) : times(k.k); return <Figure key={k.k} text={k.label} tone={TONE[kindTone(k.k)]} value={<>{v} <span className="text-sm font-medium text-slate-500">{lv ? (v === 1 ? 'day' : 'days') : v === 1 ? 'time' : 'times'}</span></>} on={kind === k.k} onClick={() => setKind(kind === k.k ? '' : k.k)} />; })}
-        <Figure text="On leave today" value={awayNow} />
+      <div className={`grid lg:grid-cols-2 gap-4 items-stretch transition-opacity ${stale ? 'opacity-60' : ''}`}>
+        <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4 h-full`} aria-label="Leave summary graph">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold">Leave Breakdown</h3>
+              <p className={`text-xs ${muted}`}>{rangeLong(from, to)} · Click a bar to filter</p>
+            </div>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${awayNow > 0 ? 'bg-[#efedf9] text-[#5a4fa3]' : 'bg-slate-100 text-slate-600'}`}>
+              <i className="w-2 h-2 rounded-full" style={{ background: awayNow > 0 ? BAR_COLOR.SICK : '#94a3b8' }} aria-hidden />
+              On leave today: <b className="font-figure font-semibold">{awayNow}</b>
+            </span>
+          </div>
+          <div className="flex flex-col gap-2 my-auto">
+            {summary.map((x) => {
+              const on = kind === x.k;
+              const pct = x.value > 0 ? Math.max(4, (x.value / maxBar) * 100) : 0;
+              return (
+                <button key={x.k} type="button" aria-pressed={on} onClick={() => setKind(on ? '' : x.k)}
+                  className={`w-full rounded-xl px-3 py-2 text-left transition cursor-pointer grid grid-cols-[7.25rem_1fr_5.5rem] items-center gap-3 ${on ? 'bg-[#e8f2f9]/70 ring-1 ring-[#2f7fb5]/40' : 'hover:bg-slate-50'}`}>
+                  <span className="flex items-center gap-2 text-xs font-medium text-slate-700 truncate">
+                    <i className="w-2.5 h-2.5 rounded-[4px] shrink-0" style={{ background: x.color }} aria-hidden />
+                    <span className="truncate">{x.label}</span>
+                  </span>
+                  <span className="h-2.5 rounded-full bg-slate-100 overflow-hidden" aria-hidden>
+                    <i className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${pct}%`, background: x.color }} />
+                  </span>
+                  <span className="text-right whitespace-nowrap text-xs">
+                    <b className="font-figure text-sm font-semibold text-[#002f49]">{x.value}</b> <span className="text-slate-500">{x.unit}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4 h-full`} aria-label="Daily leave trend graph">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold">Daily Trend</h3>
+              <p className={`text-xs ${muted}`}>{inPeriod.length} {inPeriod.length === 1 ? 'record' : 'records'} in period</p>
+            </div>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {LEAVE_KINDS.map((k) => (
+                <span key={k.k} className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <i className="w-2 h-2 rounded-[3px]" style={{ background: BAR_COLOR[k.k] }} aria-hidden />{k.short}
+                </span>
+              ))}
+            </span>
+          </div>
+          <div className="relative flex-1 min-h-36 flex flex-col justify-end">
+            <div className="relative flex-1 min-h-28 flex items-end gap-[3px] border-b border-slate-200 px-1 pt-4">
+              {[0.5, 1].map((g) => (
+                <span key={g} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-100 flex items-center" style={{ bottom: `${g * 100}%` }}>
+                  <span className="text-[10px] font-figure text-slate-400 -mt-3.5 bg-white/80 pr-1">{trend.hasAny ? (g === 1 ? Math.ceil(trend.max) : Math.round((trend.max / 2) * 10) / 10) : ''}</span>
+                </span>
+              ))}
+              {!trend.hasAny ? (
+                <div className="w-full h-full grid place-items-center text-xs text-slate-400 pb-2">No leave, late or early records in this period</div>
+              ) : trend.buckets.map((b) => (
+                <div key={b.key} title={b.tip} className="flex-1 min-w-0 h-full flex flex-col justify-end group">
+                  <div className="w-full max-w-5 mx-auto flex flex-col-reverse rounded-t-[4px] overflow-hidden transition-opacity group-hover:opacity-80" style={{ height: `${b.total > 0 ? Math.max(6, (b.total / trend.max) * 100) : 0}%` }}>
+                    {LEAVE_KINDS.map((k) => (b[k.k] > 0 ? <span key={k.k} style={{ height: `${(b[k.k] / b.total) * 100}%`, background: BAR_COLOR[k.k] }} /> : null))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between pt-1.5 px-1 text-[10px] font-figure text-slate-400">
+              {trend.buckets.map((b, i) => (tickSet.has(i) ? <span key={b.key} className="whitespace-nowrap">{b.label}</span> : null))}
+            </div>
+          </div>
+        </section>
       </div>
       <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Leave records">
         <div className="p-4 flex flex-wrap items-center gap-3">
