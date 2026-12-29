@@ -9,9 +9,14 @@ import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
 import { Empty, Figure, STATUS, SearchBox, Seg, StatusTag, Stepper, card, field, muted, td, th } from './rmUi';
 
-export type WorkPeriod = 'last30' | 'month' | 'lastmonth';
-const PERIODS: Array<{ id: WorkPeriod; label: string }> = [{ id: 'last30', label: 'Last 30 days' }, { id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }];
+export type WorkPeriod = 'last30' | 'month' | 'lastmonth' | 'custom';
+const PERIODS: Array<{ id: WorkPeriod; label: string }> = [{ id: 'last30', label: 'Last 30 days' }, { id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }, { id: 'custom', label: 'Custom' }];
 const num = (n: number) => Math.round(n).toLocaleString('en-US'), one = (n: number | null | undefined) => (n == null ? '—' : n.toFixed(1));
+const dec1 = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+const avgPerStaff = (r: BranchLoad): number | null => {
+  const workers = r.people.filter((p) => !p.noUser).length || r.staff;
+  return workers > 0 && (r.atBranch > 0 || r.days > 0) ? Math.round((r.atBranch / workers) * 10) / 10 : null;
+};
 
 export const LimitsCard: React.FC<{ limits: RmLimits; target: number | null; loads: BranchLoad[]; canEdit: boolean; onSave: (l: { busy: number; free: number; min_staff: number }) => Promise<boolean> }> = ({ limits, target, loads, canEdit, onSave }) => {
   const [v, setV] = useState({ busy: Number(limits.busy), free: Number(limits.free), min_staff: limits.min_staff }), [busy, setBusy] = useState(false);
@@ -54,13 +59,13 @@ const LoadBar: React.FC<{ x: BranchLoad; top: number; limits: RmLimits }> = ({ x
 );
 
 export const BranchesView: React.FC<{
-  loads: BranchLoad[] | null; error: string; limits: RmLimits; target: number | null; canEdit: boolean; period: WorkPeriod; setPeriod: (p: WorkPeriod) => void; from: string; to: string; stale: boolean;
+  loads: BranchLoad[] | null; error: string; limits: RmLimits; target: number | null; canEdit: boolean; period: WorkPeriod; setPeriod: (p: WorkPeriod) => void; from: string; to: string; maxDate: string; setRange: (from: string, to: string, changed: 'from' | 'to') => void; stale: boolean;
   onSaveLimits: (l: { busy: number; free: number; min_staff: number }) => Promise<boolean>; triggerToast?: (m: string) => void;
-}> = ({ loads, error, limits, target, canEdit, period, setPeriod, from, to, stale, onSaveLimits, triggerToast }) => {
+}> = ({ loads, error, limits, target, canEdit, period, setPeriod, from, to, maxDate, setRange, stale, onSaveLimits, triggerToast }) => {
   const [q, setQ] = useState(''), [status, setStatus] = useState<LoadStatus | ''>(''), [open, setOpen] = useState<string | null>(null), [task, setTask] = useState('');
   const all = useMemo(() => loads || [], [loads]);
   const shown = useMemo(() => all.filter((x) => (!status || x.status === status) && (!q.trim() || `${x.name} ${x.id}`.toLowerCase().includes(q.trim().toLowerCase()))), [all, status, q]);
-  const { sorted, sort, toggle } = useSort(shown, { name: (x) => x.name, code: (x) => x.id, staff: (x) => x.staff, task: (x) => x.tasks[0]?.label || '', points: (x) => x.tasks[0]?.p, load: (x) => x.load, status: (x) => ['free', 'normal', 'busy'].indexOf(x.status), advice: (x) => x.advice.text }, { key: 'load', dir: 'desc' });
+  const { sorted, sort, toggle } = useSort(shown, { name: (x) => x.name, code: (x) => x.id, staff: (x) => x.staff, task: (x) => x.tasks[0]?.label || '', points: (x) => avgPerStaff(x), load: (x) => x.load, status: (x) => ['free', 'normal', 'busy'].indexOf(x.status), advice: (x) => x.advice.text }, { key: 'load', dir: 'desc' });
   const top = Math.max(Number(limits.busy) * 1.15, ...all.map((x) => x.load || 0));
   const n = (s: LoadStatus) => all.filter((x) => x.status === s).length;
   const tasks = useMemo(() => { const m = new Map<string, { k: string; label: string; p: number }>(); all.forEach((x) => x.tasks.forEach((t) => m.set(t.k, { k: t.k, label: t.label, p: (m.get(t.k)?.p || 0) + t.p }))); return [...m.values()].sort((a, b) => b.p - a.p); }, [all]);
@@ -70,11 +75,14 @@ export const BranchesView: React.FC<{
 
   const excel = () => {
     const head = (t: string): XRow[] => [{ s: 1, c: [t] }, { s: 8, c: [`${rangeLong(from, to)}. Too busy from ${limits.busy}, has time to help up to ${limits.free} KPI points per staff a day.`] }, { c: [''] }];
-    const rows: XRow[] = [...head('Branch Workload'), { s: 2, w: 10, c: ['No.', 'Branch Name', 'Branch Code', 'Staff', 'Task with Most Points', 'Points of This Task', 'All Points', 'Staff Days', 'Points per Staff a Day', 'Status', 'Recommendation'] },
-      ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: r.id, s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.tasks[0]?.p || 0, s: 20 }, { n: r.atBranch, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] }))];
+    const rows: XRow[] = [...head('Branch Workload'), { s: 2, w: 10, c: ['No.', 'Branch Name', 'Branch Code', 'Staff', 'Task with Most Points', 'All Points', 'Avg Point Per Staff', 'Staff Days', 'Avg Point A Day', 'Status', 'Recommendation'] },
+      ...sorted.map((r, i): XRow => {
+        const avg = avgPerStaff(r);
+        return { s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: r.id, s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.atBranch, s: 20 }, avg == null ? '-' : { n: avg, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] };
+      })];
     const list: XRow[] = [...head('Points by Task'), { s: 2, c: ['No.', 'Branch Name', 'Branch Code', 'Task', 'Points', 'Times'] }];
     let i = 0; sorted.forEach((r) => r.tasks.forEach((t) => list.push({ s: 12, c: [{ n: ++i, s: 20 }, r.name, { t: r.id, s: 20 }, t.label, { n: t.p, s: 20 }, { n: t.n, s: 20 }] })));
-    downloadXlsx(`Resource_Branches_${to}.xlsx`, [{ name: 'Branch Workload', rows, widths: [6, 26, 13, 8, 34, 18, 11, 11, 21, 18, 34], freeze: 4, filter: true, filterRow: 4 }, { name: 'Points by Task', rows: list, widths: [6, 26, 13, 40, 10, 9], freeze: 4, filter: true, filterRow: 4 }]);
+    downloadXlsx(`Resource_Branches_${to}.xlsx`, [{ name: 'Branch Workload', rows, widths: [6, 26, 13, 8, 34, 12, 19, 11, 17, 18, 34], freeze: 4, filter: true, filterRow: 4 }, { name: 'Points by Task', rows: list, widths: [6, 26, 13, 40, 10, 9], freeze: 4, filter: true, filterRow: 4 }]);
     triggerToast?.('Excel downloaded');
   };
 
@@ -90,7 +98,15 @@ export const BranchesView: React.FC<{
         <div className="p-4 flex flex-wrap items-center gap-3">
           <SearchBox value={q} set={setQ} hint="Search branch" className="w-full sm:w-56" />
           <Seg id="period" name="Period" items={PERIODS} value={period} onChange={setPeriod} />
-          <span className={`text-xs ${muted}`}>{rangeLong(from, to)}</span>
+          {period === 'custom' ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <input type="date" aria-label="From" className={`${field} !w-auto !py-1.5 text-xs`} value={from} max={to} onChange={(e) => e.target.value && setRange(e.target.value, to, 'from')} />
+              <span className={`text-xs ${muted}`}>to</span>
+              <input type="date" aria-label="To" className={`${field} !w-auto !py-1.5 text-xs`} value={to} min={from} max={maxDate} onChange={(e) => e.target.value && setRange(from, e.target.value, 'to')} />
+            </span>
+          ) : (
+            <span className={`text-xs ${muted}`}>{rangeLong(from, to)}</span>
+          )}
           <button type="button" className={`${btnLight} sm:ml-auto`} disabled={!sorted.length} onClick={excel}><FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />Export Excel</button>
         </div>
         <div className="overflow-x-auto">
@@ -101,8 +117,8 @@ export const BranchesView: React.FC<{
               <SortTh k="code" sort={sort} onSort={toggle} className={th} align="center">Branch Code</SortTh>
               <SortTh k="staff" sort={sort} onSort={toggle} className={th} align="center">Staff</SortTh>
               <SortTh k="task" sort={sort} onSort={toggle} className={th}>Task with most points</SortTh>
-              <SortTh k="points" sort={sort} onSort={toggle} className={th} align="center">Points</SortTh>
-              <SortTh k="load" sort={sort} onSort={toggle} className={th}>Points per staff a day</SortTh>
+              <SortTh k="points" sort={sort} onSort={toggle} className={th} align="center">Avg Point Per Staff</SortTh>
+              <SortTh k="load" sort={sort} onSort={toggle} className={th}>Avg Point A Day</SortTh>
               <SortTh k="status" sort={sort} onSort={toggle} className={th}>Status</SortTh>
               <SortTh k="advice" sort={sort} onSort={toggle} className={th}>Recommendation</SortTh>
             </tr></thead>
@@ -114,7 +130,7 @@ export const BranchesView: React.FC<{
                   <td className={`${td} text-center font-figure text-slate-600`}>{r.id || '—'}</td>
                   <td className={`${td} text-center font-figure`}>{r.staff}</td>
                   <td className={td}>{r.tasks[0]?.label || '—'}</td>
-                  <td className={`${td} text-center font-figure`}>{r.tasks[0] ? num(r.tasks[0].p) : '—'}</td>
+                  <td className={`${td} text-center font-figure`}>{dec1(avgPerStaff(r))}</td>
                   <td className={td}><LoadBar x={r} top={top} limits={limits} /></td>
                   <td className={td}><StatusTag s={r.status} /></td>
                   <td className={`${td} ${r.advice.act ? 'font-medium text-[#002f49]' : 'text-slate-400'}`}>{r.advice.text}{r.status === 'busy' && !r.advice.partner && <span className="font-normal text-slate-500"> (no free branch nearby)</span>}</td>

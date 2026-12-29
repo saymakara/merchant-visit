@@ -9,7 +9,7 @@ import type { UserRole } from '../types';
 import { seesAllBranches } from '../utils/access';
 import { Roster, branchLoads } from '../utils/resourcePlan';
 import { shareRequest, tabDataById } from '../utils/tabData';
-import { addDaysYmd, todayPP } from '../utils/time';
+import { addDaysYmd, diffDaysYmd, todayPP } from '../utils/time';
 import { ReportStatus } from './ReportStatus';
 import { BranchesView, type WorkPeriod } from './resource/BranchesView';
 import { CalendarView } from './resource/CalendarView';
@@ -39,11 +39,20 @@ const workRange = (p: WorkPeriod, today: string): Range => {
 
 // kept while the portal is open, so coming back to the page shows it at once; it is always read again in the background
 let kept: { page: RmPage; at: number } | null = null;
-const TAB_KEY = 'rm_active_tab_v1', PERIOD_KEY = 'rm_work_period_v1';
+const TAB_KEY = 'rm_active_tab_v1', PERIOD_KEY = 'rm_work_period_v1', WORK_CUSTOM_KEY = 'rm_work_custom_v1';
 const isTabId = (v: unknown): v is TabId => TABS.some((t) => t.id === v);
-const isWorkPeriod = (v: unknown): v is WorkPeriod => v === 'last30' || v === 'month' || v === 'lastmonth';
+const isWorkPeriod = (v: unknown): v is WorkPeriod => v === 'last30' || v === 'month' || v === 'lastmonth' || v === 'custom';
+const isYmd = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 let keptTab: TabId = (() => { try { const s = sessionStorage.getItem(TAB_KEY); return isTabId(s) ? s : 'today'; } catch { return 'today'; } })();
 let keptPeriod: WorkPeriod = (() => { try { const s = sessionStorage.getItem(PERIOD_KEY); return isWorkPeriod(s) ? s : 'last30'; } catch { return 'last30'; } })();
+let keptWorkCustom: Range | null = (() => {
+  try {
+    const raw = sessionStorage.getItem(WORK_CUSTOM_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    return isYmd(p?.from) && isYmd(p?.to) && p.from <= p.to && diffDaysYmd(p.from, p.to) <= 92 ? { from: p.from, to: p.to } : null;
+  } catch { return null; }
+})();
 const works = new Map<string, { work: RmWork; at: number }>();
 const readPage = (r: Range) => shareRequest(`rm|${r.from}|${r.to}`, () => fetchRmPage(r));
 const readWork = (r: Range, fresh = false) => shareRequest(`rmw|${r.from}|${r.to}|${fresh}`, async () => { const work = await fetchRmWork(r.from, r.to, fresh); const x = { work, at: Date.now() - work.age * 1000 }; works.set(`${r.from}|${r.to}`, x); return x; });
@@ -86,12 +95,29 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
 
   // KPI points: read on their own (heavier), for Branches, Planner and Setup
   const [period, setPeriodRaw] = useState<WorkPeriod>(keptPeriod);
+  const [workCustom, setWorkCustomRaw] = useState<Range | null>(keptWorkCustom);
+  const w: Range = tab === 'branches' && period === 'custom' && workCustom ? workCustom : workRange(tab === 'branches' && period !== 'custom' ? period : 'last30', today);
+  const saveWorkCustom = useCallback((r: Range) => {
+    keptWorkCustom = r;
+    try { sessionStorage.setItem(WORK_CUSTOM_KEY, JSON.stringify(r)); } catch { /* ignore */ }
+    setWorkCustomRaw(r);
+  }, []);
   const setPeriod = useCallback((p: WorkPeriod) => {
+    if (p === 'custom' && !keptWorkCustom) saveWorkCustom(w);
     keptPeriod = p;
     try { sessionStorage.setItem(PERIOD_KEY, p); } catch { /* ignore */ }
     setPeriodRaw(p);
-  }, []);
-  const w = workRange(tab === 'branches' ? period : 'last30', today), workKey = `${w.from}|${w.to}`, wantsWork = tab === 'branches' || tab === 'planner' || tab === 'setup', wseq = useRef(0);
+  }, [saveWorkCustom, w]);
+  const setWorkCustomRange = useCallback((from: string, to: string, changed: 'from' | 'to') => {
+    let f = from, t = to > today ? today : to;
+    if (f > t) { if (changed === 'from') t = f > today ? today : f; else f = t; if (f > t) f = t; }
+    if (diffDaysYmd(f, t) > 92) {
+      if (changed === 'from') { t = addDaysYmd(f, 92); if (t > today) t = today; }
+      else f = addDaysYmd(t, -92);
+    }
+    saveWorkCustom({ from: f, to: t });
+  }, [today, saveWorkCustom]);
+  const workKey = `${w.from}|${w.to}`, wantsWork = tab === 'branches' || tab === 'planner' || tab === 'setup', wseq = useRef(0);
   const [work, setWork] = useState<{ key: string; work: RmWork; at: number } | null>(() => { const had = works.get(workKey); return had ? { key: workKey, ...had } : null; });
   const [workErr, setWorkErr] = useState(''), [workBusy, setWorkBusy] = useState(false);
   const loadWork = useCallback(async (fresh: boolean) => {
@@ -148,7 +174,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
       ) : (
         <>
           {tab === 'today' && <TodayView roster={roster} day={theDay} setDay={setDayRaw} onRecord={setDraft} />}
-          {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
+          {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} maxDate={today} setRange={setWorkCustomRange} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'planner' && <PlannerView roster={roster} loads={loads} onOpenPlan={onOpenPlan} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
           {tab === 'records' && <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast} />}
