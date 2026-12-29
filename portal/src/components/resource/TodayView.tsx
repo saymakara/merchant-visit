@@ -12,6 +12,7 @@ import { Empty, TONE, Tag, card, muted, type Tone } from './rmUi';
 type Place = 'branch' | 'booth' | 'market' | 'leave';
 interface Person { s: RmStaff; place: Place; line?: RmLine; leave?: LeaveRow; other: LeaveRow[] }
 const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
+const PLACE_LABEL: Record<Exclude<Place, 'branch'>, string> = { booth: 'Booth', market: 'Market', leave: 'Leave' };
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
 const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'Daily Operations');
 const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${l.time ? `, ${l.time}` : ''}`;
@@ -92,12 +93,13 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is available for daily operations." /></div> : (
               <ul className="divide-y divide-slate-100 -my-2 flex-1 min-h-0 max-lg:max-h-[560px] overflow-y-auto custom-scrollbar">
                 {away.map((p, i) => (
-                  <li key={p.s.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <li key={p.s.id} className="py-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.15fr)] items-center gap-3 pr-1">
                     <span className="flex items-center gap-2.5 min-w-0">
                       <span className="w-5 text-right font-figure text-xs text-slate-400 shrink-0">{i + 1}</span>
                       <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
                     </span>
-                    <span className="flex flex-col items-end gap-1 min-w-0 shrink-0"><Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag></span>
+                    <span className="justify-self-center"><Tag tone={p.place as Tone}>{PLACE_LABEL[p.place as Exclude<Place, 'branch'>]}</Tag></span>
+                    <span className="text-right text-xs font-medium text-slate-700 leading-snug whitespace-normal break-words">{why(p)}</span>
                   </li>
                 ))}
               </ul>
