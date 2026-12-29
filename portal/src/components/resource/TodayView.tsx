@@ -100,15 +100,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             <h2 className="text-xl font-semibold tracking-tight">{day === page.today ? 'Today' : DAY.format(new Date(`${day}T00:00:00Z`))}</h2>
             <p className={`text-sm ${muted}`}>{day === page.today ? `${DAY.format(new Date(`${day}T00:00:00Z`))}, ` : ''}{dayLong(day)}{rest && rest !== 'Weekend' ? `, ${rest}` : ''}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {hoMgmtExtra.length > 0 && (
-              <button type="button" aria-pressed={includeHoMgmt} onClick={() => setIncludeHoMgmt((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${includeHoMgmt ? 'bg-[#e8f2f9] text-[#23618b] border-[#2f7fb5]/40' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                title="Click to include or exclude HO Support and Management Level">
-                {includeHoMgmt ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden /> : <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" aria-hidden />}
-                HO Support &amp; Mgmt{includeHoMgmt ? ` (+${hoMgmtExtra.length})` : ''}
-              </button>
-            )}
+          <div className="flex items-center gap-2">
             {day !== page.today && <button type="button" className={btnLight} onClick={() => setDay(page.today)}>Today</button>}
             <button type="button" className={step} aria-label="Day before" disabled={day <= page.from} onClick={() => setDay(addDaysYmd(day, -1))}><ChevronLeft className="w-4 h-4" /></button>
             <button type="button" className={step} aria-label="Next day" disabled={day >= page.to} onClick={() => setDay(addDaysYmd(day, 1))}><ChevronRight className="w-4 h-4" /></button>
@@ -209,6 +201,14 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                     </div>
                   )}
                 </div>
+              )}
+              {hoMgmtExtra.length > 0 && (
+                <button type="button" aria-pressed={includeHoMgmt} onClick={() => setIncludeHoMgmt((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${includeHoMgmt ? 'bg-[#e8f2f9] text-[#23618b] border-[#2f7fb5]/40' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                  title="Click to include or exclude HO Support and Management Level">
+                  {includeHoMgmt ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden /> : <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" aria-hidden />}
+                  HO Support &amp; Mgmt{includeHoMgmt ? ` (+${hoMgmtExtra.length})` : ''}
+                </button>
               )}
               {filtering && (
                 <button type="button" onClick={() => setSelected([])} className="text-xs font-medium text-slate-500 hover:text-[#002f49] hover:underline cursor-pointer">Clear</button>
