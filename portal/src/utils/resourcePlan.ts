@@ -1,8 +1,8 @@
 /**
  * (27 Dec 2026) Resource Management: the rules of the page, without any drawing.
  *   At the branch  : not on leave that day (a half day counts as away) and not in a booth or market team. It is the plan, not proof of presence.
- *   Workload       : KPI points per staff a day at the branch (KPI Settings). Counted days are Monday to Friday without public holidays, plus any
- *                    other day the person worked. Leave days and booth or market days are left out, with their points; a submitted booth counts as a booth day even without a plan.
+ *   Workload       : KPI points per staff a day across all actions (branch, booth, and market work). Counted days are Monday to Friday without public holidays, plus any
+ *                    other day the person worked. Full leave days without work are left out; half-day leave counts as 0.5 day.
  *   Advice         : first a nearby branch that has time and can spare one person; only then one more person.
  */
 import type { LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
@@ -93,20 +93,19 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 export function branchLoads(r: Roster, work: RmWork, from: string, to: string): BranchLoad[] {
   const { limits } = r.page, period = daysBetween(from, to);
   const byDay = new Map(work.days.map(([s, d, n]) => [`${s}|${d}`, Number(n)]));
-  const booth = new Set(work.booth.map(([s, d]) => `${s}|${d}`)), byTask = new Map<string, Array<[string, number, number]>>();
+  const byTask = new Map<string, Array<[string, number, number]>>();
   work.tasks.forEach(([s, k, p, n]) => byTask.set(s, [...(byTask.get(s) || []), [k, Number(p), Number(n)]]));
   const rows = r.branches.map((b): BranchLoad => {
     const team = r.team.get(b.id) || [], sum = new Map<string, { p: number; n: number }>();
     const people = team.map((s) => {
-      let days = 0, atBranch = 0, points = 0;
-      (byTask.get(s.id) || []).forEach(([k, p, n]) => { const had = sum.get(k); sum.set(k, { p: (had?.p || 0) + p, n: (had?.n || 0) + n }); points += p; });
+      let days = 0, atBranch = 0;
+      (byTask.get(s.id) || []).forEach(([k, p, n]) => { const had = sum.get(k); sum.set(k, { p: (had?.p || 0) + p, n: (had?.n || 0) + n }); });
       if (!s.no_user) period.forEach((d) => {
-        if (r.shiftOf(s.id, d) || booth.has(`${s.id}|${d}`)) return;
         const n = byDay.get(`${s.id}|${d}`) || 0, away = r.awayOf(s.id, d);
         atBranch += n;
         days += away ? (away.part === 'FULL' ? (n ? 1 : 0) : 0.5) : n || !restDay(d) ? 1 : 0;
       });
-      return { id: s.id, name: s.name, points: round1(points), days, atBranch, load: days > 0 ? round1(atBranch / days) : null, noUser: s.no_user };
+      return { id: s.id, name: s.name, points: round1(atBranch), days, atBranch, load: days > 0 ? round1(atBranch / days) : null, noUser: s.no_user };
     });
     const days = people.reduce((a, p) => a + p.days, 0), atBranch = people.reduce((a, p) => a + p.atBranch, 0);
     const load = days >= MIN_DAYS ? round1(atBranch / days) : null;
