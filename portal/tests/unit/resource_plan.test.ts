@@ -38,9 +38,9 @@ ok(g('A').advice.text === 'Add 1 staff' && g('B').advice.text === 'Can help anot
 L = branchLoads(new Roster(page({ limits: { busy: 18, free: 12, min_staff: 3 } })), w, '2026-11-30', '2026-12-04');
 ok(g('A').advice.text === 'Add 1 staff' && g('B').advice.text === 'Keep: only 3 staff', 'a branch at its fewest staff gives nobody');
 L = branchLoads(new Roster(page({ leave: [lv('A-1', 'ANNUAL', '2026-11-30', '2026-12-04')], lines: [{ ...booth, start: '2026-12-01', end: '2026-12-02', staff_ids: ['A-2'] }] })), { ...w, days: w.days.filter(([s]) => s !== 'A-1') }, '2026-11-30', '2026-12-04');
-ok(g('A').days === 8 && g('A').atBranch === 160 && g('A').load === 20, 'leave and booth days are left out with their tasks', g('A'));
+ok(g('A').days === 10 && g('A').atBranch === 200 && g('A').load === 20, 'leave days are left out while booth and market work count', g('A'));
 L = branchLoads(r, { ...w, booth: [['A-1', '2026-12-01'], ['A-1', '2026-12-02']] }, '2026-11-30', '2026-12-04');
-ok(g('A').days === 13 && g('A').atBranch === 260 && g('A').load === 20, 'a submitted booth without a plan is left out too', g('A'));
+ok(g('A').days === 15 && g('A').atBranch === 300 && g('A').load === 20, 'submitted booth days count toward branch workload too', g('A'));
 L = branchLoads(r, { ...w, days: [...w.days, ['A-1', '2026-12-05', 6]] }, '2026-11-30', '2026-12-06');
 ok(g('A').days === 16 && g('B').days === 15, 'a worked Saturday counts, a free one does not');
 L = branchLoads(r, { age: 0, days: [], tasks: [], names: {}, booth: [] }, '2026-12-05', '2026-12-06');

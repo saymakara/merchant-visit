@@ -20,7 +20,7 @@ export const LimitsCard: React.FC<{ limits: RmLimits; target: number | null; loa
   const changed = v.busy !== Number(limits.busy) || v.free !== Number(limits.free) || v.min_staff !== limits.min_staff;
   const row = 'flex items-center justify-between gap-3';
   return (
-    <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Limits">
+    <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4 h-full`} aria-label="Limits">
       <div><h3 className="text-base font-semibold">Limits</h3><p className={`text-sm ${muted}`}>KPI points per staff a day{target ? `. The target is ${Number(target)}.` : ''}</p></div>
       <div className={row}><span className="text-sm">Too busy, from</span><Stepper name="Too busy" value={v.busy} min={v.free + 0.5} max={200} step={0.5} disabled={!canEdit} set={(busyAt) => setV({ ...v, busy: busyAt })} /></div>
       <div className={row}><span className="text-sm">Has time to help, up to</span><Stepper name="Has time to help" value={v.free} min={0} max={v.busy - 0.5} step={0.5} disabled={!canEdit} set={(free) => setV({ ...v, free })} /></div>
@@ -71,7 +71,7 @@ export const BranchesView: React.FC<{
   const excel = () => {
     const head = (t: string): XRow[] => [{ s: 1, c: [t] }, { s: 8, c: [`${rangeLong(from, to)}. Too busy from ${limits.busy}, has time to help up to ${limits.free} KPI points per staff a day.`] }, { c: [''] }];
     const rows: XRow[] = [...head('Branch Workload'), { s: 2, w: 10, c: ['No.', 'Branch Name', 'Branch Code', 'Staff', 'Task with Most Points', 'Points of This Task', 'All Points', 'Staff Days', 'Points per Staff a Day', 'Status', 'Recommendation'] },
-      ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: r.id, s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.tasks[0]?.p || 0, s: 20 }, { n: r.total, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] }))];
+      ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: r.id, s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.tasks[0]?.p || 0, s: 20 }, { n: r.atBranch, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] }))];
     const list: XRow[] = [...head('Points by Task'), { s: 2, c: ['No.', 'Branch Name', 'Branch Code', 'Task', 'Points', 'Times'] }];
     let i = 0; sorted.forEach((r) => r.tasks.forEach((t) => list.push({ s: 12, c: [{ n: ++i, s: 20 }, r.name, { t: r.id, s: 20 }, t.label, { n: t.p, s: 20 }, { n: t.n, s: 20 }] })));
     downloadXlsx(`Resource_Branches_${to}.xlsx`, [{ name: 'Branch Workload', rows, widths: [6, 26, 13, 8, 34, 18, 11, 11, 21, 18, 34], freeze: 4, filter: true, filterRow: 4 }, { name: 'Points by Task', rows: list, widths: [6, 26, 13, 40, 10, 9], freeze: 4, filter: true, filterRow: 4 }]);
@@ -125,8 +125,8 @@ export const BranchesView: React.FC<{
           {!sorted.length && <Empty title="No branch found" text={status || q ? 'Change the search or the status.' : 'No branch has staff yet.'} />}
         </div>
       </section>
-      <div className="grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-4 items-start">
-        <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Which branch earns most from this task">
+      <div className="grid lg:grid-cols-2 gap-4 items-stretch">
+        <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4 h-full`} aria-label="Which branch earns most from this task">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-base font-semibold">Which branch earns most from this task?</h3>
             <select className={`${field} !w-auto max-w-full`} value={chosen} onChange={(e) => setTask(e.target.value)} aria-label="Task">{tasks.map((t) => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
@@ -154,7 +154,7 @@ export const BranchesView: React.FC<{
                   {partner?.advice.after != null && <span className="flex items-center gap-2"><span className="flex-1 truncate">{branchShort(partner.name)}</span><b className="font-figure">{one(partner.load)}</b><ArrowRight className="w-3.5 h-3.5 text-slate-400" aria-label="to" /><b className="font-figure text-[#14705a]">{one(partner.advice.after)}</b></span>}
                 </div>
               )}
-              <p className="text-xs text-slate-500">{num(x.atBranch)} points in {num(x.days)} staff days. Leave, booth and market days are left out.</p>
+              <p className="text-xs text-slate-500">{num(x.atBranch)} points in {num(x.days)} staff days. Includes branch, booth and market work. Leave days are left out.</p>
             </div>
             <div className="rounded-2xl bg-white border border-slate-200 p-4">
               <h3 className="text-sm font-semibold text-slate-800 mb-1">Staff</h3>
