@@ -246,7 +246,7 @@ export const STATIC_SUBCATEGORY_DEFS: ReadonlyArray<{
   { code: 'SB_MAINT', category: 'Sound Box', defaultLabel: 'Sound Box Operational Support', unit: 'visits', getCount: (r) => r.sbMaint || 0 },
   { code: 'SB_OP_INSPECT', category: 'Sound Box', defaultLabel: 'SB Inspection', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_INSPECT']) || 0 },
   { code: 'SB_OP_TRAIN', category: 'Sound Box', defaultLabel: 'SB Refresh Training', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_TRAIN']) || 0 },
-  { code: 'SB_OP_BATTERY', category: 'Sound Box', defaultLabel: 'Battery Replacement', unit: 'batteries', getCount: (r) => Number(r.extra?.['SB_OP_BATTERY']) || 0 },
+  { code: 'SB_OP_BATTERY', category: 'Sound Box', defaultLabel: 'SB Battery Replacement', unit: 'batteries', getCount: (r) => Number(r.extra?.['SB_OP_BATTERY']) || 0 },
   { code: 'SB_OP_ADD_MAT', category: 'Sound Box', defaultLabel: 'Add Material', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_ADD_MAT']) || 0 },
   { code: 'SB_OP_RET_MAT', category: 'Sound Box', defaultLabel: 'Returns Material', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_RET_MAT']) || 0 },
   { code: 'SB_OP_OTHERS', category: 'Sound Box', defaultLabel: 'Others (SB Support)', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_OTHERS']) || 0 },
