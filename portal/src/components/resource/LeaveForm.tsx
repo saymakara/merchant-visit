@@ -23,7 +23,7 @@ export const LeaveForm: React.FC<{ roster: Roster; draft: LeaveDraft; onClose: (
   const [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [error, setError] = useState('');
 
   const leave = isFullLeave({ kind }), last = leave ? end : start, oneDay = start === last;
-  const names = useMemo(() => [...new Set([...roster.page.leave.map((l) => l.approved_by), ...roster.page.staff.map((s) => s.supervisor || '')].filter(Boolean))].sort(), [roster]);
+  const reasons = useMemo(() => [...new Set(roster.page.leave.map((l) => l.approved_by).filter(Boolean))].sort(), [roster]);
   const check = useMemo(() => leaveCheck(roster, ids, { kind, start, end: last }), [roster, ids, kind, start, last]);
   const warn = [...check.short.map((x) => `${x}.`), ...check.shifts.map((x) => `${x} is planned on these dates.`)];
   const ready = ids.length > 0 && start && last && last >= start && by.trim();
@@ -70,9 +70,9 @@ export const LeaveForm: React.FC<{ roster: Roster; draft: LeaveDraft; onClose: (
             <label className={label}>{kind === 'LATE' ? 'Arrives at' : 'Leaves at'}<input type="time" className={field} value={time} onChange={(e) => setTime(e.target.value)} /></label>
           </div>
         )}
-        <label className={label}>Approved by<input className={field} list="rm-approvers" value={by} maxLength={120} onChange={(e) => setBy(e.target.value)} placeholder="Supervisor or manager" /></label>
-        <datalist id="rm-approvers">{names.map((n) => <option key={n} value={n} />)}</datalist>
-        <label className={label}><span>Note <span className="font-normal text-slate-400">(optional, Viewers cannot see it)</span></span><input className={field} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
+        <label className={label}>Reason<input className={field} list="rm-reasons" value={by} maxLength={120} onChange={(e) => setBy(e.target.value)} placeholder="Enter reason" /></label>
+        <datalist id="rm-reasons">{reasons.map((n) => <option key={n} value={n} />)}</datalist>
+        <label className={label}><span>Remark <span className="font-normal text-slate-400">(optional, Viewers cannot see it)</span></span><input className={field} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
         {ids.length > 0 && start && last >= start && (
           <div className={`flex gap-2.5 rounded-xl px-3.5 py-3 text-sm ${warn.length ? 'bg-[#fbf2e0] text-[#7a520b]' : 'bg-[#e5f5f0] text-[#14604e]'}`} role="status">
             {warn.length ? <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> : <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />}
