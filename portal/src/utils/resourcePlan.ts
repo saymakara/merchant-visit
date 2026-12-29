@@ -19,6 +19,12 @@ export const LEAVE_PARTS: Array<{ k: LeavePart; label: string }> = [{ k: 'FULL',
 export const isFullLeave = (l: { kind: LeaveKind }) => l.kind === 'ANNUAL' || l.kind === 'SICK';
 /** "Sample Branch" without the word Branch at the end, to save room in lists. */
 export const branchShort = (name: string) => name.replace(/\s+Branch$/i, '');
+/** "Sample (105)" — short branch name with its numeric/string code in brackets. */
+export const branchLabel = (name: string, id?: string | null) => {
+  const short = branchShort(name).trim();
+  const code = String(id || '').trim();
+  return code && short && !short.includes(`(${code})`) ? `${short} (${code})` : short;
+};
 
 const isWeekend = (day: string) => { const w = new Date(`${day}T00:00:00Z`).getUTCDay(); return w === 0 || w === 6; };
 /** Why a day is not a normal working day ('' = it is one). */
