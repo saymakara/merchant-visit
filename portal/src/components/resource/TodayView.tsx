@@ -11,9 +11,9 @@ import { Empty, TONE, Tag, card, muted, type Tone } from './rmUi';
 
 type Place = 'branch' | 'booth' | 'market' | 'leave';
 interface Person { s: RmStaff; place: Place; line?: RmLine; leave?: LeaveRow; other: LeaveRow[] }
-const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'At their branch' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
+const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
-const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'At the branch');
+const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'Daily Operations');
 const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${l.time ? `, ${l.time}` : ''}`;
 
 export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: string) => void; onRecord: (d: LeaveDraft) => void }> = ({ roster, day, setDay, onRecord }) => {
@@ -49,7 +49,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         </div>
         {rest ? <p className="text-sm text-slate-600 rounded-2xl bg-slate-50 px-4 py-3">{rest === 'Weekend' ? 'Weekend' : 'Public holiday'}: branch staff are not counted. Booth, market and leave are still shown.</p> : (
           <div className="flex flex-col gap-4">
-            <p className="flex items-baseline gap-2.5"><span className="font-figure text-5xl sm:text-6xl font-semibold tracking-tight leading-none">{count('branch')}</span><span className="text-base text-slate-500">of {people.length} staff are planned at their branch</span></p>
+            <p className="flex items-baseline gap-2.5"><span className="font-figure text-5xl sm:text-6xl font-semibold tracking-tight leading-none">{count('branch')}</span><span className="text-base text-slate-500">of {people.length} staff available for daily operations</span></p>
             <div className="flex h-3.5 gap-[3px]" role="img" aria-label={PLACES.map((x) => `${x.label} ${count(x.id)}`).join(', ')}>
               {PLACES.map((x) => (count(x.id) ? <i key={x.id} className="h-full rounded-full transition-[width] duration-300" style={{ width: `${(count(x.id) / total) * 100}%`, minWidth: 14, background: TONE[x.id] }} /> : null))}
             </div>
@@ -89,7 +89,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
               <h3 className="text-base font-semibold">Away, late or leaving early</h3>
               {away.length > 0 && <span className={`text-sm font-figure ${muted}`}>{away.length} staff</span>}
             </div>
-            {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is planned at their branch." /></div> : (
+            {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is available for daily operations." /></div> : (
               <ul className="divide-y divide-slate-100 -my-2 flex-1 min-h-0 max-lg:max-h-[560px] overflow-y-auto custom-scrollbar">
                 {away.map((p, i) => (
                   <li key={p.s.id} className="py-2.5 flex items-center justify-between gap-3">
