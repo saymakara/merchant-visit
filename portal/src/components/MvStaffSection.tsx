@@ -102,7 +102,7 @@ export const MvStaffSection: React.FC<{
       if (region === 'Special Shift' && !isSS) return false;
       if (region === 'Phnom Penh' && isSS) return false;
       if (!qq) return true;
-      const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' team lead' : '');
+      const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' zone-lead' : '');
       return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${kpiRole} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
     });
   }, [all, q, region, showRemoved, branchName, levelOf, teamLeadOf]);
@@ -163,7 +163,7 @@ export const MvStaffSection: React.FC<{
     const tag = region === 'ALL' ? '' : `-${region.toLowerCase().replace(/\s+/g, '-')}`;
     const headers = [
       'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch',
-      'KPI Role', 'Team Lead', 'Access', 'Portal Sign-In', 'Status',
+      'KPI Role', 'Zone-Lead', 'Access', 'Portal Sign-In', 'Status',
     ];
     const rows = sorted.map((s, idx) => {
       const branchLabel = branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '';

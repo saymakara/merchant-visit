@@ -249,7 +249,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const exportExcel = () => {
     if (!data) return;
-    const scope = [zoneLead && `Team-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
+    const scope = [zoneLead && `Zone-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
     const head = (title: string, _n: number): XRow[] => [
       { s: 14, c: [DEPT] }, { s: 1, c: [title] },
       { s: 8, c: [`${rangeLong(period.from, period.to)} · compared with ${period.vs} · ${scope}`] }, { c: [] },
@@ -281,7 +281,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     br.push({ s: 5, w: 14, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
     sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 11, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
     // By Staff
-    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Team-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
+    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Zone-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
     staffRows.forEach((s, i) => {
       st.push({ s: 12, w: 15, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.zone_lead || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
     });
@@ -395,9 +395,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               </label>
             </div>
           )}
-          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Team-Lead
+          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Zone-Lead
             <select value={zoneLead} onChange={(e) => { setZoneLead(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
-              <option value="">All Team-Leads</option>
+              <option value="">All Zone-Leads</option>
               {lists.zoneLeads.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
@@ -567,7 +567,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="p-3">
               <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 max-w-sm`}>
                 <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or Team-Lead" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or Zone-Lead" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
               </label>
             </div>
             <div className="overflow-x-auto">

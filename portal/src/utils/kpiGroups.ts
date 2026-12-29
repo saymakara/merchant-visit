@@ -20,10 +20,10 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Team-Lead', 'Other', 'Back Office'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Zone-Lead', 'Other', 'Back Office'];
 
 const displayCategory = (r: { code: string; category: string }): string =>
-  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Team-Lead' : r.category;
+  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Zone-Lead' : r.category;
 
 const catRank = (r: { code: string; category: string }): number => {
   const i = CATEGORY_ORDER.indexOf(displayCategory(r));

@@ -61,9 +61,9 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
   Other: { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Layers },
 };
 
-/** (26 Dec 2026) Team-Lead tasks are stored as category Other and shown under their own name. */
+/** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
 const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
-const ruleLabel = (r: { code: string; category: string }) => (isHoTaskCode(r.code) ? 'Back Office' : isTeamLeadTaskCode(r.code) ? 'Team-Lead' : r.category);
+const ruleLabel = (r: { code: string; category: string }) => (isHoTaskCode(r.code) ? 'Back Office' : isTeamLeadTaskCode(r.code) ? 'Zone-Lead' : r.category);
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
 const mvCodeOf = (activity: string): string =>
@@ -958,7 +958,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap`} role="tablist" aria-label="KPI category filter">
               {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'LEAD', 'SUPPORT'] as const).map((c) => {
                 const active = catFilter === c;
-                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? 'HO Support' : c === 'LEAD' ? 'Team-Lead' : c;
+                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? 'HO Support' : c === 'LEAD' ? 'Zone-Lead' : c;
                 return (
                   <button
                     key={c}

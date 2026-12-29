@@ -1186,7 +1186,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && b.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && b.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && b.boothTasks === 0) return false;
-      if (categoryFilter === 'Team-Lead' && b.tlTasks === 0) return false;
+      if (categoryFilter === 'Zone-Lead' && b.tlTasks === 0) return false;
       if (!matchBranchQuery(q, b.branchId, b.branchName)) return false;
       return true;
     });
@@ -1302,7 +1302,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && s.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && s.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && s.boothTasks === 0) return false;
-      if (categoryFilter === 'Team-Lead' && s.tlTasks === 0) return false;
+      if (categoryFilter === 'Zone-Lead' && s.tlTasks === 0) return false;
       if (!matchStaffQuery(q, s)) return false;
       return true;
     });
@@ -2177,7 +2177,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && pts.ccTasks === 0) return;
       if (categoryFilter === 'Merchant Visit' && pts.mvTasks === 0) return;
       if (categoryFilter === 'Booth Event' && pts.boothTasks === 0) return;
-      if (categoryFilter === 'Team-Lead' && pts.tlTasks === 0) return;
+      if (categoryFilter === 'Zone-Lead' && pts.tlTasks === 0) return;
       actualPoints += pts.totalPoints;
     });
     actualPoints = Math.round(actualPoints * 10) / 10;
@@ -3549,7 +3549,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       { id: 'all', label: 'All', count: allLvlCount, dotCls: 'bg-[#004e75]' },
       { id: 'field', label: 'Field Officers', count: fldLvlCount, dotCls: 'bg-emerald-500', title: 'Frontline branch field officers' },
       { id: 'ho_support', label: 'HO Support', count: hoLvlCount, dotCls: 'bg-teal-500', title: 'Head Office support staff (set in Staff Directory)' },
-      { id: 'team_lead', label: 'Team Lead', count: tlLvlCount, dotCls: 'bg-sky-600', title: 'Active Team Leads overseeing branch KPIs' },
+      { id: 'team_lead', label: 'Zone-Lead', count: tlLvlCount, dotCls: 'bg-sky-600', title: 'Active Zone-Leads overseeing branch KPIs' },
       { id: 'management', label: 'Management', count: mgtLvlCount, dotCls: 'bg-slate-500', title: 'Management level staff exempt from field KPI targets' },
     ];
     return allTabs.filter((t) => {
@@ -4945,7 +4945,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           onChange={handleCategoryChange}
                           items={([
                             { id: 'ALL' as const, label: 'All', catStyle: null, count: subCategoryBreakdown.length },
-                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event', 'Team-Lead', 'Back Office'] as KpiViewCategory[]).map((cat) => {
+                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event', 'Zone-Lead', 'Back Office'] as KpiViewCategory[]).map((cat) => {
                               const pool = cat === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
                               return {
                                 id: cat,
