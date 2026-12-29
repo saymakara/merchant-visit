@@ -41,6 +41,8 @@ export function daysBetween(from: string, to: string): string[] {
 /** Who is where on each day, from the page's data. */
 export class Roster {
   readonly staffById: Map<string, RmStaff>;
+  readonly allStaff: RmStaff[];                                 // every active staff member (incl. Special Shift & Management Level) for Leave Records
+  readonly allStaffById: Map<string, RmStaff>;
   readonly team = new Map<string, RmStaff[]>();                 // branch -> its people
   readonly branches: RmBranch[];                                // branches with staff, without Head Office
   readonly branchById: Map<string, RmBranch>;
@@ -49,6 +51,8 @@ export class Roster {
 
   constructor(readonly page: RmPage) {
     this.staffById = new Map(page.staff.map((s) => [s.id, s]));
+    this.allStaff = page.all_staff?.length ? page.all_staff : page.staff;
+    this.allStaffById = new Map(this.allStaff.map((s) => [s.id, s]));
     this.branchById = new Map(page.branches.map((b) => [b.id, b]));
     page.staff.forEach((s) => { if (s.branch_id) this.team.set(s.branch_id, [...(this.team.get(s.branch_id) || []), s]); });
     this.branches = page.branches.filter((b) => b.id !== HEAD_OFFICE && this.team.has(b.id));

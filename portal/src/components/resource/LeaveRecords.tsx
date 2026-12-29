@@ -30,8 +30,14 @@ export const LeaveRecords: React.FC<{
 }> = ({ roster, period, setPeriod, from, to, setRange, stale, onRecord, onSaved, triggerToast }) => {
   const { page } = roster, edit = page.can_edit;
   const [q, setQ] = useState(''), [kind, setKind] = useState<LeaveKind | ''>(''), [branch, setBranch] = useState(''), [upload, setUpload] = useState(false);
-  const branchOf = (l: LeaveRow) => roster.staffById.get(l.staff_id)?.branch_id || '';
-  const place = (l: LeaveRow) => branchShort(roster.branchById.get(branchOf(l))?.name || (roster.staffById.has(l.staff_id) ? 'No branch' : 'Not in the list now'));
+  const branchOf = (l: LeaveRow) => roster.allStaffById.get(l.staff_id)?.branch_id || '';
+  const place = (l: LeaveRow) => {
+    const s = roster.allStaffById.get(l.staff_id);
+    if (!s) return 'Not in the list now';
+    if (s.group === 'Special Shift') return 'Special Shift';
+    const b = branchShort(roster.branchById.get(s.branch_id || '')?.name || 'No branch');
+    return s.group ? `${b} · ${s.group}` : b;
+  };
   const inPeriod = useMemo(() => page.leave.filter((l) => l.start <= to && l.end >= from && (!branch || branchOf(l) === branch)), [page, from, to, branch]);   // eslint-disable-line react-hooks/exhaustive-deps
   const t = q.trim().toLowerCase();
   const rows = useMemo(() => inPeriod.filter((l) => (!kind || l.kind === kind) && (!t || `${l.staff_name} ${l.staff_id} ${place(l)} ${l.approved_by}`.toLowerCase().includes(t))), [inPeriod, kind, t]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,7 +45,7 @@ export const LeaveRecords: React.FC<{
   const pg = usePager(sorted.length, [from, to, branch, kind, t]);
   const days = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).reduce((a, l) => a + totalLeaveDays(l, from, to), 0);
   const times = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).length;
-  const awayNow = page.staff.filter((s) => (!branch || s.branch_id === branch) && roster.awayOf(s.id, page.today)).length;
+  const awayNow = roster.allStaff.filter((s) => (!branch || s.branch_id === branch) && roster.awayOf(s.id, page.today)).length;
 
   const excel = () => {
     const out: XRow[] = [{ s: 1, c: ['Leave Records'] }, { s: 8, c: [rangeLong(from, to)] }, { c: [''] },
@@ -115,7 +121,7 @@ const UploadDialog: React.FC<{ roster: Roster; onClose: () => void; onSaved: (te
       const r = readLeaveRows(/\.xlsx$/i.test(file.name) ? await readXlsxRows(file) : parseCsv(await file.text()));
       if (!r.length) throw new Error('The file has no records.');
       if (r.length > 500) throw new Error(`The file has ${r.length} rows. Please upload up to 500 at once.`);
-      setRows(r.map((x) => (x.data && !roster.staffById.has(x.staff_id) ? { ...x, data: null, problem: 'Staff ID is not in the staff list' } : x)));
+      setRows(r.map((x) => (x.data && !roster.allStaffById.has(x.staff_id) ? { ...x, data: null, problem: 'Staff ID is not in the staff list' } : x)));
     } catch (e: any) { setError(String(e?.message || e)); }
   };
   const save = async () => {
