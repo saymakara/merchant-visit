@@ -96,6 +96,7 @@ export const BranchesView: React.FC<{
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead><tr>
+              <th className={`${th} w-12 text-center`}>No.</th>
               <SortTh k="name" sort={sort} onSort={toggle} className={th}>Branch Name</SortTh>
               <SortTh k="code" sort={sort} onSort={toggle} className={th} align="center">Branch Code</SortTh>
               <SortTh k="staff" sort={sort} onSort={toggle} className={th} align="center">Staff</SortTh>
@@ -106,8 +107,9 @@ export const BranchesView: React.FC<{
               <SortTh k="advice" sort={sort} onSort={toggle} className={th}>Recommendation</SortTh>
             </tr></thead>
             <tbody>
-              {sorted.map((r) => (
+              {sorted.map((r, i) => (
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setOpen(r.id)}>
+                  <td className={`${td} text-center font-figure ${muted}`}>{i + 1}</td>
                   <td className={td}><button type="button" className="text-left hover:underline cursor-pointer" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{branchShort(r.name)}</button></td>
                   <td className={`${td} text-center font-figure text-slate-600`}>{r.id || '—'}</td>
                   <td className={`${td} text-center font-figure`}>{r.staff}</td>
