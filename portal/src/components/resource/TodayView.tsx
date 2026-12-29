@@ -11,9 +11,9 @@ import { Empty, TONE, Tag, card, muted, type Tone } from './rmUi';
 
 type Place = 'branch' | 'booth' | 'market' | 'leave';
 interface Person { s: RmStaff; place: Place; line?: RmLine; leave?: LeaveRow; other: LeaveRow[] }
-const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'At their branch' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
+const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
-const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'At the branch');
+const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'Daily Operations');
 const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${l.time ? `, ${l.time}` : ''}`;
 
 export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: string) => void; onRecord: (d: LeaveDraft) => void }> = ({ roster, day, setDay, onRecord }) => {
@@ -25,7 +25,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   }), [page, roster, day]);
   const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); people.forEach((p) => { const b = p.s.branch_id || ''; m.set(b, [...(m.get(b) || []), p]); }); return m; }, [people]);
   const count = (id: Place) => people.filter((p) => p.place === id).length;
-  const away = people.filter((p) => p.place !== 'branch' || p.other.length);
+  const away = people.filter((p) => p.place !== 'branch');
   const short = roster.branches.filter((b) => roster.cover(b.id, day).short);
   const boards = [...roster.branches].sort((a, b) => Number(roster.cover(b.id, day).short) - Number(roster.cover(a.id, day).short) || a.name.localeCompare(b.name));
   const office = page.branches.find((b) => b.id === HEAD_OFFICE && byBranch.has(b.id));
@@ -49,7 +49,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         </div>
         {rest ? <p className="text-sm text-slate-600 rounded-2xl bg-slate-50 px-4 py-3">{rest === 'Weekend' ? 'Weekend' : 'Public holiday'}: branch staff are not counted. Booth, market and leave are still shown.</p> : (
           <div className="flex flex-col gap-4">
-            <p className="flex items-baseline gap-2.5"><span className="font-figure text-5xl sm:text-6xl font-semibold tracking-tight leading-none">{count('branch')}</span><span className="text-base text-slate-500">of {people.length} staff are planned at their branch</span></p>
+            <p className="flex items-baseline gap-2.5"><span className="font-figure text-5xl sm:text-6xl font-semibold tracking-tight leading-none">{count('branch')}</span><span className="text-base text-slate-500">of {people.length} staff available for daily operations</span></p>
             <div className="flex h-3.5 gap-[3px]" role="img" aria-label={PLACES.map((x) => `${x.label} ${count(x.id)}`).join(', ')}>
               {PLACES.map((x) => (count(x.id) ? <i key={x.id} className="h-full rounded-full transition-[width] duration-300" style={{ width: `${(count(x.id) / total) * 100}%`, minWidth: 14, background: TONE[x.id] }} /> : null))}
             </div>
@@ -84,12 +84,12 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
           </div>
         </section>
         <div className="max-lg:order-first lg:relative">
-          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Away, late or leaving early">
+          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Booth, Market and On Leave">
             <div className="flex items-baseline justify-between gap-2 mb-3 shrink-0">
-              <h3 className="text-base font-semibold">Away, late or leaving early</h3>
+              <h3 className="text-base font-semibold">Booth, Market &amp; On Leave</h3>
               {away.length > 0 && <span className={`text-sm font-figure ${muted}`}>{away.length} staff</span>}
             </div>
-            {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is planned at their branch." /></div> : (
+            {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is available for daily operations." /></div> : (
               <ul className="divide-y divide-slate-100 -my-2 flex-1 min-h-0 max-lg:max-h-[560px] overflow-y-auto custom-scrollbar">
                 {away.map((p, i) => (
                   <li key={p.s.id} className="py-2.5 flex items-center justify-between gap-3">
@@ -97,7 +97,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                       <span className="w-5 text-right font-figure text-xs text-slate-400 shrink-0">{i + 1}</span>
                       <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
                     </span>
-                    <span className="flex flex-col items-end gap-1 min-w-0 shrink-0">{p.place !== 'branch' && <Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag>}{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}</span>
+                    <span className="flex flex-col items-end gap-1 min-w-0 shrink-0"><Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag></span>
                   </li>
                 ))}
               </ul>
