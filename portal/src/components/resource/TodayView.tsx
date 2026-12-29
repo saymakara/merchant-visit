@@ -1,6 +1,6 @@
 /** (27 Dec 2026) Today: where everyone is, branch by branch. One dot is one person. */
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
 import { HEAD_OFFICE, branchCode, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
@@ -20,10 +20,19 @@ const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${
 export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: string) => void; onRecord: (d: LeaveDraft) => void }> = ({ roster, day, setDay, onRecord }) => {
   const { page } = roster, rest = restDay(day);
   const [open, setOpen] = useState<string | null>(null);
-  const people = useMemo(() => page.staff.map((s): Person => {
+  const [includeHoMgmt, setIncludeHoMgmt] = useState(false);
+  const hoMgmtExtra = useMemo(() => {
+    const seen = new Set(page.staff.map((s) => s.id));
+    return roster.allStaff.filter((s) => !seen.has(s.id) && (s.group === 'HO Support' || s.group === 'Management Level'));
+  }, [page.staff, roster.allStaff]);
+  const staffList = useMemo(
+    () => (includeHoMgmt ? [...page.staff, ...hoMgmtExtra].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) : page.staff),
+    [page.staff, hoMgmtExtra, includeHoMgmt],
+  );
+  const people = useMemo(() => staffList.map((s): Person => {
     const leave = roster.awayOf(s.id, day), line = leave ? undefined : roster.shiftOf(s.id, day);
     return { s, leave, line, place: leave ? 'leave' : line ? line.kind : 'branch', other: roster.leaveOf(s.id, day).filter((l) => l.kind === 'LATE' || l.kind === 'EARLY') };
-  }), [page, roster, day]);
+  }), [staffList, roster, day]);
   const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); people.forEach((p) => { const b = p.s.branch_id || ''; m.set(b, [...(m.get(b) || []), p]); }); return m; }, [people]);
   const count = (id: Place) => people.filter((p) => p.place === id).length;
   const away = people.filter((p) => p.place !== 'branch');
@@ -41,7 +50,15 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             <h2 className="text-xl font-semibold tracking-tight">{day === page.today ? 'Today' : DAY.format(new Date(`${day}T00:00:00Z`))}</h2>
             <p className={`text-sm ${muted}`}>{day === page.today ? `${DAY.format(new Date(`${day}T00:00:00Z`))}, ` : ''}{dayLong(day)}{rest && rest !== 'Weekend' ? `, ${rest}` : ''}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {hoMgmtExtra.length > 0 && (
+              <button type="button" aria-pressed={includeHoMgmt} onClick={() => setIncludeHoMgmt((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${includeHoMgmt ? 'bg-[#e8f2f9] text-[#23618b] border-[#2f7fb5]/40' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                title="Click to include or exclude HO Support and Management Level">
+                {includeHoMgmt ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden /> : <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" aria-hidden />}
+                HO Support &amp; Mgmt{includeHoMgmt ? ` (+${hoMgmtExtra.length})` : ''}
+              </button>
+            )}
             {day !== page.today && <button type="button" className={btnLight} onClick={() => setDay(page.today)}>Today</button>}
             <button type="button" className={step} aria-label="Day before" disabled={day <= page.from} onClick={() => setDay(addDaysYmd(day, -1))}><ChevronLeft className="w-4 h-4" /></button>
             <button type="button" className={step} aria-label="Next day" disabled={day >= page.to} onClick={() => setDay(addDaysYmd(day, 1))}><ChevronRight className="w-4 h-4" /></button>
@@ -71,14 +88,14 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {[...boards, ...(office ? [office] : [])].map((b) => {
-              const team = byBranch.get(b.id) || [], c = roster.cover(b.id, day), low = c.short && b.id !== HEAD_OFFICE;
+              const team = byBranch.get(b.id) || [], here = team.filter((p) => p.place === 'branch').length, teamTotal = team.length, low = roster.cover(b.id, day).short && b.id !== HEAD_OFFICE;
               return (
                 <button key={b.id} type="button" onClick={() => setOpen(b.id)} className={`text-left rounded-2xl border p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition hover:shadow-sm ${low ? 'bg-[#fdf8ed] border-[#ecd6a6]' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
                   <span className="text-[13px] font-medium leading-snug line-clamp-1" title={branchLabel(b.name, b.id)}>
                     {branchShort(b.name)}{branchCode(b.id) ? <span className="font-normal text-slate-500"> ({branchCode(b.id)})</span> : null}
                   </span>
                   <span className="flex flex-wrap gap-1 min-h-3" aria-hidden>{team.slice(0, 14).map((p) => <i key={p.s.id} title={`${p.s.name}: ${why(p)}`} className="w-3 h-3 rounded-full" style={{ background: rest && p.place === 'branch' ? '#e2e8f0' : TONE[p.place] }} />)}{team.length > 14 && <span className="text-[11px] leading-3 text-slate-500">+{team.length - 14}</span>}</span>
-                  <span className={`text-xs ${low ? 'text-[#8a5c0c]' : 'text-slate-500'}`}>{rest ? `${c.total} staff` : `${c.here} of ${c.total} ${b.id === HEAD_OFFICE ? 'in office' : 'at branch'}`}</span>
+                  <span className={`text-xs ${low ? 'text-[#8a5c0c]' : 'text-slate-500'}`}>{rest ? `${teamTotal} staff` : `${here} of ${teamTotal} ${b.id === HEAD_OFFICE ? 'in office' : 'at branch'}`}</span>
                 </button>
               );
             })}
@@ -112,7 +129,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 px-4">
           {opened.map((p) => (
             <li key={p.s.id} className="py-3 flex items-center justify-between gap-3">
-              <span className="min-w-0"><span className="block text-sm text-slate-800 truncate">{p.s.name}</span><span className="block text-xs text-slate-500">{p.s.id}{p.s.no_user ? ', no user' : ''}</span></span>
+              <span className="min-w-0"><span className="block text-sm text-slate-800 truncate">{p.s.name}</span><span className="block text-xs text-slate-500">{p.s.id}{p.s.group ? ` · ${p.s.group}` : ''}{p.s.no_user ? ', no user' : ''}</span></span>
               <span className="flex items-center gap-2 flex-wrap justify-end"><Tag tone={p.place}>{rest && p.place === 'branch' ? 'No plan' : why(p)}</Tag>{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}
                 {page.can_edit && <button type="button" className="text-xs font-semibold text-[#23618b] hover:underline cursor-pointer py-1" onClick={() => { const row = p.leave || p.other[0]; setOpen(null); onRecord(row ? { row } : { staff_ids: [p.s.id], day }); }}>{p.leave || p.other[0] ? 'Edit' : 'Add record'}</button>}</span>
             </li>
