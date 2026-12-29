@@ -29,7 +29,8 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
   useEffect(() => { const el = box.current, i = days.indexOf(page.today); if (el) el.scrollLeft = i < 3 ? 0 : (el.scrollWidth - el.clientWidth) * (i / (days.length - 1)); }, [days, by, page.today]);
   const legend = by === 'branch' ? [['Everyone', '#dcebf5'], ['Some away', '#8dbbd9'], ['Too few', '#e3b04f']] : [['Booth', TONE.booth], ['Market', TONE.market], ['Leave', TONE.leave], ['Late or early', TONE.late]];
   const cell = 'h-8 min-w-7 rounded-lg grid place-items-center text-xs font-medium w-full';
-  const first = 'sticky left-0 z-10 !bg-white !shadow-none text-left text-sm font-normal !pl-5 pr-3 py-0.5 max-w-44 min-w-36 sm:min-w-44';
+  const first = 'sticky left-0 z-10 !bg-white !shadow-none text-left text-sm font-normal !pl-5 pr-3 py-0.5 w-36 sm:w-44 min-w-36 sm:min-w-44 max-w-36 sm:max-w-44';
+  const codeSticky = 'sticky left-[calc(9rem+3px)] sm:left-[calc(11rem+3px)] z-10 !bg-white !shadow-[-3px_0_0_#fff]';
   const rest = useMemo(() => new Map(days.map((d) => [d, restDay(d)])), [days]);
 
   return (
@@ -52,7 +53,8 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
           <thead className="!bg-transparent !shadow-none !border-0">
             {[0, 1].map((r) => (
               <tr key={r} className="!bg-transparent">
-                <th className="!bg-white !shadow-none sticky left-0 z-10 !p-0" aria-hidden={r === 0 || undefined}>{r === 1 && <span className="sr-only">{by === 'branch' ? 'Branch' : 'Staff'}</span>}</th>
+                <th className={`!bg-white !shadow-none sticky left-0 z-10 ${r === 1 ? '!pl-5 !pr-3 !py-0 text-left !text-slate-500' : '!p-0'}`} aria-hidden={r === 0 || undefined}>{r === 1 ? (by === 'branch' ? 'Branch Name' : 'Staff') : null}</th>
+                {by === 'branch' && <th className={`${codeSticky} ${r === 1 ? '!px-2 !py-0 text-center !text-slate-500' : '!p-0'}`} aria-hidden={r === 0 || undefined}>{r === 1 ? 'Branch Code' : null}</th>}
                 {days.map((d) => <th key={d} className={`!bg-transparent !shadow-none !p-0 !tracking-normal text-center ${d === page.today ? '!text-[#2f7fb5] !font-bold' : rest.get(d) ? '!text-slate-300' : '!text-slate-500'}`} title={rest.get(d) || undefined}>{r ? Number(d.slice(8)) : WD[wd(d)]}</th>)}
               </tr>
             ))}
@@ -61,6 +63,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
             {by === 'branch' ? branches.map((b) => (
               <tr key={b.id}>
                 <th scope="row" className={first}><span className="block truncate" title={b.name}>{branchShort(b.name)}</span></th>
+                <td className={`${codeSticky} text-center font-figure text-sm text-slate-600 !px-2 py-0.5 whitespace-nowrap`}>{b.id || '—'}</td>
                 {days.map((d) => {
                   const c = roster.cover(b.id, d), off = rest.get(d);
                   return <td key={d} className="!p-0"><button type="button" onClick={() => onDay(d)} aria-label={`${b.name}, ${dayLong(d)}: ${off || `${c.here} of ${c.total}`}`} title={`${dayLong(d)}: ${off || `${c.here} of ${c.total} at the branch`}`}
