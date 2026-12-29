@@ -1,7 +1,7 @@
 import React, { memo, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh } from '../utils/sort';
-import { compareKpiRules, kpiSubCategory, standardSubCategory } from '../utils/kpiGroups';
+import { compareKpiRules, kpiSubCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -135,13 +135,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
       <td className="py-2.5 px-3 text-right tabular-nums text-slate-500">{index + 1}</td>
       <td className="py-2.5 px-3">
         <span
-          className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${catStyle.badge}`}
+          className={`inline-flex items-center gap-1.5 text-[13px] px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${catStyle.badge}`}
           title={isBackOffice ? 'Recorded in the portal: My Daily KPI' : undefined}
         >
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
-      <td className="py-2.5 px-3 min-w-[150px] max-w-[230px]">
+      <td className="py-2.5 px-3 min-w-[170px] max-w-[260px]">
         {isAdmin ? (
           editingGroup ? (
             <input
@@ -203,13 +203,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
       </td>
-      <td className="py-2.5 px-3 text-xs text-slate-600">
-        <span className="inline-flex items-center gap-1.5">
+      <td className="py-2.5 px-3 text-slate-600" title={rule.description || undefined}>
+        <span className="inline-flex items-center gap-1.5 leading-snug">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          {rule.description || 'Verified system record'}
+          <span>{shortRuleDescription(rule)}</span>
         </span>
       </td>
-      <td className="py-2.5 px-3 text-xs text-slate-500">{rule.unit}</td>
+      <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{rule.unit}</td>
       <td className="py-2.5 px-3 text-right">
         {isAdmin ? (
           <div className="inline-flex items-center justify-end gap-1">
@@ -223,7 +223,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
               onChange={(e) => setDraft(e.target.value)}
               className="w-20 px-2 py-1 text-right font-figure font-medium text-slate-900 rounded-lg border border-slate-200 bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none"
             />
-            <span className="text-xs text-slate-500">pts</span>
+            <span className="text-slate-500">pts</span>
           </div>
         ) : (
           <span className="font-figure font-medium text-slate-900 tabular-nums">{fmtPts(rule.points)} pts</span>
@@ -235,14 +235,14 @@ const KpiRuleRow = memo(function KpiRuleRow({
             type="button"
             disabled={busy}
             onClick={() => onSaveRule(rule, undefined, !rule.active)}
-            className={`px-2.5 py-0.5 rounded-full text-[11px] border cursor-pointer transition ${
+            className={`px-2.5 py-0.5 rounded-full text-[13px] border cursor-pointer transition ${
               rule.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'
             }`}
           >
             {rule.active ? 'Active' : 'Inactive'}
           </button>
         ) : (
-          <span className={`px-2.5 py-0.5 rounded-full text-[11px] border ${
+          <span className={`px-2.5 py-0.5 rounded-full text-[13px] border ${
             rule.active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'
           }`}>
             {rule.active ? 'Active' : 'Inactive'}
@@ -256,7 +256,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
               type="button"
               disabled={busy || !changed}
               onClick={save}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition border ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[13px] cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
             >
@@ -382,7 +382,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     category: ruleLabel,
     group: kpiSubCategory,
     subCategory: (r) => r.subCategory,
-    description: (r) => r.description,
+    description: shortRuleDescription,
     unit: (r) => r.unit,
     points: (r) => r.points,
     status: (r) => (r.active ? 'Active' : 'Inactive'),
