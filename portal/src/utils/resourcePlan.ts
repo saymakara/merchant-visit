@@ -205,11 +205,11 @@ export function leaveCheck(r: Roster, ids: string[], l: { kind: LeaveKind; start
 }
 
 // ------------------------------------------------------------------ Excel / CSV file of leave records
-export const LEAVE_COLUMNS = ['Staff ID', 'Type', 'Start Date', 'End Date', 'Day', 'Time', 'Approved By', 'Note'] as const;
+export const LEAVE_COLUMNS = ['Staff ID', 'Type', 'Start Date', 'End Date', 'Day', 'Time', 'Reason', 'Remark'] as const;
 type Col = 'staff_id' | 'kind' | 'start' | 'end' | 'part' | 'time' | 'by' | 'note';
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 const HEADS: Record<string, Col> = { staffid: 'staff_id', id: 'staff_id', type: 'kind', leavetype: 'kind', startdate: 'start', from: 'start', date: 'start', enddate: 'end', to: 'end',
-  day: 'part', fullorhalfday: 'part', time: 'time', approvedby: 'by', note: 'note', remark: 'note' };
+  day: 'part', fullorhalfday: 'part', time: 'time', reason: 'by', approvedby: 'by', note: 'note', remark: 'note' };
 const KINDS: Record<string, LeaveKind> = { annualleave: 'ANNUAL', annual: 'ANNUAL', al: 'ANNUAL', sickleave: 'SICK', sick: 'SICK', sl: 'SICK', late: 'LATE', leaveearly: 'EARLY', early: 'EARLY' };
 const PARTS: Record<string, LeavePart> = { '': 'FULL', fullday: 'FULL', full: 'FULL', morning: 'AM', am: 'AM', afternoon: 'PM', pm: 'PM' };
 /** 09:00, 9:00 AM or the fraction Excel keeps; '' = empty, null = not clear */
@@ -237,7 +237,7 @@ export function readLeaveRows(all: string[][]): LeaveFileRow[] {
     const staff_id = get(r, 'staff_id').replace(/\.0+$/, ''), kind = KINDS[plain(get(r, 'kind'))], part = PARTS[plain(get(r, 'part'))], time = readTime(get(r, 'time'));
     const s = start(serial(get(r, 'start'))), rawEnd = get(r, 'end'), e = rawEnd ? end(serial(rawEnd)) : s, by = get(r, 'by');
     const problem = !staff_id ? 'Staff ID is empty' : !kind ? 'Type must be Annual Leave, Sick Leave, Late or Leave early' : !s ? 'Start Date is not clear, use 2027-01-04' : !e ? 'End Date is not clear, use 2027-01-05'
-      : e < s ? 'End Date is before Start Date' : !part ? 'Day must be Full day, Morning or Afternoon' : time === null ? 'Time is not clear, use 09:00' : !by ? 'Approved By is empty' : '';
+      : e < s ? 'End Date is before Start Date' : !part ? 'Day must be Full day, Morning or Afternoon' : time === null ? 'Time is not clear, use 09:00' : !by ? 'Reason is empty' : '';
     return { row, staff_id, problem, data: problem ? null : { row, staff_id, kind, start_date: s, end_date: e, part, at_time: time || '', approved_by: by, note: get(r, 'note') } };
   });
 }

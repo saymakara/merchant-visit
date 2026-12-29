@@ -43,7 +43,7 @@ export const LeaveRecords: React.FC<{
 
   const excel = () => {
     const out: XRow[] = [{ s: 1, c: ['Leave Records'] }, { s: 8, c: [rangeLong(from, to)] }, { c: [''] },
-      { s: 2, c: ['No.', 'Staff ID', 'Name', 'Branch', 'Type', 'Start Date', 'End Date', 'Day', 'Time', 'Leave Days', 'Approved By', ...(edit ? ['Note'] : []), 'Recorded By', 'Recorded At'] },
+      { s: 2, c: ['No.', 'Staff ID', 'Name', 'Branch', 'Type', 'Start Date', 'End Date', 'Day', 'Time', 'Leave Days', 'Reason', ...(edit ? ['Remark'] : []), 'Recorded By', 'Recorded At'] },
       ...sorted.map((l, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, l.staff_id, l.staff_name, place(l), leaveLabel(l.kind), l.start, l.end, !isFullLeave(l) ? '' : l.part === 'FULL' ? 'Full day' : l.part === 'AM' ? 'Morning' : 'Afternoon', l.time || '',
         { n: totalLeaveDays(l, l.start, l.end), s: 20 }, l.approved_by, ...(edit ? [l.note] : []), l.by || '', stampPP(new Date(l.at))] }))];
     downloadXlsx(`Leave_Records_${from}_${to}.xlsx`, [{ name: 'Leave Records', rows: out, widths: [6, 11, 26, 24, 14, 12, 12, 11, 8, 11, 24, ...(edit ? [28] : []), 26, 17], freeze: 4, filter: true, filterRow: 4 }]);
@@ -75,7 +75,7 @@ export const LeaveRecords: React.FC<{
           <table className="w-full text-left">
             <thead><tr>
               <SortTh k="staff" sort={sort} onSort={toggle} className={th}>Staff</SortTh><SortTh k="kind" sort={sort} onSort={toggle} className={th}>Type</SortTh><SortTh k="date" sort={sort} onSort={toggle} className={th}>Date</SortTh>
-              <SortTh k="amount" sort={sort} onSort={toggle} className={th} align="center">Time or days</SortTh><SortTh k="by" sort={sort} onSort={toggle} className={th}>Approved by</SortTh><SortTh k="at" sort={sort} onSort={toggle} className={th}>Recorded</SortTh>{edit && <th className={`${th} text-center`}>Action</th>}
+              <SortTh k="amount" sort={sort} onSort={toggle} className={th} align="center">Time or days</SortTh><SortTh k="by" sort={sort} onSort={toggle} className={th}>Reason</SortTh><SortTh k="at" sort={sort} onSort={toggle} className={th}>Recorded</SortTh>{edit && <th className={`${th} text-center`}>Action</th>}
             </tr></thead>
             <tbody>
               {sorted.slice(pg.start, pg.drawEnd).map((l) => (
@@ -105,8 +105,8 @@ const UploadDialog: React.FC<{ roster: Roster; onClose: () => void; onSaved: (te
   const good = (rows || []).filter((r) => r.data), bad = (rows || []).filter((r) => r.problem);
   const template = () => {
     const y = todayPP(), s = roster.page.staff[0];
-    downloadXlsx('Leave_Records_Template.xlsx', [{ name: 'Leave Records', rows: [{ s: 2, c: [...LEAVE_COLUMNS] }, { s: 12, c: [s?.id || '', 'Annual Leave', y, y, 'Full day', '', 'Supervisor name', 'Example, please replace'] }], widths: [12, 16, 13, 13, 12, 9, 26, 30], freeze: 1 },
-      { name: 'How to fill', rows: [{ s: 2, c: ['Column', 'What to write'] }, ...([['Type', 'Annual Leave, Sick Leave, Late or Leave early'], ['Start Date, End Date', 'Year-month-day, for example 2027-01-04. End Date can be empty for one day'], ['Day', 'Full day, Morning or Afternoon (leave only)'], ['Time', 'For Late or Leave early, for example 09:00'], ['Note', 'Optional']].map((r): XRow => ({ s: 12, c: r })))], widths: [22, 70] }]);
+    downloadXlsx('Leave_Records_Template.xlsx', [{ name: 'Leave Records', rows: [{ s: 2, c: [...LEAVE_COLUMNS] }, { s: 12, c: [s?.id || '', 'Annual Leave', y, y, 'Full day', '', 'Personal matter', 'Example, please replace'] }], widths: [12, 16, 13, 13, 12, 9, 26, 30], freeze: 1 },
+      { name: 'How to fill', rows: [{ s: 2, c: ['Column', 'What to write'] }, ...([['Type', 'Annual Leave, Sick Leave, Late or Leave early'], ['Start Date, End Date', 'Year-month-day, for example 2027-01-04. End Date can be empty for one day'], ['Day', 'Full day, Morning or Afternoon (leave only)'], ['Time', 'For Late or Leave early, for example 09:00'], ['Remark', 'Optional']].map((r): XRow => ({ s: 12, c: r })))], widths: [22, 70] }]);
   };
   const read = async (file: File) => {
     setError(''); setRows(null); setName(file.name); setDone(0);
