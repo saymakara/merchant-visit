@@ -76,9 +76,9 @@ export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamL
       {KPI_LEVEL_LABEL[level]}
     </span>
     {teamLead && (
-      <span title={`Team lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.map((b) => (b === 'OP_HALL' ? '100 Operational Hall' : b)).join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
+      <span title={`Zone-Lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.map((b) => (b === 'OP_HALL' ? '100 Operational Hall' : b)).join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
         className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${teamLead.active ? 'bg-[#002F4A]/5 text-[#002F4A] border-[#002F4A]/20' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-        Team lead · {teamLead.branchIds.length}
+        Zone-Lead · {teamLead.branchIds.length}
       </span>
     )}
   </span>
@@ -127,8 +127,8 @@ export const MvKpiRoleDialog: React.FC<{
     const tg = f.telegram.trim().replace(/^@+/, '');
     if (tg && !/^[A-Za-z0-9_]{3,64}$/.test(tg)) { setErr('Telegram handle: 3 to 64 letters, digits or _ (no spaces).'); return; }
     const members = splitIds(f.tlMembers);
-    if (f.tl && !f.tlBranches.length && !members.length) { setErr('Team lead: choose at least one branch or add a Staff ID to the team.'); return; }
-    if (members.some((x) => !/^[A-Za-z0-9._-]{1,40}$/.test(x))) { setErr('Team lead: the extra Staff IDs must be letters or digits, separated by commas.'); return; }
+    if (f.tl && !f.tlBranches.length && !members.length) { setErr('Zone-Lead: choose at least one branch or add a Staff ID to the team.'); return; }
+    if (members.some((x) => !/^[A-Za-z0-9._-]{1,40}$/.test(x))) { setErr('Zone-Lead: the extra Staff IDs must be letters or digits, separated by commas.'); return; }
     const id = staff.staffId;
     const name = staff.name || id;
     const msgs: string[] = [];
@@ -149,12 +149,12 @@ export const MvKpiRoleDialog: React.FC<{
       if (f.tl && (!before.tl || !sameList(before.tlBranches, f.tlBranches) || !sameList(splitIds(before.tlMembers), members)
           || before.tlActive !== f.tlActive || (teamLead?.staffName || '') !== name)) {
         await saveTeamLead({ staffId: id, staffName: name, branchIds: f.tlBranches, memberIds: members, active: f.tlActive });
-        msgs.push('Team lead saved');
+        msgs.push('Zone-Lead saved');
       } else if (!f.tl && before.tl) {
         await deleteTeamLead(id);
-        msgs.push('Team lead removed');
+        msgs.push('Zone-Lead removed');
       }
-      if (msgs.some((m) => m.startsWith('Team lead'))) await reloadTeamLeads();
+      if (msgs.some((m) => m.startsWith('Zone-Lead'))) await reloadTeamLeads();
       onSaved(msgs.length ? `${name} (${id}): ${msgs.join(' · ')}` : `${name} (${id}): nothing changed`);
     } catch (e) {
       setErr((msgs.length ? `Saved: ${msgs.join(', ')}. Not saved: ` : '') + (e instanceof Error ? e.message : String(e)));
@@ -208,7 +208,7 @@ export const MvKpiRoleDialog: React.FC<{
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input type="checkbox" className="mt-0.5" checked={f.tl} onChange={(e) => setF({ ...f, tl: e.target.checked })} data-staff-kpi-tl />
             <span>
-              <span className="block text-xs font-bold text-slate-900">Team lead · Team KPI in the Merchant Visit app</span>
+              <span className="block text-xs font-bold text-slate-900">Zone-Lead · Team KPI in the Merchant Visit app</span>
               <span className="block text-[11px] text-slate-500">Sees the KPI of the staff in the branches below (More → Team KPI), plus any Staff IDs added by hand.</span>
             </span>
           </label>

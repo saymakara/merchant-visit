@@ -1,18 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Copy, Eye, EyeOff, HelpCircle, Link2, Loader2, Save, Send, Trash2, X } from 'lucide-react';
+import { Eye, EyeOff, HelpCircle, Link2, Loader2, Save, Send, Trash2, X } from 'lucide-react';
 import type { AppSettings } from '../types';
 import {
   DEFAULT_TELEGRAM_CHAT_ID,
   cleanBotToken,
   clearTelegramConnection,
-  getTelegramMyChat,
   getTelegramWebhookConfig,
-  saveTelegramMyChat,
   saveTelegramWebhookConfig,
   sendDeviceConfigTelegramAlert,
   telegramGroup,
   type TelegramChat,
 } from '../utils/telegram';
+import { BTN_GREEN, BTN_WHITE, TelegramLinkPanel, useTelegramLink } from './TelegramLink';
 
 export type TelegramSettings = Pick<AppSettings, 'telegramBotToken' | 'telegramChatId' | 'telegramWebhookUrl'>;
 
@@ -30,15 +29,8 @@ interface Props {
   onToast?: (text: string) => void;
 }
 
-const BTN_GREEN =
-  'px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] cursor-pointer transition disabled:opacity-40 disabled:cursor-default whitespace-nowrap shadow-2xs inline-flex items-center justify-center gap-1.5';
-const BTN_WHITE =
-  'px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 cursor-pointer transition disabled:opacity-45 whitespace-nowrap inline-flex items-center justify-center gap-1.5';
 const INPUT =
   'w-full px-3 py-2 rounded-xl text-xs font-mono border outline-none bg-slate-50/80 border-slate-200 text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-[#155484] transition';
-
-const LINK_MINUTES = 30;   // the bot's message says the same (SQL 72)
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 /** Settings: the Telegram bot and its alert group. The group is linked with one message, as in Merchant Visit. */
 export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast }) => {
@@ -46,14 +38,12 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
   const [token, setToken] = useState(initial.botToken);
   const [chatId, setChatId] = useState(initial.configChatId);
   const [chat, setChat] = useState<TelegramChat | null>(null);
-  const [link, setLink] = useState<{ bot: string; code: string; sent: boolean } | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<'' | 'link' | 'test'>('');
+  const [testing, setTesting] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [byHand, setByHand] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const run = useRef(0);   // the link attempt running now (0 after the page is closed)
 
   const toast = (t: string) => onToast?.(t);
   draft.current = { telegramBotToken: cleanBotToken(token), telegramChatId: chatId, telegramWebhookUrl: '' };   // no custom webhook: an old one is cleared
@@ -86,75 +76,23 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
     };
   }, [savedToken, savedChat]);
 
-  useEffect(() => () => {
-    run.current = 0;
-  }, []);
-
-  const stopLink = () => {
-    run.current = 0;
-    setLink(null);
-    setBusy('');
+  const linkTo = (found: TelegramChat) => {
+    setChatId(found.id);
+    setChat(found);
+    setByHand(false);
+    save({ telegramChatId: found.id });
+    toast(`Linked to "${found.title}".`);
   };
-
-  const startLink = async (otherChat = false) => {
-    const id = Date.now();
-    run.current = id;
+  // before any group is linked, the chat that gets the alerts now can be the admin's own chat with the bot
+  const linker = useTelegramLink({ onLinked: linkTo, onError: setError, knownChat: /^\d+$/.test(chatId) ? chatId : '' });
+  const { link, linking, start, stop: stopLink } = linker;
+  const startLink = () => {
     setError('');
-    setBusy('link');
-    const code = newCode();
-    const until = id + LINK_MINUTES * 60_000;
-    let misses = 0;
-    // the admin's own chat with the bot; before any group is linked it can be the chat that gets the alerts now
-    let me = otherChat ? '' : getTelegramMyChat() || (/^\d+$/.test(chatId) ? chatId : '');
-    let sent = false;
-    while (run.current === id && Date.now() < until) {
-      const r = await telegramGroup({ token, code });
-      if (run.current !== id) return;
-      if (r.ok && r.chat) {
-        setChatId(r.chat.id);
-        setChat(r.chat);
-        setByHand(false);
-        save({ telegramChatId: r.chat.id });
-        stopLink();
-        toast(`Linked to "${r.chat.title}".`);
-        return;
-      }
-      if (r.ok) {
-        misses = 0;
-        if (r.me) me = r.me.id;
-        if (me && !sent) {
-          sent = !!(await telegramGroup({ token, code, sendTo: me })).sent;
-          if (run.current !== id) return;
-          if (sent) saveTelegramMyChat(me);
-          else me = '';   // the bot may not write there: ask for Start
-        }
-        setLink({ bot: r.botUsername, code, sent });
-      } else if (r.busy) {
-        stopLink();
-        setError(`@${r.botUsername} is already used by another system, for example the Merchant Visit app. Create a separate bot with @BotFather and paste its token here.`);
-        return;
-      } else if (++misses >= 3 || r.fatal) {
-        stopLink();
-        setError(r.error || 'Could not reach Telegram. Please try again.');
-        return;
-      }
-      await new Promise((done) => setTimeout(done, 3000));
-    }
-    if (run.current === id) {
-      stopLink();
-      setError('The link message expired. Click Generate Link for a new one.');
-    }
+    void start(token);
   };
-
-  const copy = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(
-      () => toast('Copied. Paste it in your Telegram group.'),
-      () => toast('Could not copy. Please select the message and copy it.')
-    );
 
   const isDefault = !chatId || chatId === DEFAULT_TELEGRAM_CHAT_ID;
   const isPrivate = !!chatId && !chatId.startsWith('-');
-  const message = link ? `/linkgroup@${link.bot} ${link.code}` : '';
 
   return (
     <div className="surface-card p-5 rounded-2xl shadow-xs border border-slate-200/80 space-y-4">
@@ -222,49 +160,13 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
               {isPrivate ? 'This is one person, not a group. Link a group so the team gets the alerts.' : isDefault ? 'No group linked yet' : 'Alerts are posted here'}
             </div>
           </div>
-          <button type="button" disabled={!token.trim() || busy !== ''} onClick={() => void startLink()} className={BTN_GREEN}>
-            {busy === 'link' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+          <button type="button" disabled={!token.trim() || linking || testing} onClick={startLink} className={BTN_GREEN}>
+            {linking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
             <span>Generate Link</span>
           </button>
         </div>
 
-        {link && (
-          <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 text-xs text-slate-700 space-y-2.5">
-            <div>
-              {link.sent
-                ? `Sent to your chat with @${link.bot}. Copy it there and paste it in the group you want to link.`
-                : `Open @${link.bot} and press Start. The bot then sends you this message to paste in the group.`}
-            </div>
-            <code className="block px-3 py-2 rounded-lg bg-white border border-sky-200 font-mono text-slate-900 break-all select-all">{message}</code>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={`https://t.me/${link.bot}${link.sent ? '' : `?start=${link.code}`}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={BTN_WHITE}
-              >
-                <Send className="w-3.5 h-3.5 text-slate-500" />
-                <span>Open Bot</span>
-              </a>
-              <button type="button" onClick={() => copy(message)} className={BTN_WHITE}>
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
-                <span>Copy</span>
-              </button>
-              {link.sent && (
-                <button type="button" onClick={() => void startLink(true)} className="px-2 py-2 text-xs font-medium text-[#155484] hover:underline cursor-pointer">
-                  Use another chat
-                </button>
-              )}
-              <button type="button" onClick={stopLink} className="px-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-700 cursor-pointer">
-                Cancel
-              </button>
-            </div>
-            <div role="status" className="flex items-center gap-1.5 text-[11px] text-slate-500">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Waiting for the group. The bot must be in it. Keep this page open.</span>
-            </div>
-          </div>
-        )}
+        {link && <TelegramLinkPanel link={link} onOtherChat={() => void start(token, true)} onCancel={stopLink} onToast={toast} />}
         {error && <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">{error}</div>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -318,10 +220,10 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
           </button>
           <button
             type="button"
-            disabled={busy !== '' || !token.trim()}
+            disabled={linking || testing || !token.trim()}
             onClick={async () => {
               storeTelegramSettings(draft.current!);
-              setBusy('test');
+              setTesting(true);
               const res = await sendDeviceConfigTelegramAlert({
                 serial: 'SN-TEST-0001',
                 type: 'POS Terminal',
@@ -334,14 +236,14 @@ export const TelegramBotCard: React.FC<Props> = ({ draft, saved, onSave, onToast
                 staff: 'Assigned POS Officer',
                 actor: 'System Admin',
               });
-              setBusy('');
+              setTesting(false);
               if (res.ok && res.resolvedChatId && res.resolvedChatId !== chatId) setChatId(res.resolvedChatId);
               toast(res.ok ? 'Test alert sent. Check your Telegram.' : `Telegram alert failed: ${res.error || 'check the Bot Token and the group.'}`);
             }}
             className={BTN_WHITE}
           >
             <Send className="w-3.5 h-3.5 text-slate-500" />
-            <span>{busy === 'test' ? 'Sending…' : 'Send Test'}</span>
+            <span>{testing ? 'Sending…' : 'Send Test'}</span>
           </button>
         </div>
         {(token || chatId) && (

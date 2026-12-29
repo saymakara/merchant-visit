@@ -6,10 +6,10 @@
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
 import { seesAllBranches } from '../utils/access';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
+  AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
   Store, TrendingDown, TrendingUp, Users,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
@@ -86,11 +86,17 @@ tabDataById.set('performance_report', () => {   // the pointer is on the menu it
   if (!perfCache.has(perfKey(perfArgs(p, v.branch, v.zoneLead, v.staff)))) quickPerf(p, v.branch, v.zoneLead, v.staff).catch(() => {});
 });
 
+const loadSummary = () => import('./TelegramSummaryDialog').then((m) => ({ default: m.TelegramSummaryDialog }));
+const TelegramSummaryDialog = lazy(loadSummary);
+
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
 export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
   const allowed = seesAllBranches(role);
+  const [summaryOpen, setSummaryOpen] = useState(false);   // Send Summary (Telegram), Super Admin only
+  const closeSummary = useCallback(() => setSummaryOpen(false), []);
+  useEffect(() => { if (role === 'SUPER_ADMIN') loadSummary().catch(() => { /* loaded again when opened */ }); }, [role]);   // ready before the click
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
@@ -243,7 +249,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const exportExcel = () => {
     if (!data) return;
-    const scope = [zoneLead && `Team-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
+    const scope = [zoneLead && `Zone-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
     const head = (title: string, _n: number): XRow[] => [
       { s: 14, c: [DEPT] }, { s: 1, c: [title] },
       { s: 8, c: [`${rangeLong(period.from, period.to)} · compared with ${period.vs} · ${scope}`] }, { c: [] },
@@ -275,7 +281,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     br.push({ s: 5, w: 14, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
     sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 11, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
     // By Staff
-    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Team-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
+    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Zone-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
     staffRows.forEach((s, i) => {
       st.push({ s: 12, w: 15, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.zone_lead || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
     });
@@ -355,9 +361,21 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>Download Excel</span>
             </button>
+            {role === 'SUPER_ADMIN' && (
+              <button type="button" onClick={() => setSummaryOpen(true)} title="Send the KPI results to your Telegram group"
+                className="btn btn-secondary px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                <Send className="w-3.5 h-3.5 text-[#004e75]" aria-hidden="true" />
+                <span>Send Summary</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
+      {summaryOpen && (
+        <Suspense fallback={null}>
+          <TelegramSummaryDialog onClose={closeSummary} onToast={(text) => triggerToast?.(text)} />
+        </Suspense>
+      )}
 
       {/* Filters */}
       <div className={`${card} rounded-2xl p-4 flex flex-col gap-3`}>
@@ -377,9 +395,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               </label>
             </div>
           )}
-          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Team-Lead
+          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Zone-Lead
             <select value={zoneLead} onChange={(e) => { setZoneLead(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
-              <option value="">All Team-Leads</option>
+              <option value="">All Zone-Leads</option>
               {lists.zoneLeads.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
@@ -549,7 +567,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="p-3">
               <label className={`${inset} rounded-lg flex items-center gap-2 px-3 py-2 max-w-sm`}>
                 <Search className={`w-4 h-4 ${muted}`} aria-hidden="true" />
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or Team-Lead" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, ID, branch or Zone-Lead" className="bg-transparent outline-none text-sm w-full" aria-label="Search staff" />
               </label>
             </div>
             <div className="overflow-x-auto">
