@@ -531,7 +531,7 @@ export const RatingBadge: React.FC<{ rating: KpiRating; pacingPct?: number; titl
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200/90"
-        title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — no frontline field KPI target"}
+        title={title || "Management level (Branch Manager, Supervisor, Zone-Lead, Head, Admin) — no frontline field KPI target"}
       >
         <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" aria-hidden />
         <span>Management</span>
