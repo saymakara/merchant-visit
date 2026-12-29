@@ -63,7 +63,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         </div>
       </section>
 
-      <div className="grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-4 items-start">
+      <div className="grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-4 lg:items-stretch">
         <section className={`${card} !rounded-2xl p-5`} aria-label="Branches">
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
             <h3 className="text-base font-semibold">Branches</h3>
@@ -84,19 +84,21 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             })}
           </div>
         </section>
-        <section className={`${card} !rounded-2xl p-5 max-lg:order-first`} aria-label="Away, late or leaving early">
-          <h3 className="text-base font-semibold mb-3">Away, late or leaving early</h3>
-          {!away.length ? <Empty title="No one" text="Everyone is planned at their branch." /> : (
-            <ul className="divide-y divide-slate-100 -my-2 max-h-[560px] overflow-y-auto custom-scrollbar">
-              {away.map((p) => (
-                <li key={p.s.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
-                  <span className="flex flex-col items-end gap-1 min-w-0">{p.place !== 'branch' && <Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag>}{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="max-lg:order-first lg:relative">
+          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Away, late or leaving early">
+            <h3 className="text-base font-semibold mb-3 shrink-0">Away, late or leaving early</h3>
+            {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is planned at their branch." /></div> : (
+              <ul className="divide-y divide-slate-100 -my-2 flex-1 min-h-0 max-lg:max-h-[560px] overflow-y-auto custom-scrollbar">
+                {away.map((p) => (
+                  <li key={p.s.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
+                    <span className="flex flex-col items-end gap-1 min-w-0">{p.place !== 'branch' && <Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag>}{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
 
       <MaterialDialog open={!!open} title={open ? branchLabel(roster.branchById.get(open)?.name || '', open) : ''} sub={dayLong(day)} onClose={() => setOpen(null)}>
