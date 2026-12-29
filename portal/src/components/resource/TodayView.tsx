@@ -25,7 +25,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   }), [page, roster, day]);
   const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); people.forEach((p) => { const b = p.s.branch_id || ''; m.set(b, [...(m.get(b) || []), p]); }); return m; }, [people]);
   const count = (id: Place) => people.filter((p) => p.place === id).length;
-  const away = people.filter((p) => p.place !== 'branch' || p.other.length);
+  const away = people.filter((p) => p.place !== 'branch');
   const short = roster.branches.filter((b) => roster.cover(b.id, day).short);
   const boards = [...roster.branches].sort((a, b) => Number(roster.cover(b.id, day).short) - Number(roster.cover(a.id, day).short) || a.name.localeCompare(b.name));
   const office = page.branches.find((b) => b.id === HEAD_OFFICE && byBranch.has(b.id));
@@ -84,9 +84,9 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
           </div>
         </section>
         <div className="max-lg:order-first lg:relative">
-          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Away, late or leaving early">
+          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Booth, Market and On Leave">
             <div className="flex items-baseline justify-between gap-2 mb-3 shrink-0">
-              <h3 className="text-base font-semibold">Away, late or leaving early</h3>
+              <h3 className="text-base font-semibold">Booth, Market &amp; On Leave</h3>
               {away.length > 0 && <span className={`text-sm font-figure ${muted}`}>{away.length} staff</span>}
             </div>
             {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is available for daily operations." /></div> : (
@@ -97,7 +97,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                       <span className="w-5 text-right font-figure text-xs text-slate-400 shrink-0">{i + 1}</span>
                       <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
                     </span>
-                    <span className="flex flex-col items-end gap-1 min-w-0 shrink-0">{p.place !== 'branch' && <Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag>}{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}</span>
+                    <span className="flex flex-col items-end gap-1 min-w-0 shrink-0"><Tag tone={p.place as Tone}><span className="max-w-40 truncate">{why(p)}</span></Tag></span>
                   </li>
                 ))}
               </ul>
