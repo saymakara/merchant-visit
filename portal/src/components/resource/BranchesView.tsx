@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, FileSpreadsheet } from 'lucide-react';
 import type { RmLimits } from '../../services/resourceService';
-import { branchLabel, branchShort, suggestLimits, type BranchLoad, type LoadStatus } from '../../utils/resourcePlan';
+import { branchCode, branchLabel, branchShort, suggestLimits, type BranchLoad, type LoadStatus } from '../../utils/resourcePlan';
 import { rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort } from '../../utils/sort';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
@@ -64,8 +64,8 @@ export const BranchesView: React.FC<{
 }> = ({ loads, error, limits, target, canEdit, period, setPeriod, from, to, maxDate, setRange, stale, onSaveLimits, triggerToast }) => {
   const [q, setQ] = useState(''), [status, setStatus] = useState<LoadStatus | ''>(''), [open, setOpen] = useState<string | null>(null), [task, setTask] = useState('');
   const all = useMemo(() => loads || [], [loads]);
-  const shown = useMemo(() => all.filter((x) => (!status || x.status === status) && (!q.trim() || `${x.name} ${x.id}`.toLowerCase().includes(q.trim().toLowerCase()))), [all, status, q]);
-  const { sorted, sort, toggle } = useSort(shown, { name: (x) => x.name, code: (x) => x.id, staff: (x) => x.staff, task: (x) => x.tasks[0]?.label || '', points: (x) => avgPerStaff(x), load: (x) => x.load, status: (x) => ['free', 'normal', 'busy'].indexOf(x.status), advice: (x) => x.advice.text }, { key: 'load', dir: 'desc' });
+  const shown = useMemo(() => all.filter((x) => (!status || x.status === status) && (!q.trim() || `${x.name} ${branchCode(x.id)}`.toLowerCase().includes(q.trim().toLowerCase()))), [all, status, q]);
+  const { sorted, sort, toggle } = useSort(shown, { name: (x) => x.name, code: (x) => branchCode(x.id), staff: (x) => x.staff, task: (x) => x.tasks[0]?.label || '', points: (x) => avgPerStaff(x), load: (x) => x.load, status: (x) => ['free', 'normal', 'busy'].indexOf(x.status), advice: (x) => x.advice.text }, { key: 'load', dir: 'desc' });
   const top = Math.max(Number(limits.busy) * 1.15, ...all.map((x) => x.load || 0));
   const n = (s: LoadStatus) => all.filter((x) => x.status === s).length;
   const tasks = useMemo(() => { const m = new Map<string, { k: string; label: string; p: number }>(); all.forEach((x) => x.tasks.forEach((t) => m.set(t.k, { k: t.k, label: t.label, p: (m.get(t.k)?.p || 0) + t.p }))); return [...m.values()].sort((a, b) => b.p - a.p); }, [all]);
@@ -78,10 +78,10 @@ export const BranchesView: React.FC<{
     const rows: XRow[] = [...head('Branch Workload'), { s: 2, w: 10, c: ['No.', 'Branch Name', 'Branch Code', 'Staff', 'Task with Most Points', 'All Points', 'Avg Point Per Staff', 'Staff Days', 'Avg Point A Day', 'Status', 'Recommendation'] },
       ...sorted.map((r, i): XRow => {
         const avg = avgPerStaff(r);
-        return { s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: r.id, s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.atBranch, s: 20 }, avg == null ? '-' : { n: avg, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] };
+        return { s: 12, c: [{ n: i + 1, s: 20 }, r.name, { t: branchCode(r.id), s: 20 }, { n: r.staff, s: 20 }, r.tasks[0]?.label || '-', { n: r.atBranch, s: 20 }, avg == null ? '-' : { n: avg, s: 20 }, { n: r.days, s: 20 }, r.load == null ? '-' : { n: r.load, s: 20 }, STATUS[r.status].label, r.advice.text] };
       })];
     const list: XRow[] = [...head('Points by Task'), { s: 2, c: ['No.', 'Branch Name', 'Branch Code', 'Task', 'Points', 'Times'] }];
-    let i = 0; sorted.forEach((r) => r.tasks.forEach((t) => list.push({ s: 12, c: [{ n: ++i, s: 20 }, r.name, { t: r.id, s: 20 }, t.label, { n: t.p, s: 20 }, { n: t.n, s: 20 }] })));
+    let i = 0; sorted.forEach((r) => r.tasks.forEach((t) => list.push({ s: 12, c: [{ n: ++i, s: 20 }, r.name, { t: branchCode(r.id), s: 20 }, t.label, { n: t.p, s: 20 }, { n: t.n, s: 20 }] })));
     downloadXlsx(`Resource_Branches_${to}.xlsx`, [{ name: 'Branch Workload', rows, widths: [6, 26, 13, 8, 34, 12, 19, 11, 17, 18, 34], freeze: 4, filter: true, filterRow: 4 }, { name: 'Points by Task', rows: list, widths: [6, 26, 13, 40, 10, 9], freeze: 4, filter: true, filterRow: 4 }]);
     triggerToast?.('Excel downloaded');
   };
@@ -127,7 +127,7 @@ export const BranchesView: React.FC<{
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setOpen(r.id)}>
                   <td className={`${td} text-center font-figure ${muted}`}>{i + 1}</td>
                   <td className={td}><button type="button" className="text-left hover:underline cursor-pointer" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{branchShort(r.name)}</button></td>
-                  <td className={`${td} text-center font-figure text-slate-600`}>{r.id || '—'}</td>
+                  <td className={`${td} text-center font-figure text-slate-600`}>{branchCode(r.id) || '—'}</td>
                   <td className={`${td} text-center font-figure`}>{r.staff}</td>
                   <td className={td}>{r.tasks[0]?.label || '—'}</td>
                   <td className={`${td} text-center font-figure`}>{dec1(avgPerStaff(r))}</td>

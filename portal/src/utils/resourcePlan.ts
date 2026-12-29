@@ -11,6 +11,7 @@ import { dateReader } from './importDate';
 import { addDaysYmd, diffDaysYmd } from './time';
 
 export const HEAD_OFFICE = '100';
+export const OP_HALL = 'OP_HALL';
 export const LEAVE_KINDS: Array<{ k: LeaveKind; label: string; short: string }> = [
   { k: 'ANNUAL', label: 'Annual Leave', short: 'Annual' }, { k: 'SICK', label: 'Sick Leave', short: 'Sick' },
   { k: 'LATE', label: 'Late', short: 'Late' }, { k: 'EARLY', label: 'Leave early', short: 'Early' }];
@@ -19,10 +20,12 @@ export const LEAVE_PARTS: Array<{ k: LeavePart; label: string }> = [{ k: 'FULL',
 export const isFullLeave = (l: { kind: LeaveKind }) => l.kind === 'ANNUAL' || l.kind === 'SICK';
 /** "Sample Branch" without the word Branch at the end, to save room in lists. */
 export const branchShort = (name: string) => name.replace(/\s+Branch$/i, '');
+/** Display code for a branch ID (Operational Hall shares code 100 with Head Office). */
+export const branchCode = (id?: string | null): string => (id === OP_HALL ? '100' : String(id || '').trim());
 /** "Sample (105)" — short branch name with its numeric/string code in brackets. */
 export const branchLabel = (name: string, id?: string | null) => {
   const short = branchShort(name).trim();
-  const code = String(id || '').trim();
+  const code = branchCode(id);
   return code && short && !short.includes(`(${code})`) ? `${short} (${code})` : short;
 };
 

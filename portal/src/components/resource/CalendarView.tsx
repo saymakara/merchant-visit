@@ -1,7 +1,7 @@
 /** (27 Dec 2026) Calendar: one month, by branch or by staff. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { HEAD_OFFICE, branchShort, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { HEAD_OFFICE, branchCode, branchShort, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { usePager } from '../../utils/usePager';
 import { addDaysYmd } from '../../utils/time';
@@ -19,7 +19,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
   const [by, setBy] = useState<'branch' | 'staff'>('branch'), [q, setQ] = useState(''), [branch, setBranch] = useState('');
   const days = useMemo(() => daysBetween(month, addDaysYmd(firstOf(addDaysYmd(month, 32)), -1)), [month]);
   const t = q.trim().toLowerCase();
-  const branches = useMemo(() => roster.branches.filter((b) => !t || `${b.name} ${b.id}`.toLowerCase().includes(t)), [roster, t]);
+  const branches = useMemo(() => roster.branches.filter((b) => !t || `${b.name} ${branchCode(b.id)}`.toLowerCase().includes(t)), [roster, t]);
   const staff = useMemo(() => page.staff.filter((s) => (!branch || s.branch_id === branch) && (!t || `${s.name} ${s.id}`.toLowerCase().includes(t))), [page, branch, t]);
   const pg = usePager(staff.length, [branch, t]);
   const step = 'w-9 h-9 grid place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer disabled:opacity-40 disabled:cursor-default';
@@ -63,7 +63,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
             {by === 'branch' ? branches.map((b) => (
               <tr key={b.id}>
                 <th scope="row" className={first}><span className="block truncate" title={b.name}>{branchShort(b.name)}</span></th>
-                <td className={`${codeSticky} text-center font-figure text-sm text-slate-600 !px-2 py-0.5 whitespace-nowrap`}>{b.id || '—'}</td>
+                <td className={`${codeSticky} text-center font-figure text-sm text-slate-600 !px-2 py-0.5 whitespace-nowrap`}>{branchCode(b.id) || '—'}</td>
                 {days.map((d) => {
                   const c = roster.cover(b.id, d), off = rest.get(d);
                   return <td key={d} className="!p-0"><button type="button" onClick={() => onDay(d)} aria-label={`${b.name}, ${dayLong(d)}: ${off || `${c.here} of ${c.total}`}`} title={`${dayLong(d)}: ${off || `${c.here} of ${c.total} at the branch`}`}
