@@ -36,7 +36,7 @@ export const LeaveForm: React.FC<{ roster: Roster; draft: LeaveDraft; onClose: (
     const r = await saveLeave({ ...(row ? { id: row.id } : { staff_ids: ids }), kind, start_date: start, end_date: last, part: leave && oneDay ? part : 'FULL', at_time: leave ? '' : time, approved_by: by.trim(), note: note.trim() });
     return row ? 'Record updated' : r.saved === 1 ? '1 record saved' : `${r.saved} records saved`;
   });
-  const person = row ? roster.staffById.get(row.staff_id) : null;
+  const person = row ? roster.allStaffById.get(row.staff_id) : null;
 
   return (
     <MaterialDialog open title={row ? 'Edit record' : 'Add a record'} sub={row ? `${row.staff_name}, ${branchShort(roster.branchById.get(person?.branch_id || '')?.name || row.staff_id)}` : 'Already approved in the Telegram group'} busy={busy} onClose={onClose}

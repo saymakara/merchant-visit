@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Minus, Plus, Search, X } from 'lucide-react';
 import type { LeaveKind, RmLine, RmStaff } from '../../services/resourceService';
-import { branchShort, type LoadStatus, type Roster } from '../../utils/resourcePlan';
+import { branchCode, branchShort, type LoadStatus, type Roster } from '../../utils/resourcePlan';
 import { CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_PILL_CLS, CAPSULE_TRACK_CLS, PillMotion } from '../PillMotion';
 
 export const card = 'surface-card-light text-[#002f49]';
@@ -93,10 +93,14 @@ export const Empty: React.FC<{ title: string; text?: string; children?: React.Re
 /** Choose one or more people: type a name, staff ID or branch. */
 export const StaffPicker: React.FC<{ roster: Roster; ids: string[]; set: (ids: string[]) => void }> = ({ roster, ids, set }) => {
   const [q, setQ] = useState('');
-  const place = (s: RmStaff) => branchShort(roster.branchById.get(s.branch_id || '')?.name || 'No branch');
+  const place = (s: RmStaff) => {
+    if (s.group === 'Special Shift') return 'Special Shift';
+    const b = branchShort(roster.branchById.get(s.branch_id || '')?.name || 'No branch');
+    return s.group ? `${b} · ${s.group}` : b;
+  };
   const found = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return t ? roster.page.staff.filter((s) => `${s.name} ${s.id} ${roster.branchById.get(s.branch_id || '')?.name || ''}`.toLowerCase().includes(t)).slice(0, 40) : [];
+    return t ? roster.allStaff.filter((s) => `${s.name} ${s.id} ${roster.branchById.get(s.branch_id || '')?.name || ''} ${branchCode(s.branch_id)} ${s.group || ''}`.toLowerCase().includes(t)).slice(0, 50) : [];
   }, [q, roster]);
   const toggle = (id: string) => set(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   return (
@@ -104,7 +108,7 @@ export const StaffPicker: React.FC<{ roster: Roster; ids: string[]; set: (ids: s
       {ids.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {ids.map((id) => {
-            const s = roster.staffById.get(id);
+            const s = roster.allStaffById.get(id);
             return (
               <span key={id} className="inline-flex items-center gap-1 rounded-full bg-[#e8f2f9] text-[#23618b] text-xs font-medium pl-3 pr-1 py-1">
                 {s?.name || id}{s ? `, ${place(s)}` : ''}
