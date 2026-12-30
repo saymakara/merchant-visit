@@ -51,5 +51,25 @@ export const saveLeave = (l: LeaveInput) => call<{ ids: number[]; saved: number 
 export const importLeave = (rows: LeaveImportRow[]) =>
   call<{ saved: number; errors: Array<{ row: number; staff_id: string; message: string }> }>('rm_leave_import', { rows });
 export const removeLeave = (id: number) => call<{ id: number }>('rm_leave_remove', { id });
+/** (30 Dec 2026, SQL 90) Leave requests from the Merchant Visit app. status REMOVED: approved, and Admin HQ took the record off later. */
+export type RequestStatus = 'WAIT' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'REMOVED';
+export interface LeaveRequest {
+  id: number; staff_id: string; name: string; branch: string; kind: LeaveKind; start: string; end: string; part: LeavePart; when: string; reason: string;
+  sent_at: string; by: string; decided_at: string | null; answer: string; status: RequestStatus; /** who it waits for */ to?: string;
+}
+export type ApproverScope = 'ZONE' | 'BRANCH' | 'STAFF';
+export interface ApproverItem { scope: ApproverScope; target: string }
+export interface LeaveApprover { id: string; name: string; branch: string; active: boolean; staff: number; items: ApproverItem[] }
+export interface LeaveRequestPage {
+  can_edit: boolean; waiting: LeaveRequest[]; decided: LeaveRequest[]; approvers: LeaveApprover[]; zones: Array<{ id: string; name: string }>; staff: Array<{ id: string; name: string; branch: string }>;
+  no_approver?: number; telegram?: boolean; /** the linked Telegram group; null = none */ group?: string | null; super?: boolean;
+}
+/** null while SQL 90 is not in the database yet: the page then leaves this part out. */
+export const fetchLeaveRequests = async (): Promise<LeaveRequestPage | null> => {
+  try { return await call<LeaveRequestPage>('lr_page', {}); } catch (e: any) { if (e?.message === NOT_READY) return null; throw e; }
+};
+export const decideLeaveRequest = (id: number, approve: boolean, answer: string) => call<LeaveRequestPage>('lr_decide', { id, approve, answer });
+export const saveLeaveApprover = (approver_id: string, items: ApproverItem[]) => call<LeaveRequestPage>('lr_approver_save', { approver_id, items });
+export const saveLeaveTelegram = (on: boolean) => call<LeaveRequestPage>('lr_telegram_save', { on });
 export const savePerson = (x: { staff_id: string; name?: string; branch_id?: string; active?: boolean }) => call<{ staff_id: string }>('rm_person_save', x);
 export const saveLimits = (l: { busy: number; free: number; min_staff: number }) => call<RmLimits>('rm_limits_save', l);
