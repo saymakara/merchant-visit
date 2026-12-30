@@ -1,5 +1,5 @@
 // (27 Dec 2026) Resource Management: who is at the branch, workload, advice, planner, checks and the Excel rows.
-import { Roster, branchLoads, kmBetween, leaveCheck, pickTeam, rankStaff, readLeaveRows, readTime, restDay, suggestLimits, totalLeaveDays, daysBetween } from '../../src/utils/resourcePlan';
+import { Roster, branchLoads, kmBetween, leaveByPerson, leaveCheck, pickTeam, rankStaff, readLeaveRows, readTime, restDay, suggestLimits, totalLeaveDays, daysBetween } from '../../src/utils/resourcePlan';
 import type { LeaveRow, RmPage, RmWork } from '../../src/services/resourceService';
 
 let bad = 0;
@@ -66,6 +66,9 @@ ok(k.shifts[0] === 'P A-1: Booth X' && k.short[0] === 'Alpha Branch: 1 of 3 staf
 k = leaveCheck(r, ['A-1', 'A-2'], { kind: 'SICK', start: '2026-12-10', end: '2026-12-11' }); ok(k.short.length === 1, 'two of one branch together');
 ok(!leaveCheck(r, ['A-1', 'B-1'], { kind: 'SICK', start: '2026-12-10', end: '2026-12-11' }).short.length && !leaveCheck(r, ['A-1', 'A-2'], { kind: 'LATE', start: '2026-12-10', end: '2026-12-10' }).short.length, 'one each, and late: no warning');
 ok(totalLeaveDays(lv('A-1', 'ANNUAL', '2026-12-10', '2026-12-14'), '2026-12-01', '2026-12-31') === 3 && totalLeaveDays(lv('A-1', 'ANNUAL', '2026-12-30', '2027-01-04'), '2026-12-01', '2026-12-31') === 2 && totalLeaveDays(lv('A-1', 'SICK', '2026-12-10', '2026-12-10', 'PM'), '2026-12-01', '2026-12-31') === 0.5, 'leave days: working days inside the period');
+const pl = leaveByPerson([lv('A-1', 'ANNUAL', '2026-12-10', '2026-12-14'), lv('B-1', 'LATE', '2026-12-09', '2026-12-09'), lv('A-1', 'SICK', '2026-12-16', '2026-12-16', 'AM'), lv('A-1', 'LATE', '2026-12-17', '2026-12-17'), lv('B-1', 'SICK', '2026-12-30', '2027-01-04')], '2026-12-01', '2026-12-31');
+ok(pl.length === 2 && pl[0].id === 'A-1' && pl[0].ANNUAL === 3 && pl[0].SICK === 0.5 && pl[0].days === 3.5 && pl[0].LATE === 1 && pl[0].EARLY === 0 && pl[0].last === '2026-12-17' && pl[0].rows.length === 3, 'one line per person: days and times', pl[0]);
+ok(pl[1].SICK === 2 && pl[1].days === 2 && pl[1].LATE === 1, 'only the days inside the period; late is not a leave day', pl[1]);
 ok(Math.abs(kmBetween({ id: '', name: '', lat: 11.55, lng: 104.9 }, { id: '', name: '', lat: 11.56, lng: 104.91 })! - 1.55) < 0.05, 'distance');
 
 // file
