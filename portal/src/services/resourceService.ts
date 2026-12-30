@@ -24,7 +24,9 @@ export interface RmPage {
   /** one person on one day that differs from the line (approved change requests) */
   changes: Array<{ kind: 'booth' | 'market'; id: number; staff_id: string; day: string; on: boolean }>;
   people: Array<{ id: string; name: string; branch_id: string }>;
+  /** (SQL 93) temporary moves: staff who help another branch for some days */ moves?: RmMove[];
 }
+export interface RmMove { id: number; staff_id: string; staff_name: string; to_branch: string; start: string; end: string; note: string }
 /** KPI points. days: [staff id, day, points]; tasks: [staff id, task code, points, times]; names: task code -> name;
     booth: [staff id, day] with a submitted booth or standby. age in seconds. */
 export interface RmWork { age: number; days: Array<[string, string, number]>; tasks: Array<[string, string, number, number]>; names: Record<string, string>; booth: Array<[string, string]> }
@@ -73,3 +75,23 @@ export const saveLeaveApprover = (approver_id: string, items: ApproverItem[]) =>
 export const saveLeaveTelegram = (on: boolean) => call<LeaveRequestPage>('lr_telegram_save', { on });
 export const savePerson = (x: { staff_id: string; name?: string; branch_id?: string; active?: boolean }) => call<{ staff_id: string }>('rm_person_save', x);
 export const saveLimits = (l: { busy: number; free: number; min_staff: number }) => call<RmLimits>('rm_limits_save', l);
+
+/** (30 Dec 2026, SQL 93) The Map tab. Positions are null until known. */
+export interface RmMapPlace { id: number; name: string; link: string | null; lat: number | null; lng: number | null }
+export interface RmMapMarket extends RmMapPlace { khan: string | null; branch_id: string | null }
+export interface RmMapBooth extends RmMapPlace { start: string; end: string; hours: string | null; place: string }
+export interface RmMapData {
+  can_edit: boolean; zones: Array<{ id: string; branch_id: string; name: string; rings: Array<Array<[number, number]>> }>; zones_at: string | null; can_undo: boolean; last_edit: { by: string | null; at: string } | null;
+  markets: RmMapMarket[]; booths: RmMapBooth[]; /** Google short links not read yet */ to_find: number;
+}
+/** null while SQL 93 is not in the database yet */
+export const fetchRmMap = async (): Promise<RmMapData | null> => {
+  try { return await call<RmMapData>('rm_map', {}); } catch (e: any) { if (e?.message === NOT_READY) return null; throw e; }
+};
+export const findSpots = () => call<{ found: number; left: number }>('rm_spots_find', {});
+export const linkPoint = (link: string) => call<{ lat: number; lng: number }>('rm_link_point', { link });
+export const saveSpot = (x: { kind: 'market' | 'booth'; id: number; lat: number; lng: number }) => call<{ id: number }>('rm_spot_save', x);
+export const saveZones = (at: string | null, zones: Array<{ id: string; rings: Array<Array<[number, number]>> }>) => call<{ saved: number }>('rm_zones_save', { at, zones });
+export const undoZones = () => call<{ ids: string }>('rm_zones_undo', {});
+export const saveMove = (m: { id?: number; staff_ids?: string[]; to_branch: string; start_date: string; end_date: string; note: string }) => call<{ saved: number }>('rm_move_save', m);
+export const removeMove = (id: number) => call<{ id: number }>('rm_move_remove', { id });

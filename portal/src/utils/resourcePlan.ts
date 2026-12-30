@@ -5,7 +5,7 @@
  *                    other day the person worked. Full leave days without work are left out; half-day leave counts as 0.5 day.
  *   Advice         : first a nearby branch that has time and can spare one person; only then one more person.
  */
-import type { DutyKind, LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
+import type { DutyKind, LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmMove, RmPage, RmStaff, RmWork } from '../services/resourceService';
 import { getCambodiaHoliday } from './cambodiaHolidays';
 import { dateReader } from './importDate';
 import { addDaysYmd, diffDaysYmd } from './time';
@@ -64,6 +64,7 @@ export class Roster {
   readonly team = new Map<string, RmStaff[]>();                 // branch -> its people
   readonly branches: RmBranch[];                                // branches with staff, without Head Office
   readonly branchById: Map<string, RmBranch>;
+  private readonly moved = new Map<string, RmMove>();           // "staff|day": helps another branch on that day
   private readonly leaves = new Map<string, LeaveRow[]>();
   private readonly shifts = new Map<string, RmLine>();          // "staff|day"
   private readonly planned = new Map<string, RmLine>();         // "staff|day|kind": the plans and the staff's own Standby VIP entries
@@ -75,6 +76,7 @@ export class Roster {
     this.branchById = new Map(page.branches.map((b) => [b.id, b]));
     page.staff.forEach((s) => { if (s.branch_id) this.team.set(s.branch_id, [...(this.team.get(s.branch_id) || []), s]); });
     this.branches = page.branches.filter((b) => b.id !== HEAD_OFFICE && this.team.has(b.id)).sort(compareBranchCode);
+    (page.moves || []).forEach((m) => { if (this.staffById.has(m.staff_id) && this.branchById.has(m.to_branch)) daysBetween(m.start > page.from ? m.start : page.from, m.end < page.to ? m.end : page.to).forEach((d) => this.moved.set(`${m.staff_id}|${d}`, m)); });
     page.leave.forEach((l) => this.leaves.set(l.staff_id, [...(this.leaves.get(l.staff_id) || []), l]));
     const byLine = new Map(page.lines.map((l) => [`${l.kind}|${l.id}`, l]));
     const off = new Set(page.changes.filter((c) => !c.on).map((c) => `${c.kind}|${c.id}|${c.staff_id}|${c.day}`));
@@ -113,9 +115,18 @@ export class Roster {
   isHere(sid: string, day: string): boolean { return !this.awayOf(sid, day) && !this.shiftOf(sid, day); }
   /** need: the fewest staff asked for; a branch with fewer people than that needs all of them. */
   cover(branchId: string, day: string): { total: number; here: number; need: number; short: boolean } {
-    const t = this.team.get(branchId) || [], here = t.filter((s) => this.isHere(s.id, day)).length;
-    const need = Math.min(this.page.limits.min_staff, t.length);
+    const t = this.teamOn(branchId, day), here = t.filter((s) => this.isHere(s.id, day)).length;
+    const need = Math.min(this.page.limits.min_staff, (this.team.get(branchId) || []).length);
     return { total: t.length, here, need, short: !restDay(day) && here < need };
+  }
+  /** The temporary move of that day, if any. */
+  moveOf(sid: string, day: string): RmMove | undefined { return this.moved.get(`${sid}|${day}`); }
+  /** The branch the person works for on that day (their own, or the one they help). */
+  branchOn(s: RmStaff, day: string): string { return this.moveOf(s.id, day)?.to_branch || s.branch_id || ''; }
+  teamOn(branchId: string, day: string): RmStaff[] {
+    if (!this.moved.size) return this.team.get(branchId) || [];
+    const own = (this.team.get(branchId) || []).filter((s) => this.branchOn(s, day) === branchId);
+    return [...own, ...this.page.staff.filter((s) => s.branch_id !== branchId && this.moveOf(s.id, day)?.to_branch === branchId)];
   }
   shiftDays(sid: string, from: string, to: string): number { return daysBetween(from, to).filter((d) => this.shiftOf(sid, d)).length; }
 }
