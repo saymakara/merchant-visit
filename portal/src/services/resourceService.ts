@@ -13,7 +13,7 @@ export interface LeaveRow {
 export interface RmStaff { id: string; name: string; branch_id: string | null; supervisor: string | null; no_user: boolean; group?: string | null }
 export interface RmBranch { id: string; name: string; lat: number | null; lng: number | null }
 export interface RmZoneLead { id: string; name: string; branch_ids: string[] }
-/** 'leave' = the Zone-Lead says On Leave and Admin HQ has no record yet */
+/** 'leave' = away on the day of the Zone-Lead's submission, from the staff member's own request (a leave record decides where they are shown) */
 export type DutyKind = 'leave' | 'booth' | 'standby' | 'pos_mobile' | 'other_duty' | 'market';
 export interface RmLine { kind: DutyKind; id: number; name: string; start: string; end: string; hours: string; place: string; staff_ids: string[]; /** the Zone-Lead who answered it in the app */ by?: string }
 /** One Zone-Lead on one day. duty: 'staff id|type|expected KPI|text' for each staff member, null = not asked by an older app. */
