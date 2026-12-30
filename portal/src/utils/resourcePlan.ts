@@ -5,7 +5,7 @@
  *                    other day the person worked. Full leave days without work are left out; half-day leave counts as 0.5 day.
  *   Advice         : first a nearby branch that has time and can spare one person; only then one more person.
  */
-import type { LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
+import type { DutyKind, LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
 import { getCambodiaHoliday } from './cambodiaHolidays';
 import { dateReader } from './importDate';
 import { addDaysYmd, diffDaysYmd } from './time';
@@ -45,6 +45,17 @@ export function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
+/** What the Zone-Lead answers for each staff member before Submit in the app (the same words as there). */
+export const TOLD: Record<string, { label: string; kind: DutyKind | null }> = { DAILY: { label: 'Daily Operation', kind: null }, POS_MOBILE: { label: 'POS Mobile', kind: 'pos_mobile' }, LEAVE: { label: 'On Leave', kind: 'leave' }, BOOTH: { label: 'Booth Event', kind: 'booth' }, MARKET: { label: 'Market Schedule', kind: 'market' }, STANDBY: { label: 'Standby', kind: 'standby' }, OTHER_DUTY: { label: 'Other Duty', kind: 'other_duty' } };
+/** exp: the KPI points the Zone-Lead expects of this person on that day */
+export interface ToldStaff { sid: string; type: string; exp: number; text: string }
+export const readTold = (duty: string[] | null | undefined): ToldStaff[] => (duty || []).map((x) => { const [sid, type, exp, ...t] = x.split('|'); return { sid, type, exp: Number(exp) || 0, text: t.join('|') }; }).filter((x) => x.sid && TOLD[x.type]);
+
+/** What a person does away from the branch; the first one is shown when a day has more than one. */
+export const DUTIES: Array<{ k: DutyKind; label: string; letter: string }> = [{ k: 'booth', label: 'Booth', letter: 'B' }, { k: 'standby', label: 'Standby VIP', letter: 'V' }, { k: 'pos_mobile', label: 'POS Mobile', letter: 'P' }, { k: 'other_duty', label: 'Other Duty', letter: 'O' }, { k: 'market', label: 'Market', letter: 'M' }];
+const RANK = Object.fromEntries(DUTIES.map((d, i) => [d.k, i])) as Record<DutyKind, number>;
+export const dutyOf = (k: DutyKind) => DUTIES.find((d) => d.k === k) || { k, label: 'On leave', letter: '–' };
+
 /** Who is where on each day, from the page's data. */
 export class Roster {
   readonly staffById: Map<string, RmStaff>;
@@ -55,6 +66,7 @@ export class Roster {
   readonly branchById: Map<string, RmBranch>;
   private readonly leaves = new Map<string, LeaveRow[]>();
   private readonly shifts = new Map<string, RmLine>();          // "staff|day"
+  private readonly planned = new Map<string, RmLine>();         // "staff|day|kind": the plans and the staff's own Standby VIP entries
 
   constructor(readonly page: RmPage) {
     this.staffById = new Map(page.staff.map((s) => [s.id, s]));
@@ -66,18 +78,36 @@ export class Roster {
     page.leave.forEach((l) => this.leaves.set(l.staff_id, [...(this.leaves.get(l.staff_id) || []), l]));
     const byLine = new Map(page.lines.map((l) => [`${l.kind}|${l.id}`, l]));
     const off = new Set(page.changes.filter((c) => !c.on).map((c) => `${c.kind}|${c.id}|${c.staff_id}|${c.day}`));
-    const put = (l: RmLine, sid: string, day: string) => {      // a booth is shown before a market on the same day
+    const put = (l: RmLine, sid: string, day: string) => {      // one per day, in the order of DUTIES
       const k = `${sid}|${day}`, had = this.shifts.get(k);
-      if (!had || (had.kind === 'market' && l.kind === 'booth')) this.shifts.set(k, l);
+      this.planned.set(`${k}|${l.kind}`, l);
+      if (!had || RANK[l.kind] < RANK[had.kind]) this.shifts.set(k, l);
     };
     page.lines.forEach((l) => daysBetween(l.start > page.from ? l.start : page.from, l.end < page.to ? l.end : page.to)
       .forEach((day) => l.staff_ids.forEach((sid) => { if (!off.has(`${l.kind}|${l.id}|${sid}|${day}`)) put(l, sid, day); })));
     page.changes.forEach((c) => { const l = c.on ? byLine.get(`${c.kind}|${c.id}`) : undefined; if (l) put(l, c.staff_id, c.day); });
+    (page.duty || []).forEach((l) => l.staff_ids.forEach((sid) => put(l, sid, l.start)));
+    // the Zone-Lead's answer of the day comes before the plan; a leave record of Admin HQ comes before both (awayOf), and a
+    // Standby VIP entry of the staff member stays when the answer was Daily Operation
+    (page.zone_log || []).forEach((z) => readTold(z.duty).forEach((t) => {
+      const k = `${t.sid}|${z.day}`, { kind, label } = TOLD[t.type];
+      if (!kind) { const own = this.planned.get(`${k}|standby`); if (own) this.shifts.set(k, own); else this.shifts.delete(k); return; }
+      this.shifts.set(k, { ...(this.planned.get(`${k}|${kind}`) || { kind, id: 0, name: t.text || label, start: z.day, end: z.day, hours: '', place: '', staff_ids: [t.sid] }), by: z.name });
+    }));
   }
   leaveOf(sid: string, day: string): LeaveRow[] { return (this.leaves.get(sid) || []).filter((l) => l.start <= day && l.end >= day); }
   /** Annual or Sick Leave of that day (full or half) */
   awayOf(sid: string, day: string): LeaveRow | undefined { return this.leaveOf(sid, day).find(isFullLeave); }
   shiftOf(sid: string, day: string): RmLine | undefined { return this.shifts.get(`${sid}|${day}`); }
+  /** Where the Zone-Lead's answer differs from the records ('' = it agrees). */
+  toldCheck(t: ToldStaff, day: string): string {
+    const rec = this.awayOf(t.sid, day), kind = TOLD[t.type].kind, plan = (k: DutyKind) => this.planned.get(`${t.sid}|${day}|${k}`);
+    if (rec) return kind === 'leave' || rec.part !== 'FULL' ? '' : `${leaveLabel(rec.kind)} is recorded`;
+    if (kind === 'leave') return 'No leave record yet';
+    if ((kind === 'booth' || kind === 'market') && !plan(kind)) return `Not on the ${kind} plan`;
+    const other = (['booth', 'market'] as DutyKind[]).map(plan).find((l) => l && l.kind !== kind);
+    return other && !(kind && plan(kind)) ? `${dutyOf(other.kind).label} is planned: ${other.name}` : '';
+  }
   isHere(sid: string, day: string): boolean { return !this.awayOf(sid, day) && !this.shiftOf(sid, day); }
   /** need: the fewest staff asked for; a branch with fewer people than that needs all of them. */
   cover(branchId: string, day: string): { total: number; here: number; need: number; short: boolean } {

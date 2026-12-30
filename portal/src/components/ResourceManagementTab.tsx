@@ -3,7 +3,7 @@
  * leave records entered by Admin HQ. The rules are in utils/resourcePlan.ts; each tab has its own file in components/resource.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, CalendarDays, ClipboardList, RefreshCw, SlidersHorizontal, Sun, UsersRound } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardList, RefreshCw, SlidersHorizontal, Sun, UserCheck, UsersRound } from 'lucide-react';
 import { fetchRmPage, fetchRmWork, saveLimits, type RmPage, type RmWork } from '../services/resourceService';
 import type { UserRole } from '../types';
 import { seesAllBranches } from '../utils/access';
@@ -17,11 +17,12 @@ import { LeaveForm, type LeaveDraft } from './resource/LeaveForm';
 import { LeaveRecords, type RecPeriod } from './resource/LeaveRecords';
 import { SetupView } from './resource/SetupView';
 import { TodayView } from './resource/TodayView';
+import { ZoneLeadView } from './resource/ZoneLeadView';
 import { Empty, Seg, card, muted } from './resource/rmUi';
 
-type TabId = 'today' | 'branches' | 'calendar' | 'records' | 'setup';
+type TabId = 'today' | 'zone' | 'branches' | 'calendar' | 'records' | 'setup';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
-  { id: 'today', label: 'Today', icon: Sun }, { id: 'branches', label: 'Branches', icon: Building2 },
+  { id: 'today', label: 'Today', icon: Sun }, { id: 'zone', label: 'Zone-Lead', icon: UserCheck }, { id: 'branches', label: 'Branches', icon: Building2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'records', label: 'Leave records', icon: ClipboardList }, { id: 'setup', label: 'Setup', icon: SlidersHorizontal }];
 
 const firstOf = (d: string) => `${d.slice(0, 7)}-01`;
@@ -71,7 +72,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
   }, []);
   const [state, setState] = useState(kept);
   const [range, setRange] = useState<Range>(() => (kept ? { from: kept.page.from, to: kept.page.to } : homeRange()));
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [again, setAgain] = useState(0);
   const seq = useRef(0);
   const load = useCallback(async () => {
     if (!allowed) return;
@@ -158,7 +159,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
             <h1 className="text-2xl sm:text-3xl font-medium tracking-tight flex items-center gap-3 leading-tight"><UsersRound className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden /><span>Resource Management</span></h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">See where every staff member is, which branch needs help, and who can go to a booth or market.</p>
           </div>
-          <button type="button" disabled={busy || workBusy} onClick={() => { void load(); if (wantsWork) void loadWork(true); }}
+          <button type="button" disabled={busy || workBusy} onClick={() => { void load(); setAgain((n) => n + 1); if (wantsWork) void loadWork(true); }}
             className="self-start lg:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:opacity-60">
             <RefreshCw className={`w-3.5 h-3.5 ${busy || workBusy ? 'animate-spin' : ''}`} aria-hidden />{busy || workBusy ? 'Loading…' : 'Refresh'}
           </button>
@@ -173,6 +174,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
       ) : (
         <>
           {tab === 'today' && <TodayView roster={roster} day={theDay} setDay={setDayRaw} onRecord={setDraft} />}
+          {tab === 'zone' && <ZoneLeadView again={again} roster={roster} day={theDay} setDay={setDayRaw} triggerToast={triggerToast} />}
           {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} maxDate={today} setRange={setWorkCustomRange} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
           {tab === 'records' && <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast} />}
