@@ -16,7 +16,7 @@ export interface RmZoneLead { id: string; name: string; branch_ids: string[] }
 /** 'leave' = the Zone-Lead says On Leave and Admin HQ has no record yet */
 export type DutyKind = 'leave' | 'booth' | 'standby' | 'pos_mobile' | 'other_duty' | 'market';
 export interface RmLine { kind: DutyKind; id: number; name: string; start: string; end: string; hours: string; place: string; staff_ids: string[]; /** the Zone-Lead who answered it in the app */ by?: string }
-/** One Zone-Lead on one day. duty: 'staff id|type|text' for each staff member, null = not asked by an older app. */
+/** One Zone-Lead on one day. duty: 'staff id|type|expected KPI|text' for each staff member, null = not asked by an older app. */
 export interface RmZoneLog { staff_id: string; name: string; day: string; at: string; branches: number | null; tasks: number | null; duty: string[] | null; note: string }
 export interface RmLimits { busy: number; free: number; min_staff: number; updated_by?: string | null; updated_at?: string | null }
 export interface RmPage {

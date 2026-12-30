@@ -47,8 +47,9 @@ export function daysBetween(from: string, to: string): string[] {
 
 /** What the Zone-Lead answers for each staff member before Submit in the app (the same words as there). */
 export const TOLD: Record<string, { label: string; kind: DutyKind | null }> = { DAILY: { label: 'Daily Operation', kind: null }, POS_MOBILE: { label: 'POS Mobile', kind: 'pos_mobile' }, LEAVE: { label: 'On Leave', kind: 'leave' }, BOOTH: { label: 'Booth Event', kind: 'booth' }, MARKET: { label: 'Market Schedule', kind: 'market' }, STANDBY: { label: 'Standby', kind: 'standby' }, OTHER_DUTY: { label: 'Other Duty', kind: 'other_duty' } };
-export interface ToldStaff { sid: string; type: string; text: string }
-export const readTold = (duty: string[] | null | undefined): ToldStaff[] => (duty || []).map((x) => { const [sid, type, ...t] = x.split('|'); return { sid, type, text: t.join('|') }; }).filter((x) => x.sid && TOLD[x.type]);
+/** exp: the KPI points the Zone-Lead expects of this person on that day */
+export interface ToldStaff { sid: string; type: string; exp: number; text: string }
+export const readTold = (duty: string[] | null | undefined): ToldStaff[] => (duty || []).map((x) => { const [sid, type, exp, ...t] = x.split('|'); return { sid, type, exp: Number(exp) || 0, text: t.join('|') }; }).filter((x) => x.sid && TOLD[x.type]);
 
 /** What a person does away from the branch; the first one is shown when a day has more than one. */
 export const DUTIES: Array<{ k: DutyKind; label: string; letter: string }> = [{ k: 'booth', label: 'Booth', letter: 'B' }, { k: 'standby', label: 'Standby VIP', letter: 'V' }, { k: 'pos_mobile', label: 'POS Mobile', letter: 'P' }, { k: 'other_duty', label: 'Other Duty', letter: 'O' }, { k: 'market', label: 'Market', letter: 'M' }];

@@ -1,5 +1,5 @@
 // (27 Dec 2026) Resource Management: who is at the branch, workload, advice, planner, checks and the Excel rows.
-import { Roster, branchLoads, kmBetween, leaveByPerson, leaveCheck, pickTeam, rankStaff, readLeaveRows, readTime, restDay, suggestLimits, totalLeaveDays, daysBetween } from '../../src/utils/resourcePlan';
+import { readTold, Roster, branchLoads, kmBetween, leaveByPerson, leaveCheck, pickTeam, rankStaff, readLeaveRows, readTime, restDay, suggestLimits, totalLeaveDays, daysBetween } from '../../src/utils/resourcePlan';
 import type { LeaveRow, RmPage, RmWork } from '../../src/services/resourceService';
 
 let bad = 0;
@@ -68,11 +68,12 @@ ok(dr.cover('A', '2026-12-10').here === 1 && dr.cover('A', '2026-12-10').short, 
 // (SQL 89) the Zone-Lead's answer for each staff member
 const zl = (duty: string[]) => [{ staff_id: 'Z', name: 'Lead', day: '2026-12-10', at: '', branches: 1, tasks: 8, note: '', duty }];
 const tr = new Roster(page({ leave: [lv('B-1', 'ANNUAL', '2026-12-10')], lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10', staff_ids: ['A-1', 'A-2'] }], duty: [du('standby', 'B-2', '2026-12-10')],
-  zone_log: zl(['A-1|DAILY|', 'A-2|BOOTH|', 'A-3|LEAVE|', 'B-1|DAILY|', 'B-2|DAILY|', 'X|HACK|']) }));
-const D10 = '2026-12-10', told = (x: string) => tr.toldCheck({ sid: x.split('|')[0], type: x.split('|')[1], text: '' }, D10);
+  zone_log: zl(['A-1|DAILY|25|', 'A-2|BOOTH|30|', 'A-3|LEAVE|0|', 'B-1|DAILY|25|', 'B-2|DAILY|25|', 'X|HACK|1|']) }));
+const D10 = '2026-12-10', told = (x: string) => tr.toldCheck({ sid: x.split('|')[0], type: x.split('|')[1], exp: 0, text: '' }, D10);
 ok(tr.isHere('A-1', D10) && tr.shiftOf('A-2', D10)?.name === booth.name && tr.shiftOf('A-2', D10)?.by === 'Lead' && tr.shiftOf('A-3', D10)?.kind === 'leave' && !tr.isHere('A-3', D10), 'the answer comes before the plan');
 ok(!!tr.awayOf('B-1', D10) && !tr.isHere('B-1', D10) && tr.shiftOf('B-2', D10)?.kind === 'standby', 'a leave record and a Standby VIP entry stay');
 ok(/is planned/.test(told('A-1|DAILY')) && told('A-2|BOOTH') === '' && told('A-3|LEAVE') === 'No leave record yet' && told('B-1|DAILY') === 'Annual Leave is recorded' && told('A-3|MARKET') === 'Not on the market plan' && told('A-3|DAILY') === '', 'differences to check', [told('A-1|DAILY'), told('B-1|DAILY')]);
+ok(JSON.stringify(readTold(['A-1|POS_MOBILE|12.5|Street 1', 'bad'])) === JSON.stringify([{ sid: 'A-1', type: 'POS_MOBILE', exp: 12.5, text: 'Street 1' }]) && !readTold(null).length, 'expected KPI is read');
 // checks before saving
 let k = leaveCheck(new Roster(page({ lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10' }] })), ['A-1'], { kind: 'ANNUAL', start: '2026-12-10', end: '2026-12-10' });
 ok(k.shifts[0] === 'P A-1: Booth X' && k.short[0] === 'Alpha Branch: 1 of 3 staff left', 'booth clash and shortage are shown', k);
