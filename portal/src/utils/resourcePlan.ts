@@ -89,7 +89,9 @@ export class Roster {
     (page.duty || []).forEach((l) => l.staff_ids.forEach((sid) => put(l, sid, l.start)));
     // the Zone-Lead's answer of the day comes before the plan; a leave record of Admin HQ comes before both (awayOf), and a
     // Standby VIP entry of the staff member stays when the answer was Daily Operation
+    // On Leave is never the Zone-Lead's answer: it follows the staff member's request and the leave record
     (page.zone_log || []).forEach((z) => readTold(z.duty).forEach((t) => {
+      if (t.type === 'LEAVE') return;
       const k = `${t.sid}|${z.day}`, { kind, label } = TOLD[t.type];
       if (!kind) { const own = this.planned.get(`${k}|standby`); if (own) this.shifts.set(k, own); else this.shifts.delete(k); return; }
       this.shifts.set(k, { ...(this.planned.get(`${k}|${kind}`) || { kind, id: 0, name: t.text || label, start: z.day, end: z.day, hours: '', place: '', staff_ids: [t.sid] }), by: z.name });
@@ -103,7 +105,7 @@ export class Roster {
   toldCheck(t: ToldStaff, day: string): string {
     const rec = this.awayOf(t.sid, day), kind = TOLD[t.type].kind, plan = (k: DutyKind) => this.planned.get(`${t.sid}|${day}|${k}`);
     if (rec) return kind === 'leave' || rec.part !== 'FULL' ? '' : `${leaveLabel(rec.kind)} is recorded`;
-    if (kind === 'leave') return 'No leave record yet';
+    if (kind === 'leave') return 'Leave requested, no record yet';
     if ((kind === 'booth' || kind === 'market') && !plan(kind)) return `Not on the ${kind} plan`;
     const other = (['booth', 'market'] as DutyKind[]).map(plan).find((l) => l && l.kind !== kind);
     return other && !(kind && plan(kind)) ? `${dutyOf(other.kind).label} is planned: ${other.name}` : '';
