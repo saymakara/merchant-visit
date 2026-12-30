@@ -2,10 +2,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
 import { importLeave, type LeaveKind, type LeaveRow } from '../../services/resourceService';
-import { LEAVE_COLUMNS, LEAVE_KINDS, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type Roster } from '../../utils/resourcePlan';
+import { LEAVE_COLUMNS, LEAVE_KINDS, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveByPerson, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type PersonLeave, type Roster } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
-import { SortTh, useSort } from '../../utils/sort';
+import { SortTh, useSort, type SortState } from '../../utils/sort';
 import { stampPP, todayPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
@@ -21,6 +21,8 @@ const fmtTick = (d: string) => SHORT_DATE.format(new Date(`${d}T00:00:00Z`));
 
 export type RecPeriod = 'month' | 'lastmonth' | 'next' | 'custom';
 const PERIODS: Array<{ id: RecPeriod; label: string }> = [{ id: 'month', label: 'This month' }, { id: 'lastmonth', label: 'Last month' }, { id: 'next', label: 'Next 30 days' }, { id: 'custom', label: 'Custom' }];
+type View = 'records' | 'people';
+const VIEWS: Array<{ id: View; label: string }> = [{ id: 'records', label: 'All records' }, { id: 'people', label: 'By person' }];
 const amount = (l: LeaveRow): string => {
   if (!isFullLeave(l)) return l.time || '—';
   if (l.part !== 'FULL') return l.part === 'AM' ? 'Morning' : 'Afternoon';
@@ -35,7 +37,8 @@ export const LeaveRecords: React.FC<{
   const { page } = roster, edit = page.can_edit;
   const [q, setQ] = useState(''), [kind, setKind] = useState<LeaveKind | ''>(''), [branch, setBranch] = useState(''), [upload, setUpload] = useState(false);
   const branchOf = (l: LeaveRow) => roster.allStaffById.get(l.staff_id)?.branch_id || '';
-  const place = (l: LeaveRow) => {
+  const [view, setView] = useState<View>('records'), [open, setOpen] = useState('');
+  const place = (l: Pick<LeaveRow, 'staff_id'>) => {
     const s = roster.allStaffById.get(l.staff_id);
     if (!s) return 'Not in the list now';
     if (s.group === 'Special Shift') return 'Special Shift';
@@ -47,6 +50,9 @@ export const LeaveRecords: React.FC<{
   const rows = useMemo(() => inPeriod.filter((l) => (!kind || l.kind === kind) && (!t || `${l.staff_name} ${l.staff_id} ${place(l)} ${l.approved_by}`.toLowerCase().includes(t))), [inPeriod, kind, t]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { sorted, sort, toggle } = useSort(rows, { staff: (l) => l.staff_name, kind: (l) => leaveLabel(l.kind), date: (l) => l.start, amount: (l) => (isFullLeave(l) ? totalLeaveDays(l, l.start, l.end) : l.time), by: (l) => l.approved_by, at: (l) => l.at });
   const pg = usePager(sorted.length, [from, to, branch, kind, t]);
+  const people = useMemo(() => leaveByPerson(rows, from, to), [rows, from, to]);
+  const { sorted: persons, sort: pSort, toggle: pToggle } = useSort(people, { staff: (x) => x.name, ANNUAL: (x) => x.ANNUAL, SICK: (x) => x.SICK, days: (x) => x.days, LATE: (x) => x.LATE, EARLY: (x) => x.EARLY, last: (x) => x.last });
+  const pp = usePager(persons.length, [from, to, branch, kind, t]);
   const days = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).reduce((a, l) => a + totalLeaveDays(l, from, to), 0);
   const times = (k: LeaveKind) => inPeriod.filter((l) => l.kind === k).length;
   const awayNow = roster.allStaff.filter((s) => (!branch || s.branch_id === branch) && roster.awayOf(s.id, page.today)).length;
@@ -106,7 +112,11 @@ export const LeaveRecords: React.FC<{
       { s: 2, c: ['No.', 'Staff ID', 'Name', 'Branch', 'Type', 'Start Date', 'End Date', 'Day', 'Time', 'Leave Days', 'Reason', ...(edit ? ['Remark'] : []), 'Recorded By', 'Recorded At'] },
       ...sorted.map((l, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, l.staff_id, l.staff_name, place(l), leaveLabel(l.kind), l.start, l.end, !isFullLeave(l) ? '' : l.part === 'FULL' ? 'Full day' : l.part === 'AM' ? 'Morning' : 'Afternoon', l.time || '',
         { n: totalLeaveDays(l, l.start, l.end), s: 20 }, l.approved_by, ...(edit ? [l.note] : []), l.by || '', stampPP(new Date(l.at))] }))];
-    downloadXlsx(`Leave_Records_${from}_${to}.xlsx`, [{ name: 'Leave Records', rows: out, widths: [6, 11, 26, 24, 14, 12, 12, 11, 8, 11, 24, ...(edit ? [28] : []), 26, 17], freeze: 4, filter: true, filterRow: 4 }]);
+    downloadXlsx(`Leave_Records_${from}_${to}.xlsx`, [{ name: 'Leave Records', rows: out, widths: [6, 11, 26, 24, 14, 12, 12, 11, 8, 11, 24, ...(edit ? [28] : []), 26, 17], freeze: 4, filter: true, filterRow: 4 },
+      { name: 'By Person', rows: [{ s: 1, c: ['Leave Summary by Person'] }, { s: 8, c: [rangeLong(from, to)] }, { c: [''] },
+        { s: 2, c: ['No.', 'Staff ID', 'Name', 'Branch', 'Annual Leave Days', 'Sick Leave Days', 'Total Leave Days', 'Late Times', 'Leave Early Times', 'Last Date'] },
+        ...persons.map((x, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, x.id, x.name, place({ staff_id: x.id }), ...[x.ANNUAL, x.SICK, x.days, x.LATE, x.EARLY].map((n) => ({ n, s: 20 })), x.last] }))],
+        widths: [6, 11, 26, 24, 18, 16, 16, 11, 17, 12], freeze: 4, filter: true, filterRow: 4 }]);
     triggerToast?.('Excel downloaded');
   };
 
@@ -194,11 +204,13 @@ export const LeaveRecords: React.FC<{
             {edit && <button type="button" className={btnPrimary} onClick={() => onRecord({})}><Plus className="w-4 h-4" aria-hidden />Add record</button>}
           </span>
           <span className="basis-full h-0 max-lg:hidden" />
+          <Seg id="recview" name="View" items={VIEWS} value={view} onChange={setView} />
           <SearchBox value={q} set={setQ} hint="Search name or ID" className="w-full sm:w-60" />
           <select className={`${field} !w-auto`} value={kind} onChange={(e) => setKind(e.target.value as LeaveKind | '')} aria-label="Type"><option value="">All types</option>{LEAVE_KINDS.map((k) => <option key={k.k} value={k.k}>{k.label}</option>)}</select>
           <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{[...page.branches].filter((b) => roster.team.has(b.id)).sort(compareBranchCode).map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>
           <span className="text-xs text-slate-500">{rangeLong(from, to)}</span>
         </div>
+        {view === 'people' ? <PeopleTable list={persons.slice(pp.start, pp.drawEnd)} from={from} to={to} place={(id) => place({ staff_id: id })} open={open} setOpen={setOpen} sort={pSort} toggle={pToggle} stale={stale} onEdit={edit ? (row) => onRecord({ row }) : undefined} /> : (
         <div className={`overflow-x-auto transition-opacity ${stale ? 'opacity-60' : ''}`}>
           <table className="w-full text-left">
             <thead><tr>
@@ -220,10 +232,56 @@ export const LeaveRecords: React.FC<{
             </tbody>
           </table>
           {!sorted.length && <Empty title="No records" text={kind || t || branch ? 'Change the filters.' : edit ? 'Add the first record of this period.' : 'Nothing is recorded in this period.'}>{edit && !kind && !t && !branch && <button type="button" className={`${btnPrimary} mt-2`} onClick={() => onRecord({})}><Plus className="w-4 h-4" aria-hidden />Add record</button>}</Empty>}
-        </div>
-        <Pager pg={pg} label="records" />
+        </div>)}
+        {view === 'people' ? <Pager pg={pp} label="people" /> : <Pager pg={pg} label="records" />}
       </section>
       {upload && <UploadDialog roster={roster} onClose={() => setUpload(false)} onSaved={onSaved} />}
+    </div>
+  );
+};
+
+/** One line per person; Details opens the person's records of the period. */
+const PeopleTable: React.FC<{
+  list: PersonLeave[]; from: string; to: string; place: (id: string) => string; open: string; setOpen: (id: string) => void; stale: boolean; onEdit?: (l: LeaveRow) => void;
+  sort: SortState | null; toggle: (key: string) => void;
+}> = ({ list, from, to, place, open, setOpen, sort, toggle, stale, onEdit }) => {
+  const num = (n: number, strong = false) => <td className={`${td} text-center font-figure ${n ? (strong ? 'font-semibold' : '') : 'text-slate-300'}`}>{n}</td>;
+  const heads: Array<[string, string]> = [['ANNUAL', 'Annual (days)'], ['SICK', 'Sick (days)'], ['days', 'Total leave (days)'], ['LATE', 'Late (times)'], ['EARLY', 'Leave early (times)'], ['last', 'Last date']];
+  return (
+    <div className={`overflow-x-auto transition-opacity ${stale ? 'opacity-60' : ''}`}>
+      <table className="w-full text-left" aria-label={`Leave by person, ${rangeLong(from, to)}`}>
+        <thead><tr>
+          <SortTh k="staff" sort={sort} onSort={toggle} className={th}>Staff</SortTh>
+          {heads.map(([k, text]) => <SortTh key={k} k={k} sort={sort} onSort={toggle} className={th} align="center">{text}</SortTh>)}
+          <th className={`${th} text-center`}>Action</th>
+        </tr></thead>
+        <tbody>
+          {list.map((x) => (
+            <React.Fragment key={x.id}>
+              <tr className="border-t border-slate-100 hover:bg-slate-50">
+                <td className={td}><span className="block">{x.name}</span><span className="block text-xs text-slate-500">{x.id}, {place(x.id)}</span></td>
+                {num(x.ANNUAL)}{num(x.SICK)}{num(x.days, true)}{num(x.LATE)}{num(x.EARLY)}
+                <td className={`${td} text-center font-figure`}>{dayLong(x.last)}</td>
+                <td className={`${td} text-center`}><button type="button" className={btnRow} aria-expanded={open === x.id} aria-label={`Details of ${x.name}`} onClick={() => setOpen(open === x.id ? '' : x.id)}>{open === x.id ? 'Close' : 'Details'}</button></td>
+              </tr>
+              {open === x.id && (
+                <tr className="bg-slate-50/70"><td colSpan={8} className="px-3 pb-4 pt-1">
+                  <ul className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                    {x.rows.map((l) => (
+                      <li key={l.id} className="px-4 py-2.5 text-sm flex flex-wrap items-center gap-x-5 gap-y-1">
+                        <span className="w-28"><Tag tone={kindTone(l.kind)}>{leaveLabel(l.kind)}</Tag></span><span className="font-figure whitespace-nowrap">{rangeLong(l.start, l.end)}</span><span className="font-figure w-20">{amount(l)}</span>
+                        <span className="flex-1 min-w-52 text-slate-600">{l.approved_by}</span>
+                        {onEdit && <button type="button" className={btnRow} onClick={() => onEdit(l)} aria-label={`Edit ${l.staff_name}, ${dayLong(l.start)}`}>Edit</button>}
+                      </li>
+                    ))}
+                  </ul>
+                </td></tr>
+              )}
+            </React.Fragment>
+          ))}
+        </tbody>
+      </table>
+      {!list.length && <Empty title="No records" text="Change the period or the filters." />}
     </div>
   );
 };

@@ -255,3 +255,17 @@ export function readLeaveRows(all: string[][]): LeaveFileRow[] {
 export const totalLeaveDays = (l: LeaveRow, from: string, to: string): number =>
   (!isFullLeave(l) ? 0 : l.part !== 'FULL' ? (l.start >= from && l.start <= to ? 0.5 : 0)
     : daysBetween(l.start > from ? l.start : from, l.end < to ? l.end : to).filter((d) => !restDay(d)).length);
+
+/** One line per person of the leave records: leave in working days inside the period, late and leave early in times. Most leave first. */
+export interface PersonLeave { id: string; name: string; ANNUAL: number; SICK: number; LATE: number; EARLY: number; days: number; last: string; rows: LeaveRow[] }
+export function leaveByPerson(rows: LeaveRow[], from: string, to: string): PersonLeave[] {
+  const by = new Map<string, PersonLeave>();
+  [...rows].sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id).forEach((l) => {
+    let x = by.get(l.staff_id);
+    if (!x) by.set(l.staff_id, x = { id: l.staff_id, name: l.staff_name, ANNUAL: 0, SICK: 0, LATE: 0, EARLY: 0, days: 0, last: l.start, rows: [] });
+    const n = isFullLeave(l) ? totalLeaveDays(l, from, to) : 1;
+    x[l.kind] += n; x.rows.push(l);
+    if (isFullLeave(l)) x.days += n;
+  });
+  return [...by.values()].sort((a, b) => b.days - a.days || b.LATE + b.EARLY - a.LATE - a.EARLY || a.name.localeCompare(b.name));
+}
