@@ -100,7 +100,8 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
   // KPI points: read on their own (heavier), for Branches, Planner and Setup
   const [period, setPeriodRaw] = useState<WorkPeriod>(keptPeriod);
   const [workCustom, setWorkCustomRaw] = useState<Range | null>(keptWorkCustom);
-  const w: Range = tab === 'branches' && period === 'custom' && workCustom ? workCustom : workRange(tab === 'branches' && period !== 'custom' ? period : 'last30', today);
+  const byPeriod = tab === 'branches' || tab === 'map';            // the map has the colours of the Branches tab: the same period
+  const w: Range = byPeriod && period === 'custom' && workCustom ? workCustom : workRange(byPeriod && period !== 'custom' ? period : 'last30', today);
   const saveWorkCustom = useCallback((r: Range) => {
     keptWorkCustom = r;
     try { sessionStorage.setItem(WORK_CUSTOM_KEY, JSON.stringify(r)); } catch { /* ignore */ }
@@ -121,7 +122,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
     }
     saveWorkCustom({ from: f, to: t });
   }, [today, saveWorkCustom]);
-  const workKey = `${w.from}|${w.to}`, wantsWork = tab === 'branches' || tab === 'setup', wseq = useRef(0);
+  const workKey = `${w.from}|${w.to}`, wantsWork = byPeriod || tab === 'setup', wseq = useRef(0);
   const [work, setWork] = useState<{ key: string; work: RmWork; at: number } | null>(() => { const had = works.get(workKey); return had ? { key: workKey, ...had } : null; });
   const [workErr, setWorkErr] = useState(''), [workBusy, setWorkBusy] = useState(false);
   const loadWork = useCallback(async (fresh: boolean) => {
@@ -178,7 +179,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
       ) : (
         <>
           {tab === 'today' && <TodayView roster={roster} day={theDay} setDay={setDayRaw} onRecord={setDraft} />}
-          {tab === 'map' && <React.Suspense fallback={<section className={`${card} !rounded-3xl p-7`} aria-label="Loading"><div className="skeleton h-[60vh] rounded-2xl" /></section>}><MapViewTab again={again} roster={roster} day={theDay} setDay={(d) => { setDayRaw(d); need(d, d); }} onSaved={saved} triggerToast={triggerToast} /></React.Suspense>}
+          {tab === 'map' && <React.Suspense fallback={<section className={`${card} !rounded-3xl p-7`} aria-label="Loading"><div className="skeleton h-[60vh] rounded-2xl" /></section>}><MapViewTab again={again} loads={loads} range={w} roster={roster} day={theDay} setDay={(d) => { setDayRaw(d); need(d, d); }} onSaved={saved} triggerToast={triggerToast} /></React.Suspense>}
           {tab === 'zone' && <ZoneLeadView again={again} roster={roster} day={theDay} setDay={setDayRaw} triggerToast={triggerToast} />}
           {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} maxDate={today} setRange={setWorkCustomRange} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
