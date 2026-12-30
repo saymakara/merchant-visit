@@ -92,7 +92,7 @@ export const ZoneLeadView: React.FC<{ /** changes when Refresh is pressed: the p
           <tbody>
             {sorted.map((r) => (
               <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                <td className={td}><span className="block">{r.name}</span><span className="block text-xs text-slate-500">ID {r.id}{r.codes && `, branches ${r.codes}`}</span></td>
+                <td className={td}><span className="block">{r.name}</span><span className="block text-xs text-slate-500">ID {r.id}</span></td>
                 <td className={`${td} text-center`}><Tag tone={r.log ? 'market' : rest ? 'late' : 'booth'}>{r.log ? 'Submitted' : rest ? 'Not needed' : day === page.today ? 'Not yet' : 'Not submitted'}</Tag></td>
                 <td className={`${td} text-center font-figure`}>{r.log ? hm(r.log.at) : '—'}</td>
                 <td className={`${td} text-center font-figure`}>{r.log?.branches ?? '—'}</td>
