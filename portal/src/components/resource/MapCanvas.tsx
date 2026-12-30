@@ -6,14 +6,15 @@ import { ORIGIN, SMALL_FROM, YK, drawStreets, loadSmallStreets, loadStreets, met
 export interface MapHandle { go: (x: number, y: number, k?: number) => void }
 export interface MapDraw { view: MapView; w: number; h: number; X: (x: number) => number; Y: (y: number) => number; /** px on the screen -> map units */ at: (px: number, py: number) => [number, number]; /** for shapes in map units */ transform: string }
 
-const K_MIN = 0.012, K_MAX = 1.5, HOME = { x0: 12500, y0: 9800, x1: 27500, y1: 20800 };     // the city at first
+interface Region { x0: number; y0: number; x1: number; y1: number }
+const K_MIN = 0.007, K_MAX = 1.5, CITY: Region = { x0: 2100, y0: 2600, x1: 33750, y1: 31100 };     // the whole of Phnom Penh
 const limit = (v: MapView): MapView => ({ k: Math.min(K_MAX, Math.max(K_MIN, v.k)), x: Math.min(ORIGIN.w, Math.max(0, v.x)), y: Math.min(ORIGIN.h, Math.max(0, v.y)) });
-const homeView = (w: number, h: number): MapView => limit({ x: (HOME.x0 + HOME.x1) / 2, y: (HOME.y0 + HOME.y1) / 2, k: Math.min(w / (HOME.x1 - HOME.x0), h / ((HOME.y1 - HOME.y0) * YK)) });
+const homeView = (w: number, h: number, r: Region = CITY): MapView => limit({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, k: Math.min((w - 24) / (r.x1 - r.x0), (h - 24) / ((r.y1 - r.y0) * YK)) });
 let kept: MapView | null = null;                                  // the same place again after another tab
 
 export const MapCanvas = React.forwardRef<MapHandle, {
-  streets: boolean; /** names of districts and quarters in the city view */ districts: boolean; label: string; cursor?: string; onClick?: (x: number, y: number) => void; children: (d: MapDraw) => React.ReactNode; className?: string;
-}>(({ streets, districts, label, cursor, onClick, children, className = '' }, ref) => {
+  streets: boolean; /** names of districts and quarters in the city view */ districts: boolean; /** what is shown at first: all zones */ home?: Region; label: string; cursor?: string; onClick?: (x: number, y: number) => void; children: (d: MapDraw) => React.ReactNode; className?: string;
+}>(({ streets, districts, home, label, cursor, onClick, children, className = '' }, ref) => {
   const box = useRef<HTMLDivElement | null>(null), canvas = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null), [view, setView] = useState<MapView | null>(kept);
   const [data, setData] = useState<StreetData | null>(null), [error, setError] = useState(false), [fonts, setFonts] = useState(0);
@@ -21,10 +22,13 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     const el = box.current!; const read = () => setSize((s) => { const w = el.clientWidth, h = el.clientHeight; return s && s.w === w && s.h === h ? s : { w, h }; });
     read(); const o = new ResizeObserver(read); o.observe(el); return () => o.disconnect();
   }, []);
-  const v = view || (size ? homeView(size.w, size.h) : null);
+  const v = view || (size ? homeView(size.w, size.h, home) : null);
   const now = useRef<{ v: MapView; w: number; h: number } | null>(null);
-  if (v && size) now.current = { v, w: size.w, h: size.h };
-  const put = useCallback((n: MapView) => { kept = limit(n); if (now.current) now.current.v = kept; setView(kept); }, []);
+  const wait = useRef(0);
+  if (v && size) now.current = { v: wait.current && now.current ? now.current.v : v, w: size.w, h: size.h };
+  // many small moves become one drawing a frame; streets, zones and markers are drawn together, so nothing slides
+  const put = useCallback((n: MapView) => { kept = limit(n); if (now.current) now.current.v = kept; if (!wait.current) wait.current = requestAnimationFrame(() => { wait.current = 0; setView(kept); }); }, []);
+  useEffect(() => () => { cancelAnimationFrame(wait.current); wait.current = 0; }, []);
 
   useEffect(() => { if (streets && !data) { let on = true; loadStreets().then((d) => { if (on) setData(d); }).catch(() => { if (on) setError(true); }); return () => { on = false; }; } }, [streets, data]);
   const near = !!v && 1 / metersPerPixel(v.k) >= SMALL_FROM;
@@ -43,12 +47,10 @@ export const MapCanvas = React.forwardRef<MapHandle, {
       g.setTransform(r, 0, 0, r, 0, 0);
       if (streets && data) drawStreets(g, size.w, size.h, v, data, districts); else { g.fillStyle = streets ? '#f3f1ea' : '#f8fafc'; g.fillRect(0, 0, size.w, size.h); }
     };
-    const id = requestAnimationFrame((t) => {
-      const p = pace.current, gap = t - p.last, moving = gap < 200; p.last = t;
-      if (moving && gap > 34) p.slow = true;
-      const quick = moving && p.slow; paint(!quick); if (quick) again = window.setTimeout(() => paint(true), 160);
-    });
-    return () => { cancelAnimationFrame(id); clearTimeout(again); };
+    const p = pace.current, t = performance.now(), gap = t - p.last, quick = gap < 200 && p.slow; paint(!quick);
+    p.last = performance.now(); if (p.last - t > 22 || (gap > 34 && gap < 200)) p.slow = true;
+    if (quick) again = window.setTimeout(() => paint(true), 160);
+    return () => clearTimeout(again);
   }, [size, v, streets, districts, data, fonts]);
 
   const zoomAt = useCallback((f: number, px?: number, py?: number) => {
@@ -108,7 +110,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
       <div data-map-card className="absolute right-3 bottom-9 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden divide-y divide-slate-100">
         <button type="button" className={b} aria-label="Zoom in" onClick={() => zoomAt(1.6)}><Plus className="w-4 h-4" /></button>
         <button type="button" className={b} aria-label="Zoom out" onClick={() => zoomAt(1 / 1.6)}><Minus className="w-4 h-4" /></button>
-        <button type="button" className={b} aria-label="Show the whole city" onClick={() => { const n = now.current; if (n) put(homeView(n.w, n.h)); }}><Scan className="w-4 h-4" /></button>
+        <button type="button" className={b} aria-label="Show the whole city" onClick={() => { const n = now.current; if (n) put(homeView(n.w, n.h, home)); }}><Scan className="w-4 h-4" /></button>
       </div>
       {bar && <div className="absolute left-3 bottom-2.5 text-[11px] leading-none text-slate-600 pointer-events-none" aria-hidden><span className="block border-b-2 border-x-2 border-slate-500/70 h-1.5 mb-1" style={{ width: bar.px }} />{bar.text}</div>}
       {streets && <a data-map-card href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute right-0 bottom-0 bg-white/85 px-2 py-1 text-[11px] leading-none text-slate-600 hover:underline">© OpenStreetMap contributors, Overture Maps</a>}
