@@ -22,8 +22,8 @@ type Place = 'branch' | DutyKind | 'leave';
 interface Person { s: RmStaff; place: Place; line?: RmLine; leave?: LeaveRow; other: LeaveRow[] }
 const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, ...DUTIES.map((d) => ({ id: d.k, label: d.label })), { id: 'leave', label: 'On leave' }];
 const PLACE_LABEL = Object.fromEntries([...DUTIES.map((d) => [d.k, d.label]), ['leave', 'Leave']]) as Record<Exclude<Place, 'branch'>, string>;
-/** Second line: hours of a Standby VIP, or the Zone-Lead who told it. */
-const detail = (p: Person): string => (p.line?.kind === 'standby' ? p.line.hours : p.line?.by ? `Informed by ${p.line.by}` : '');
+/** Second line: hours of a Standby VIP, or the Zone-Lead who answered it. */
+const detail = (p: Person): string => (p.line?.kind === 'standby' && p.line.hours ? p.line.hours : p.line?.by ? `Informed by ${p.line.by}` : '');
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
 const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'Daily Operations');
 const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${l.time ? `, ${l.time}` : ''}`;

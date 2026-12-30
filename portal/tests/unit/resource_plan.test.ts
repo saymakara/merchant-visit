@@ -65,6 +65,14 @@ const du = (kind: any, sid: string, day: string) => ({ ...booth, kind, id: 900, 
 const dr = new Roster(page({ lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10', staff_ids: ['A-1'] }], duty: [du('standby', 'A-1', '2026-12-10'), du('other_duty', 'A-2', '2026-12-10'), du('pos_mobile', 'A-2', '2026-12-10')] }));
 ok(dr.shiftOf('A-1', '2026-12-10')?.kind === 'booth' && dr.shiftOf('A-2', '2026-12-10')?.kind === 'pos_mobile' && !dr.shiftOf('A-2', '2026-12-11'), 'booth, standby, POS Mobile, other duty, market: the first is shown');
 ok(dr.cover('A', '2026-12-10').here === 1 && dr.cover('A', '2026-12-10').short, 'a person on duty is not at the branch');
+// (SQL 89) the Zone-Lead's answer for each staff member
+const zl = (duty: string[]) => [{ staff_id: 'Z', name: 'Lead', day: '2026-12-10', at: '', branches: 1, tasks: 8, note: '', duty }];
+const tr = new Roster(page({ leave: [lv('B-1', 'ANNUAL', '2026-12-10')], lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10', staff_ids: ['A-1', 'A-2'] }], duty: [du('standby', 'B-2', '2026-12-10')],
+  zone_log: zl(['A-1|DAILY|', 'A-2|BOOTH|', 'A-3|LEAVE|', 'B-1|DAILY|', 'B-2|DAILY|', 'X|HACK|']) }));
+const D10 = '2026-12-10', told = (x: string) => tr.toldCheck({ sid: x.split('|')[0], type: x.split('|')[1], text: '' }, D10);
+ok(tr.isHere('A-1', D10) && tr.shiftOf('A-2', D10)?.name === booth.name && tr.shiftOf('A-2', D10)?.by === 'Lead' && tr.shiftOf('A-3', D10)?.kind === 'leave' && !tr.isHere('A-3', D10), 'the answer comes before the plan');
+ok(!!tr.awayOf('B-1', D10) && !tr.isHere('B-1', D10) && tr.shiftOf('B-2', D10)?.kind === 'standby', 'a leave record and a Standby VIP entry stay');
+ok(/is planned/.test(told('A-1|DAILY')) && told('A-2|BOOTH') === '' && told('A-3|LEAVE') === 'No leave record yet' && told('B-1|DAILY') === 'Annual Leave is recorded' && told('A-3|MARKET') === 'Not on the market plan' && told('A-3|DAILY') === '', 'differences to check', [told('A-1|DAILY'), told('B-1|DAILY')]);
 // checks before saving
 let k = leaveCheck(new Roster(page({ lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10' }] })), ['A-1'], { kind: 'ANNUAL', start: '2026-12-10', end: '2026-12-10' });
 ok(k.shifts[0] === 'P A-1: Booth X' && k.short[0] === 'Alpha Branch: 1 of 3 staff left', 'booth clash and shortage are shown', k);

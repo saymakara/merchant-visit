@@ -1,14 +1,13 @@
-/** (30 Dec 2026, SQL 89) Zone-Lead: who submitted in the Merchant Visit app on a day, what they submitted, and this month so far. */
-import React, { useMemo } from 'react';
+/** (30 Dec 2026, SQL 89) Zone-Lead: who submitted in the Merchant Visit app on a day, what each of their staff works on, and this month so far. */
+import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
-import type { RmZoneLog } from '../../services/resourceService';
-import { DUTIES, branchCode, daysBetween, restDay, type Roster } from '../../utils/resourcePlan';
+import { HEAD_OFFICE, TOLD, branchCode, branchLabel, daysBetween, readTold, restDay, type Roster, type ToldStaff } from '../../utils/resourcePlan';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort } from '../../utils/sort';
 import { addDaysYmd, stampPP } from '../../utils/time';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
-import { btnLight } from '../MaterialsUi';
-import { Empty, Tag, card, field, muted, td, th } from './rmUi';
+import { MaterialDialog, btnLight } from '../MaterialsUi';
+import { Empty, Tag, card, field, muted, td, th, type Tone } from './rmUi';
 
 interface Lead { id: string; name: string; codes: string }
 const TASKS = 8;
@@ -26,22 +25,26 @@ export const ZoneLeadView: React.FC<{ roster: Roster; day: string; setDay: (d: s
   // working days of the month up to the chosen day, counted from the first submission ever read
   const workDays = useMemo(() => daysBetween(since, day).filter((d) => !restDay(d)), [since, day]);
   const missed = (id: string) => workDays.filter((d) => d < page.today && !byKey.has(`${id}|${d}`));
-  const duties = (name: string) => (page.duty || []).filter((d) => d.start === day && d.by && d.by === name).map((d) => {
-    const s = d.staff_ids[0], label = DUTIES.find((x) => x.k === d.kind)!.label;
-    return `${roster.allStaffById.get(s)?.name || s}: ${label}${d.name && d.name !== label ? `, ${d.name}` : ''}`;
-  });
-  const rows = leads.map((z) => { const l = byKey.get(`${z.id}|${day}`); return { ...z, log: l, list: l ? duties(l.name) : [], done: workDays.filter((d) => byKey.has(`${z.id}|${d}`)).length }; });
-  const { sorted, sort, toggle } = useSort(rows, { name: (r) => r.name, status: (r) => (r.log ? 1 : 0), at: (r) => r.log?.at || '', branches: (r) => r.log?.branches ?? -1, tasks: (r) => r.log?.tasks ?? -1, duty: (r) => r.log?.duty ?? -1, month: (r) => r.done });
+  const [open, setOpen] = useState<string | null>(null);
+  const who = (t: ToldStaff) => { const st = roster.allStaffById.get(t.sid), b = roster.branchById.get(st?.branch_id || ''); return { name: st?.name || t.sid, branch: b ? branchLabel(b.name, b.id === HEAD_OFFICE ? '' : b.id) : '', label: `${TOLD[t.type].label}${t.text ? `, ${t.text}` : ''}`, check: roster.toldCheck(t, day) }; };
+  const rows = leads.map((z) => { const l = byKey.get(`${z.id}|${day}`), list = readTold(l?.duty).map((t) => ({ ...t, ...who(t) })); return { ...z, log: l, list, checks: list.filter((t) => t.check).length, done: workDays.filter((d) => byKey.has(`${z.id}|${d}`)).length }; });
+  /** "9 Daily Operation, 1 POS Mobile": in the order of the app */
+  const summary = (list: ToldStaff[]) => Object.entries(TOLD).map(([k, x]) => [list.filter((t) => t.type === k).length, x.label] as const).filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(', ');
+  const { sorted, sort, toggle } = useSort(rows, { name: (r) => r.name, status: (r) => (r.log ? 1 : 0), at: (r) => r.log?.at || '', branches: (r) => r.log?.branches ?? -1, tasks: (r) => r.log?.tasks ?? -1, duty: (r) => r.list.length, month: (r) => r.done });
   const inCount = rows.filter((r) => r.log).length, rest = restDay(day);
   const step = 'w-9 h-9 grid place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer disabled:opacity-40 disabled:cursor-default';
-  const dutyText = (l?: RmZoneLog, list: string[] = []) => (!l ? '' : l.duty == null ? 'Not asked' : l.duty === 0 ? 'None' : list.join('; ') || `${l.duty} staff`);
+  const opened = rows.find((r) => r.id === open);
 
   const excel = () => {
-    const head = { s: 2, c: ['No.', 'Staff ID', 'Zone-Lead', 'Branch Codes', 'Status', 'Submitted At', 'Branches Controlled', 'Daily Tasks', 'Staff Duty', 'Remark'] } as XRow;
+    const head = { s: 2, c: ['No.', 'Staff ID', 'Zone-Lead', 'Branch Codes', 'Status', 'Submitted At', 'Branches Controlled', 'Daily Tasks', 'Staff Today', 'Remark'] } as XRow;
     downloadXlsx(`Zone_Lead_Submissions_${day}.xlsx`, [
       { name: 'Day', rows: [{ s: 1, c: ['Zone-Lead Submissions'] }, { s: 8, c: [dayLong(day)] }, { c: [''] }, head,
-        ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.id, r.name, r.codes, r.log ? 'Submitted' : 'Not submitted', r.log ? stampPP(new Date(r.log.at)) : '', r.log?.branches == null ? '' : { n: r.log.branches, s: 20 }, r.log?.tasks == null ? '' : { n: r.log.tasks, s: 20 }, dutyText(r.log, r.list), r.log?.note || ''] }))],
+        ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.id, r.name, r.codes, r.log ? 'Submitted' : 'Not submitted', r.log ? stampPP(new Date(r.log.at)) : '', r.log?.branches == null ? '' : { n: r.log.branches, s: 20 }, r.log?.tasks == null ? '' : { n: r.log.tasks, s: 20 }, !r.log ? '' : r.list.length ? summary(r.list) : 'Not asked', r.log?.note || ''] }))],
         widths: [6, 11, 26, 22, 15, 18, 19, 13, 46, 34], freeze: 4, filter: true, filterRow: 4 },
+      { name: 'Staff', rows: [{ s: 1, c: ['What Each Staff Member Works On'] }, { s: 8, c: [dayLong(day)] }, { c: [''] },
+        { s: 2, c: ['No.', 'Staff ID', 'Name', 'Branch', 'Work', 'Place or Duty', 'Zone-Lead', 'To Check'] } as XRow,
+        ...sorted.flatMap((r) => r.list.map((t) => [r.name, t] as const)).map(([lead, t], i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.sid, t.name, t.branch, TOLD[t.type].label, t.text, lead, t.check] }))],
+        widths: [6, 11, 26, 26, 18, 30, 26, 34], freeze: 4, filter: true, filterRow: 4 },
       { name: 'Month', rows: [{ s: 1, c: ['Zone-Lead Submissions, Month'] }, { s: 8, c: [`${rangeLong(since, day)}, ${workDays.length} working days`] }, { c: [''] },
         { s: 2, c: ['No.', 'Staff ID', 'Zone-Lead', 'Branch Codes', 'Days Submitted', 'Working Days', 'Days Not Submitted'] } as XRow,
         ...sorted.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.id, r.name, r.codes, { n: r.done, s: 20 }, { n: workDays.length, s: 20 }, missed(r.id).map(dayLong).join(', ')] }))],
@@ -72,7 +75,7 @@ export const ZoneLeadView: React.FC<{ roster: Roster; day: string; setDay: (d: s
             <SortTh k="name" sort={sort} onSort={toggle} className={th}>Zone-Lead</SortTh>
             <SortTh k="status" sort={sort} onSort={toggle} className={th} align="center">Status</SortTh><SortTh k="at" sort={sort} onSort={toggle} className={th} align="center">Time</SortTh>
             <SortTh k="branches" sort={sort} onSort={toggle} className={th} align="center">Branches</SortTh><SortTh k="tasks" sort={sort} onSort={toggle} className={th} align="center">Daily tasks</SortTh>
-            <SortTh k="duty" sort={sort} onSort={toggle} className={th}>Staff duty</SortTh><SortTh k="month" sort={sort} onSort={toggle} className={th} align="center">This month</SortTh>
+            <SortTh k="duty" sort={sort} onSort={toggle} className={th}>Staff today</SortTh><SortTh k="month" sort={sort} onSort={toggle} className={th} align="center">This month</SortTh>
           </tr></thead>
           <tbody>
             {sorted.map((r) => (
@@ -82,7 +85,11 @@ export const ZoneLeadView: React.FC<{ roster: Roster; day: string; setDay: (d: s
                 <td className={`${td} text-center font-figure`}>{r.log ? hm(r.log.at) : '—'}</td>
                 <td className={`${td} text-center font-figure`}>{r.log?.branches ?? '—'}</td>
                 <td className={`${td} text-center font-figure`}>{r.log?.tasks == null ? '—' : `${r.log.tasks} of ${TASKS}`}</td>
-                <td className={`${td} !whitespace-normal min-w-56`}>{!r.log ? '—' : r.list.length ? r.list.map((x) => <span key={x} className="block">{x}</span>) : <span className="text-slate-500">{dutyText(r.log)}</span>}{r.log?.note && <span className="block text-xs text-slate-500">Remark: {r.log.note}</span>}</td>
+                <td className={`${td} !whitespace-normal min-w-56`}>{!r.log ? '—' : !r.list.length ? <span className="text-slate-500">Not asked</span> : (
+                  <button type="button" className="text-left cursor-pointer group" onClick={() => setOpen(r.id)}>
+                    <span className="block group-hover:underline">{summary(r.list)}</span>
+                    <span className="block text-xs text-[#23618b]">See all {r.list.length} staff{r.checks > 0 && <span className="text-[#8a5c0c]">, {r.checks} to check</span>}</span>
+                  </button>)}{r.log?.note && <span className="block text-xs text-slate-500">Remark: {r.log.note}</span>}</td>
                 <td className={`${td} text-center font-figure`} title={missed(r.id).length ? `Not submitted: ${missed(r.id).map(dayLong).join(', ')}` : undefined}>{r.done} of {workDays.length} {workDays.length === 1 ? 'day' : 'days'}</td>
               </tr>
             ))}
@@ -90,6 +97,16 @@ export const ZoneLeadView: React.FC<{ roster: Roster; day: string; setDay: (d: s
         </table>
         {!rows.length && <Empty title="No Zone-Leads" text="Set them in KPI, Team leads." />}
       </div>
+      <MaterialDialog open={!!opened} title={opened?.name || ''} sub={`${dayLong(day)}, ${opened?.list.length || 0} staff`} onClose={() => setOpen(null)}>
+        <ul className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 px-4">
+          {(opened?.list || []).map((t) => (
+            <li key={t.sid} className="py-2.5 flex items-center justify-between gap-3">
+              <span className="min-w-0"><span className="block text-sm text-slate-800 truncate">{t.name}</span><span className="block text-xs text-slate-500">{t.branch}</span></span>
+              <span className="flex flex-col items-end gap-1 text-right"><Tag tone={(TOLD[t.type].kind || 'branch') as Tone}>{TOLD[t.type].label}</Tag>{t.text && <span className="text-xs text-slate-600">{t.text}</span>}{t.check && <span className="text-xs text-[#8a5c0c]">{t.check}</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </MaterialDialog>
     </section>
   );
 };

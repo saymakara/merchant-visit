@@ -1,7 +1,7 @@
 /** (27 Dec 2026) Calendar: one month, by branch or by staff. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { DUTIES, HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { DUTIES, dutyOf, HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { usePager } from '../../utils/usePager';
 import { addDaysYmd } from '../../utils/time';
@@ -76,8 +76,8 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
                 {days.map((d) => {
                   const ls = roster.leaveOf(s.id, d), l = ls.find(isFullLeave) || ls[0], w = roster.shiftOf(s.id, d);
                   const full = l && isFullLeave(l), bg = full ? TONE.leave : w ? TONE[w.kind] : l ? TONE.late : '';
-                  const letter = full || (l && !w) ? { ANNUAL: 'A', SICK: 'S', LATE: 'L', EARLY: 'E' }[l!.kind] : w ? DUTIES.find((x) => x.k === w.kind)!.letter : '';
-                  const say = [...ls.map((x) => leaveLabel(x.kind) + (x.part === 'AM' ? ', morning' : x.part === 'PM' ? ', afternoon' : x.time ? `, ${x.time}` : '')), w && !full ? `${DUTIES.find((x) => x.k === w.kind)!.label}: ${w.name}` : ''].filter(Boolean).join('; ') || rest.get(d) || 'At the branch';
+                  const letter = full || (l && !w) ? { ANNUAL: 'A', SICK: 'S', LATE: 'L', EARLY: 'E' }[l!.kind] : w ? dutyOf(w.kind).letter : '';
+                  const say = [...ls.map((x) => leaveLabel(x.kind) + (x.part === 'AM' ? ', morning' : x.part === 'PM' ? ', afternoon' : x.time ? `, ${x.time}` : '')), w && !full ? `${dutyOf(w.kind).label}: ${w.name}` : ''].filter(Boolean).join('; ') || rest.get(d) || 'At the branch';
                   const cls = `${cell} ${bg ? 'text-white' : rest.get(d) ? 'bg-slate-50' : 'bg-slate-100'}`;
                   return <td key={d} className="!p-0">{canEdit ? <button type="button" className={`${cls} cursor-pointer hover:ring-2 hover:ring-[#2f7fb5]/40`} style={bg ? { background: bg } : undefined} title={`${dayLong(d)}: ${say}`} aria-label={`${s.name}, ${dayLong(d)}: ${say}`} onClick={() => onRecord(l ? { row: l } : { staff_ids: [s.id], day: d })}>{letter}</button>
                     : <span className={cls} style={bg ? { background: bg } : undefined} title={`${dayLong(d)}: ${say}`}>{letter}</span>}</td>;
