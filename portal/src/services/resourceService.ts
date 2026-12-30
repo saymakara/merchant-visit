@@ -58,6 +58,7 @@ export type RequestStatus = 'WAIT' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'RE
 export interface LeaveRequest {
   id: number; staff_id: string; name: string; branch: string; kind: LeaveKind; start: string; end: string; part: LeavePart; when: string; reason: string;
   sent_at: string; by: string; decided_at: string | null; answer: string; status: RequestStatus; /** who it waits for */ to?: string;
+  /** (SQL 95) ver: raised by each edit; was: the approved leave this request changes; cancel: asks to take that leave off */ ver?: number; edited?: boolean; was?: string | null; cancel?: boolean; photo?: boolean;
 }
 export type ApproverScope = 'ZONE' | 'BRANCH' | 'STAFF';
 export interface ApproverItem { scope: ApproverScope; target: string }
@@ -70,7 +71,10 @@ export interface LeaveRequestPage {
 export const fetchLeaveRequests = async (): Promise<LeaveRequestPage | null> => {
   try { return await call<LeaveRequestPage>('lr_page', {}); } catch (e: any) { if (e?.message === NOT_READY) return null; throw e; }
 };
-export const decideLeaveRequest = (id: number, approve: boolean, answer: string) => call<LeaveRequestPage>('lr_decide', { id, approve, answer });
+/** ver: the version on the screen; an answer to an older one is refused. */
+export const decideLeaveRequest = (r: LeaveRequest, approve: boolean, answer: string) => call<LeaveRequestPage>('lr_decide', { id: r.id, approve, answer, ...(r.ver ? { ver: r.ver } : {}) });
+/** (SQL 95) The optional photo, read only when it is opened. */
+export const fetchLeavePhoto = async (id: number): Promise<string> => `data:image/jpeg;base64,${(await call<{ photo: string }>('lr_photo', { id })).photo}`;
 export const saveLeaveApprover = (approver_id: string, items: ApproverItem[]) => call<LeaveRequestPage>('lr_approver_save', { approver_id, items });
 export const saveLeaveTelegram = (on: boolean) => call<LeaveRequestPage>('lr_telegram_save', { on });
 export const savePerson = (x: { staff_id: string; name?: string; branch_id?: string; active?: boolean }) => call<{ staff_id: string }>('rm_person_save', x);
