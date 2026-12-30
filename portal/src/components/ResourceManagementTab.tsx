@@ -3,7 +3,7 @@
  * leave records entered by Admin HQ. The rules are in utils/resourcePlan.ts; each tab has its own file in components/resource.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, CalendarDays, ClipboardList, RefreshCw, SlidersHorizontal, Sun, UsersRound } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardList, RefreshCw, SlidersHorizontal, Sun, UserCheck, UsersRound } from 'lucide-react';
 import { fetchRmPage, fetchRmWork, saveLimits, type RmPage, type RmWork } from '../services/resourceService';
 import type { UserRole } from '../types';
 import { seesAllBranches } from '../utils/access';
@@ -17,11 +17,12 @@ import { LeaveForm, type LeaveDraft } from './resource/LeaveForm';
 import { LeaveRecords, type RecPeriod } from './resource/LeaveRecords';
 import { SetupView } from './resource/SetupView';
 import { TodayView } from './resource/TodayView';
+import { ZoneLeadView } from './resource/ZoneLeadView';
 import { Empty, Seg, card, muted } from './resource/rmUi';
 
-type TabId = 'today' | 'branches' | 'calendar' | 'records' | 'setup';
+type TabId = 'today' | 'zone' | 'branches' | 'calendar' | 'records' | 'setup';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
-  { id: 'today', label: 'Today', icon: Sun }, { id: 'branches', label: 'Branches', icon: Building2 },
+  { id: 'today', label: 'Today', icon: Sun }, { id: 'zone', label: 'Zone-Lead', icon: UserCheck }, { id: 'branches', label: 'Branches', icon: Building2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'records', label: 'Leave records', icon: ClipboardList }, { id: 'setup', label: 'Setup', icon: SlidersHorizontal }];
 
 const firstOf = (d: string) => `${d.slice(0, 7)}-01`;
@@ -173,6 +174,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
       ) : (
         <>
           {tab === 'today' && <TodayView roster={roster} day={theDay} setDay={setDayRaw} onRecord={setDraft} />}
+          {tab === 'zone' && <ZoneLeadView roster={roster} day={theDay} setDay={setDayRaw} triggerToast={triggerToast} />}
           {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} maxDate={today} setRange={setWorkCustomRange} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
           {tab === 'records' && <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast} />}

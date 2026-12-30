@@ -5,7 +5,7 @@
  *                    other day the person worked. Full leave days without work are left out; half-day leave counts as 0.5 day.
  *   Advice         : first a nearby branch that has time and can spare one person; only then one more person.
  */
-import type { LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
+import type { DutyKind, LeaveImportRow, LeaveKind, LeavePart, LeaveRow, RmBranch, RmLine, RmPage, RmStaff, RmWork } from '../services/resourceService';
 import { getCambodiaHoliday } from './cambodiaHolidays';
 import { dateReader } from './importDate';
 import { addDaysYmd, diffDaysYmd } from './time';
@@ -45,6 +45,10 @@ export function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
+/** What a person does away from the branch; the first one is shown when a day has more than one. */
+export const DUTIES: Array<{ k: DutyKind; label: string; letter: string }> = [{ k: 'booth', label: 'Booth', letter: 'B' }, { k: 'standby', label: 'Standby VIP', letter: 'V' }, { k: 'pos_mobile', label: 'POS Mobile', letter: 'P' }, { k: 'other_duty', label: 'Other Duty', letter: 'O' }, { k: 'market', label: 'Market', letter: 'M' }];
+const RANK = Object.fromEntries(DUTIES.map((d, i) => [d.k, i])) as Record<DutyKind, number>;
+
 /** Who is where on each day, from the page's data. */
 export class Roster {
   readonly staffById: Map<string, RmStaff>;
@@ -66,13 +70,14 @@ export class Roster {
     page.leave.forEach((l) => this.leaves.set(l.staff_id, [...(this.leaves.get(l.staff_id) || []), l]));
     const byLine = new Map(page.lines.map((l) => [`${l.kind}|${l.id}`, l]));
     const off = new Set(page.changes.filter((c) => !c.on).map((c) => `${c.kind}|${c.id}|${c.staff_id}|${c.day}`));
-    const put = (l: RmLine, sid: string, day: string) => {      // a booth is shown before a market on the same day
+    const put = (l: RmLine, sid: string, day: string) => {      // one per day, in the order of DUTIES
       const k = `${sid}|${day}`, had = this.shifts.get(k);
-      if (!had || (had.kind === 'market' && l.kind === 'booth')) this.shifts.set(k, l);
+      if (!had || RANK[l.kind] < RANK[had.kind]) this.shifts.set(k, l);
     };
     page.lines.forEach((l) => daysBetween(l.start > page.from ? l.start : page.from, l.end < page.to ? l.end : page.to)
       .forEach((day) => l.staff_ids.forEach((sid) => { if (!off.has(`${l.kind}|${l.id}|${sid}|${day}`)) put(l, sid, day); })));
     page.changes.forEach((c) => { const l = c.on ? byLine.get(`${c.kind}|${c.id}`) : undefined; if (l) put(l, c.staff_id, c.day); });
+    (page.duty || []).forEach((l) => l.staff_ids.forEach((sid) => put(l, sid, l.start)));
   }
   leaveOf(sid: string, day: string): LeaveRow[] { return (this.leaves.get(sid) || []).filter((l) => l.start <= day && l.end >= day); }
   /** Annual or Sick Leave of that day (full or half) */

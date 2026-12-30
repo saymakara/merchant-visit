@@ -1,7 +1,7 @@
 /** (27 Dec 2026) Calendar: one month, by branch or by staff. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import { DUTIES, HEAD_OFFICE, branchCode, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { usePager } from '../../utils/usePager';
 import { addDaysYmd } from '../../utils/time';
@@ -27,7 +27,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
   // a narrow screen opens the month at today
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => { const el = box.current, i = days.indexOf(page.today); if (el) el.scrollLeft = i < 3 ? 0 : (el.scrollWidth - el.clientWidth) * (i / (days.length - 1)); }, [days, by, page.today]);
-  const legend = by === 'branch' ? [['Everyone', '#dcebf5'], ['Some away', '#8dbbd9'], ['Too few', '#e3b04f']] : [['Booth', TONE.booth], ['Market', TONE.market], ['Leave', TONE.leave], ['Late or early', TONE.late]];
+  const legend = by === 'branch' ? [['Everyone', '#dcebf5'], ['Some away', '#8dbbd9'], ['Too few', '#e3b04f']] : [...DUTIES.map((d) => [d.label, TONE[d.k]]), ['Leave', TONE.leave], ['Late or early', TONE.late]];
   const cell = 'h-8 min-w-7 rounded-lg grid place-items-center text-xs font-medium w-full';
   const first = 'sticky left-0 z-10 !bg-white !shadow-none text-left text-sm font-normal !pl-5 pr-3 py-0.5 w-36 sm:w-44 min-w-36 sm:min-w-44 max-w-36 sm:max-w-44';
   const codeSticky = 'sticky left-[calc(9rem+3px)] sm:left-[calc(11rem+3px)] z-10 !bg-white !shadow-[-3px_0_0_#fff]';
@@ -46,7 +46,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
         {by === 'staff' && <select className={`${field} !w-auto max-w-full`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch"><option value="">All branches</option>{[...page.branches].filter((b) => roster.team.has(b.id)).sort(compareBranchCode).map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>}
         <span className="flex flex-wrap gap-x-4 gap-y-1 lg:ml-auto">{legend.map(([n, c]) => <span key={n} className="flex items-center gap-1.5 text-xs text-slate-500"><i className="w-2.5 h-2.5 rounded-[4px]" style={{ background: c }} aria-hidden />{n}</span>)}</span>
       </div>
-      <p className={`text-sm ${muted} -mt-1`}>{by === 'branch' ? 'The number is how many staff are planned at the branch. Choose a day to see it.' : canEdit ? 'Choose a day to add or edit a record.' : 'Letters: A annual, S sick, L late, E leave early, B booth, M market.'}</p>
+      <p className={`text-sm ${muted} -mt-1`}>{by === 'branch' ? 'The number is how many staff are planned at the branch. Choose a day to see it.' : canEdit ? 'Choose a day to add or edit a record.' : 'Letters: A annual, S sick, L late, E leave early, B booth, V standby VIP, P POS Mobile, O other duty, M market.'}</p>
       <div ref={box} className="overflow-x-auto custom-scrollbar -mx-5 pr-5 pb-1">
         {/* two heading rows, so the phone view keeps it as a calendar that scrolls sideways */}
         <table className="border-separate [border-spacing:3px] w-full">
@@ -76,8 +76,8 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
                 {days.map((d) => {
                   const ls = roster.leaveOf(s.id, d), l = ls.find(isFullLeave) || ls[0], w = roster.shiftOf(s.id, d);
                   const full = l && isFullLeave(l), bg = full ? TONE.leave : w ? TONE[w.kind] : l ? TONE.late : '';
-                  const letter = full || (l && !w) ? { ANNUAL: 'A', SICK: 'S', LATE: 'L', EARLY: 'E' }[l!.kind] : w ? (w.kind === 'booth' ? 'B' : 'M') : '';
-                  const say = [...ls.map((x) => leaveLabel(x.kind) + (x.part === 'AM' ? ', morning' : x.part === 'PM' ? ', afternoon' : x.time ? `, ${x.time}` : '')), w && !full ? w.name : ''].filter(Boolean).join('; ') || rest.get(d) || 'At the branch';
+                  const letter = full || (l && !w) ? { ANNUAL: 'A', SICK: 'S', LATE: 'L', EARLY: 'E' }[l!.kind] : w ? DUTIES.find((x) => x.k === w.kind)!.letter : '';
+                  const say = [...ls.map((x) => leaveLabel(x.kind) + (x.part === 'AM' ? ', morning' : x.part === 'PM' ? ', afternoon' : x.time ? `, ${x.time}` : '')), w && !full ? `${DUTIES.find((x) => x.k === w.kind)!.label}: ${w.name}` : ''].filter(Boolean).join('; ') || rest.get(d) || 'At the branch';
                   const cls = `${cell} ${bg ? 'text-white' : rest.get(d) ? 'bg-slate-50' : 'bg-slate-100'}`;
                   return <td key={d} className="!p-0">{canEdit ? <button type="button" className={`${cls} cursor-pointer hover:ring-2 hover:ring-[#2f7fb5]/40`} style={bg ? { background: bg } : undefined} title={`${dayLong(d)}: ${say}`} aria-label={`${s.name}, ${dayLong(d)}: ${say}`} onClick={() => onRecord(l ? { row: l } : { staff_ids: [s.id], day: d })}>{letter}</button>
                     : <span className={cls} style={bg ? { background: bg } : undefined} title={`${dayLong(d)}: ${say}`}>{letter}</span>}</td>;

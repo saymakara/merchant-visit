@@ -60,6 +60,11 @@ c = rankStaff(new Roster(page({ lines: [{ ...booth, start: '2026-12-03', end: '2
 ok(c.free[0].s.id === 'B-1' && c.free.find((x) => x.s.id === 'B-2')!.shiftDays === 2 && c.free[0].km === null, 'less booth work and less workload first', c.free.map((x) => [x.s.id, x.score]));
 ok(rankStaff(r, null, ['2026-12-10'], 'A', true).free.some((x) => x.s.branch_id === '100'), 'works before the workload has loaded');
 
+// (SQL 89) Standby VIP, POS Mobile, Other Duty
+const du = (kind: any, sid: string, day: string) => ({ ...booth, kind, id: 900, name: kind, start: day, end: day, staff_ids: [sid], by: 'Lead' });
+const dr = new Roster(page({ lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10', staff_ids: ['A-1'] }], duty: [du('standby', 'A-1', '2026-12-10'), du('other_duty', 'A-2', '2026-12-10'), du('pos_mobile', 'A-2', '2026-12-10')] }));
+ok(dr.shiftOf('A-1', '2026-12-10')?.kind === 'booth' && dr.shiftOf('A-2', '2026-12-10')?.kind === 'pos_mobile' && !dr.shiftOf('A-2', '2026-12-11'), 'booth, standby, POS Mobile, other duty, market: the first is shown');
+ok(dr.cover('A', '2026-12-10').here === 1 && dr.cover('A', '2026-12-10').short, 'a person on duty is not at the branch');
 // checks before saving
 let k = leaveCheck(new Roster(page({ lines: [{ ...booth, start: '2026-12-10', end: '2026-12-10' }] })), ['A-1'], { kind: 'ANNUAL', start: '2026-12-10', end: '2026-12-10' });
 ok(k.shifts[0] === 'P A-1: Booth X' && k.short[0] === 'Alpha Branch: 1 of 3 staff left', 'booth clash and shortage are shown', k);

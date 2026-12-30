@@ -13,10 +13,13 @@ export interface LeaveRow {
 export interface RmStaff { id: string; name: string; branch_id: string | null; supervisor: string | null; no_user: boolean; group?: string | null }
 export interface RmBranch { id: string; name: string; lat: number | null; lng: number | null }
 export interface RmZoneLead { id: string; name: string; branch_ids: string[] }
-export interface RmLine { kind: 'booth' | 'market'; id: number; name: string; start: string; end: string; hours: string; place: string; staff_ids: string[] }
+export type DutyKind = 'booth' | 'standby' | 'pos_mobile' | 'other_duty' | 'market';
+export interface RmLine { kind: DutyKind; id: number; name: string; start: string; end: string; hours: string; place: string; staff_ids: string[]; /** Zone-Lead who told it (POS Mobile, Other Duty) */ by?: string }
+/** One Zone-Lead on one day. duty: staff named, null = not asked by an older app. */
+export interface RmZoneLog { staff_id: string; name: string; day: string; at: string; branches: number | null; tasks: number | null; duty: number | null; note: string }
 export interface RmLimits { busy: number; free: number; min_staff: number; updated_by?: string | null; updated_at?: string | null }
 export interface RmPage {
-  today: string; from: string; to: string; can_edit: boolean; limits: RmLimits; /** KPI points a person should make a day */ target: number | null; branches: RmBranch[]; staff: RmStaff[]; all_staff?: RmStaff[]; zone_leads?: RmZoneLead[]; leave: LeaveRow[]; lines: RmLine[];
+  today: string; from: string; to: string; can_edit: boolean; limits: RmLimits; /** KPI points a person should make a day */ target: number | null; branches: RmBranch[]; staff: RmStaff[]; all_staff?: RmStaff[]; zone_leads?: RmZoneLead[]; leave: LeaveRow[]; lines: RmLine[]; /** (SQL 89) Standby VIP, POS Mobile, Other Duty */ duty?: RmLine[]; /** (SQL 89) what the Zone-Leads submitted in the app */ zone_log?: RmZoneLog[];
   /** one person on one day that differs from the line (approved change requests) */
   changes: Array<{ kind: 'booth' | 'market'; id: number; staff_id: string; day: string; on: boolean }>;
   people: Array<{ id: string; name: string; branch_id: string }>;

@@ -1,8 +1,8 @@
 /** (27 Dec 2026) Today: where everyone is, branch by branch. One dot is one person. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Filter, Plus, Users, X } from 'lucide-react';
-import type { LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
-import { HEAD_OFFICE, branchCode, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
+import type { DutyKind, LeaveRow, RmLine, RmStaff } from '../../services/resourceService';
+import { DUTIES, HEAD_OFFICE, branchCode, branchLabel, branchShort, leaveLabel, restDay, type Roster } from '../../utils/resourcePlan';
 import { dayLong } from '../../utils/reportPeriods';
 import { addDaysYmd } from '../../utils/time';
 import { MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
@@ -18,10 +18,12 @@ let keptFilter: string[] = (() => {
   } catch { return []; }
 })();
 
-type Place = 'branch' | 'booth' | 'market' | 'leave';
+type Place = 'branch' | DutyKind | 'leave';
 interface Person { s: RmStaff; place: Place; line?: RmLine; leave?: LeaveRow; other: LeaveRow[] }
-const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, { id: 'booth', label: 'Booth' }, { id: 'market', label: 'Market' }, { id: 'leave', label: 'On leave' }];
-const PLACE_LABEL: Record<Exclude<Place, 'branch'>, string> = { booth: 'Booth', market: 'Market', leave: 'Leave' };
+const PLACES: Array<{ id: Place; label: string }> = [{ id: 'branch', label: 'Daily Operations' }, ...DUTIES.map((d) => ({ id: d.k, label: d.label })), { id: 'leave', label: 'On leave' }];
+const PLACE_LABEL = Object.fromEntries([...DUTIES.map((d) => [d.k, d.label]), ['leave', 'Leave']]) as Record<Exclude<Place, 'branch'>, string>;
+/** Second line: hours of a Standby VIP, or the Zone-Lead who told it. */
+const detail = (p: Person): string => (p.line?.kind === 'standby' ? p.line.hours : p.line?.by ? `Informed by ${p.line.by}` : '');
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
 const why = (p: Person): string => (p.leave ? `${leaveLabel(p.leave.kind)}${p.leave.part === 'AM' ? ', morning' : p.leave.part === 'PM' ? ', afternoon' : ''}` : p.line ? p.line.name : 'Daily Operations');
 const timed = (l: LeaveRow) => `${l.kind === 'LATE' ? 'Late' : 'Leaves early'}${l.time ? `, ${l.time}` : ''}`;
@@ -107,7 +109,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             {page.can_edit && <button type="button" className={btnPrimary} onClick={() => onRecord({ day })}><Plus className="w-4 h-4" aria-hidden />Add record</button>}
           </div>
         </div>
-        {rest ? <p className="text-sm text-slate-600 rounded-2xl bg-slate-50 px-4 py-3">{rest === 'Weekend' ? 'Weekend' : 'Public holiday'}: branch staff are not counted. Booth, market and leave are still shown.</p> : (
+        {rest ? <p className="text-sm text-slate-600 rounded-2xl bg-slate-50 px-4 py-3">{rest === 'Weekend' ? 'Weekend' : 'Public holiday'}: branch staff are not counted. Booth, market, other duties and leave are still shown.</p> : (
           <div className="flex flex-col gap-4">
             <p className="flex items-baseline gap-2.5"><span className="font-figure text-5xl sm:text-6xl font-semibold tracking-tight leading-none">{count('branch')}</span><span className="text-base text-slate-500">of {people.length} staff available for daily operations</span></p>
             <div className="flex h-3.5 gap-[3px]" role="img" aria-label={PLACES.map((x) => `${x.label} ${count(x.id)}`).join(', ')}>
@@ -115,7 +117,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
             </div>
           </div>
         )}
-        <div className={`grid grid-cols-2 ${rest ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-x-6 gap-y-4`}>
+        <div className={`grid grid-cols-2 sm:grid-cols-4 ${rest ? 'xl:grid-cols-6' : 'xl:grid-cols-7'} gap-x-6 gap-y-4`}>
           {PLACES.filter((x) => !rest || x.id !== 'branch').map((x) => (
             <div key={x.id} className="flex flex-col gap-1"><span className="flex items-center gap-2 text-xs text-slate-500"><i className="w-2 h-2 rounded-full" style={{ background: TONE[x.id] }} aria-hidden />{x.label}</span><span className="font-figure text-2xl font-semibold">{count(x.id)}</span></div>
           ))}
@@ -242,9 +244,9 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
           </div>
         </section>
         <div className="max-lg:order-first lg:relative">
-          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Booth, Market and On Leave">
+          <section className={`${card} !rounded-2xl p-5 flex flex-col lg:absolute lg:inset-0`} aria-label="Away from branch">
             <div className="flex items-baseline justify-between gap-2 mb-3 shrink-0">
-              <h3 className="text-base font-semibold">Booth, Market &amp; On Leave</h3>
+              <h3 className="text-base font-semibold">Away from branch</h3>
               {away.length > 0 && <span className={`text-sm font-figure ${muted}`}>{away.length} staff</span>}
             </div>
             {!away.length ? <div className="flex-1 grid place-items-center"><Empty title="No one" text="Everyone is available for daily operations." /></div> : (
@@ -256,7 +258,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
                       <span className="min-w-0"><span className="block text-sm truncate">{p.s.name}</span><span className="block text-xs text-slate-500 truncate">{branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'No branch')}</span></span>
                     </span>
                     <span className="justify-self-center"><Tag tone={p.place as Tone}>{PLACE_LABEL[p.place as Exclude<Place, 'branch'>]}</Tag></span>
-                    <span className="text-right text-xs font-medium text-slate-700 leading-snug whitespace-normal break-words">{why(p)}</span>
+                    <span className="text-right text-xs font-medium text-slate-700 leading-snug whitespace-normal break-words">{why(p)}{detail(p) && <span className="block font-normal text-slate-500">{detail(p)}</span>}</span>
                   </li>
                 ))}
               </ul>
