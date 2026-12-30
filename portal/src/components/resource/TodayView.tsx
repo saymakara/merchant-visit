@@ -60,7 +60,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
     const leave = roster.awayOf(s.id, day), line = leave ? undefined : roster.shiftOf(s.id, day);
     return { s, leave, line, place: leave ? 'leave' : line ? line.kind : 'branch', other: roster.leaveOf(s.id, day).filter((l) => l.kind === 'LATE' || l.kind === 'EARLY') };
   }), [staffList, roster, day]);
-  const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); allPeople.forEach((p) => { const b = p.s.branch_id || ''; m.set(b, [...(m.get(b) || []), p]); }); return m; }, [allPeople]);
+  const byBranch = useMemo(() => { const m = new Map<string, Person[]>(); allPeople.forEach((p) => { const b = roster.branchOn(p.s, day); m.set(b, [...(m.get(b) || []), p]); }); return m; }, [allPeople, roster, day]);
   const boards = roster.branches;
   const office = page.branches.find((b) => b.id === HEAD_OFFICE && byBranch.has(b.id));
   const allCards = useMemo(() => [...boards, ...(office ? [office] : [])], [boards, office]);
@@ -70,7 +70,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
   }, [selected, allCards]);
   const filtering = selectedSet.size > 0;
   const visibleCards = useMemo(() => (filtering ? allCards.filter((b) => selectedSet.has(b.id)) : allCards), [allCards, filtering, selectedSet]);
-  const people = useMemo(() => (filtering ? allPeople.filter((p) => selectedSet.has(p.s.branch_id || '')) : allPeople), [allPeople, filtering, selectedSet]);
+  const people = useMemo(() => (filtering ? allPeople.filter((p) => selectedSet.has(roster.branchOn(p.s, day))) : allPeople), [allPeople, filtering, selectedSet, roster, day]);
   const count = (id: Place) => people.filter((p) => p.place === id).length;
   const away = people.filter((p) => p.place !== 'branch');
   const allShort = roster.branches.filter((b) => roster.cover(b.id, day).short);
@@ -271,7 +271,7 @@ export const TodayView: React.FC<{ roster: Roster; day: string; setDay: (d: stri
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white border border-slate-200 px-4">
           {opened.map((p) => (
             <li key={p.s.id} className="py-3 flex items-center justify-between gap-3">
-              <span className="min-w-0"><span className="block text-sm text-slate-800 truncate">{p.s.name}</span><span className="block text-xs text-slate-500">{p.s.id}{p.s.group ? ` · ${p.s.group}` : ''}{p.s.no_user ? ', no user' : ''}</span></span>
+              <span className="min-w-0"><span className="block text-sm text-slate-800 truncate">{p.s.name}</span><span className="block text-xs text-slate-500">{p.s.id}{p.s.group ? ` · ${p.s.group}` : ''}{p.s.no_user ? ', no user' : ''}{roster.moveOf(p.s.id, day) ? `, helps from ${branchShort(roster.branchById.get(p.s.branch_id || '')?.name || 'another branch')}` : ''}</span></span>
               <span className="flex items-center gap-2 flex-wrap justify-end"><Tag tone={p.place}>{rest && p.place === 'branch' ? 'No plan' : why(p)}</Tag>{p.other.map((l) => <Tag key={l.id} tone="late">{timed(l)}</Tag>)}
                 {page.can_edit && <button type="button" className="text-xs font-semibold text-[#23618b] hover:underline cursor-pointer py-1" onClick={() => { const row = p.leave || p.other[0]; setOpen(null); onRecord(row ? { row } : { staff_ids: [p.s.id], day }); }}>{p.leave || p.other[0] ? 'Edit' : 'Add record'}</button>}</span>
             </li>
