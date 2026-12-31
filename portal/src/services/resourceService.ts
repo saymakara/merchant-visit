@@ -58,7 +58,7 @@ export type RequestStatus = 'WAIT' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'RE
 export interface LeaveRequest {
   id: number; staff_id: string; name: string; branch: string; kind: LeaveKind; start: string; end: string; part: LeavePart; when: string; reason: string;
   sent_at: string; by: string; decided_at: string | null; answer: string; status: RequestStatus; /** who it waits for */ to?: string;
-  /** (SQL 95) ver: raised by each edit; was: the approved leave this request changes; cancel: asks to take that leave off */ ver?: number; edited?: boolean; was?: string | null; cancel?: boolean; photo?: boolean;
+  /** (SQL 95) ver: raised by each edit; was: the approved leave this request changes; cancel: asks to take that leave off */ ver?: number; edited?: boolean; was?: string | null; cancel?: boolean; photo?: boolean; /** (SQL 102) a Super Admin deleted it */ gone?: boolean;
 }
 export type ApproverScope = 'ZONE' | 'BRANCH' | 'STAFF';
 export interface ApproverItem { scope: ApproverScope; target: string }
@@ -73,6 +73,8 @@ export const fetchLeaveRequests = async (): Promise<LeaveRequestPage | null> => 
 };
 /** ver: the version on the screen; an answer to an older one is refused. */
 export const decideLeaveRequest = (r: LeaveRequest, approve: boolean, answer: string) => call<LeaveRequestPage>('lr_decide', { id: r.id, approve, answer, ...(r.ver ? { ver: r.ver } : {}) });
+/** (SQL 102) Super Admin: takes a waiting request off. */
+export const deleteLeaveRequest = (r: LeaveRequest) => call<LeaveRequestPage>('lr_delete', { id: r.id, ...(r.ver ? { ver: r.ver } : {}) });
 /** (SQL 95) The optional photo, read only when it is opened. */
 export const fetchLeavePhoto = async (id: number): Promise<string> => `data:image/jpeg;base64,${(await call<{ photo: string }>('lr_photo', { id })).photo}`;
 export const saveLeaveApprover = (approver_id: string, items: ApproverItem[]) => call<LeaveRequestPage>('lr_approver_save', { approver_id, items });
