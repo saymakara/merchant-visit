@@ -110,7 +110,7 @@ import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerSt
 import {
   isNetworkFailure, prefetchTabs, InventoryTab, ProductStockPage, WorkflowModal, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
-  SimCardTab, MerchantVisitTab, PerformanceReportTab, KhqrRefreshmentTab, ResourceManagementTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
+  SimCardTab, MerchantVisitTab, PerformanceReportTab, KhqrRefreshmentTab, ResourceManagementTab, ProjectTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
   DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad,
   STORAGE_KEY_DEVICES, STORAGE_KEY_REQS, STORAGE_KEY_BRANCHES, STORAGE_KEY_USERS, STORAGE_KEY_LOGS,
@@ -1518,7 +1518,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
       triggerToast('Access Restricted: Settings is only accessible by Super Admin.');
       return;
     }
-    if ((tabId === 'performance_report' || tabId === 'khqr_refreshment' || tabId === 'resource_management') && !seesAllBranches(role)) {
+    if ((tabId === 'performance_report' || tabId === 'khqr_refreshment' || tabId === 'resource_management' || tabId === 'project') && !seesAllBranches(role)) {
       triggerToast('Access Restricted: this page is only for Admin HQ and Super Admin.');   // (18 Dec 2026)
       return;
     }
@@ -1553,7 +1553,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
       setActiveTabRaw('dashboard');                                       // (26 Dec 2026) pages closed to a Viewer
     } else if ((activeTab === 'settings' || activeTab === 'brand_logo') && role !== 'SUPER_ADMIN') {
       setActiveTabRaw('dashboard');
-    } else if ((activeTab === 'performance_report' || activeTab === 'khqr_refreshment' || activeTab === 'resource_management') && !seesAllBranches(role)) {
+    } else if ((activeTab === 'performance_report' || activeTab === 'khqr_refreshment' || activeTab === 'resource_management' || activeTab === 'project') && !seesAllBranches(role)) {
       setActiveTabRaw('dashboard');                                       // (18 Dec 2026) Admin HQ / Super Admin pages
     } else if (activeTab === 'brand_logo') {
       setSettingsSubTab('brand_logo');
@@ -5517,6 +5517,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     <ResourceManagementTab role={role} triggerToast={triggerToast}
                       onOpenPlan={() => { setKrpOpen({ tab: 'booth', at: Date.now() }); handleSelectTab('khqr_refreshment'); }} />
                   )}
+                  {shownTab === 'project' && isSupabaseConfigured && <ProjectTab role={role} triggerToast={triggerToast} />}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
                     <BackOfficeKpiTab
                       role={role}
