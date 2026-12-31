@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
-  decideLeaveRequest, fetchLeavePhoto, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
+  decideLeaveRequest, deleteLeaveRequest, fetchLeavePhoto, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
   type ApproverItem, type ApproverScope, type LeaveApprover, type LeaveRequest, type LeaveRequestPage, type RequestStatus, type RmBranch,
 } from '../../services/resourceService';
 import { OP_HALL, branchShort, compareBranchCode, leaveLabel } from '../../utils/resourcePlan';
@@ -15,7 +15,7 @@ const STATUS: Record<RequestStatus, { text: string; cls: string }> = {
   DECLINED: { text: 'Not approved', cls: 'bg-slate-100 text-slate-600' }, CANCELLED: { text: 'Deleted by staff', cls: 'bg-slate-100 text-slate-600' }, REMOVED: { text: 'Record removed', cls: 'bg-slate-100 text-slate-600' },
 };
 /** (SQL 95) A cancel request that was approved is the end of that leave; any other cancelled request was deleted by the staff member while it waited. */
-const statusText = (r: LeaveRequest) => (r.status === 'CANCELLED' && r.cancel && r.by ? 'Leave cancelled' : STATUS[r.status].text);
+const statusText = (r: LeaveRequest) => (r.gone ? 'Deleted' : r.status === 'CANCELLED' && r.cancel && r.by ? 'Leave cancelled' : STATUS[r.status].text);
 const problem = (text: string) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{text}</p>;
 
 /** The requests, read when the tab opens and with Refresh. undefined = loading, null = SQL 90 is not installed. */
@@ -31,12 +31,17 @@ function useRequests(again: number) {
 
 export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) => void }> = ({ again, onSaved }) => {
   const { data, setData, error } = useRequests(again);
-  const [view, setView] = useState<'wait' | 'done'>('wait'), [ask, setAsk] = useState<{ r: LeaveRequest; yes: boolean } | null>(null), [why, setWhy] = useState(''), [busy, setBusy] = useState(0), [fail, setFail] = useState(''), [photo, setPhoto] = useState<{ r: LeaveRequest; src: string; error: string } | null>(null);
+  const [view, setView] = useState<'wait' | 'done'>('wait'), [ask, setAsk] = useState<{ r: LeaveRequest; yes: boolean } | null>(null), [why, setWhy] = useState(''), [drop, setDrop] = useState<LeaveRequest | null>(null), [busy, setBusy] = useState(0), [fail, setFail] = useState(''), [photo, setPhoto] = useState<{ r: LeaveRequest; src: string; error: string } | null>(null);
   if (data === null || (data === undefined && !error)) return null;
   const rows = !data ? [] : view === 'wait' ? data.waiting : data.decided;
   const decide = async (r: LeaveRequest, approve: boolean) => {
     setBusy(r.id); setFail('');
     try { setData(await decideLeaveRequest(r, approve, why.trim())); setAsk(null); setWhy(''); onSaved(approve ? `${r.name}: ${r.cancel ? 'leave cancelled' : r.was ? 'change approved' : 'approved'}` : `${r.name}: not approved`); }
+    catch (e: any) { setFail(String(e?.message || e)); fetchLeaveRequests().then((d) => d && setData(d)).catch(() => undefined); } finally { setBusy(0); }
+  };
+  const remove = async (r: LeaveRequest) => {
+    setBusy(r.id); setFail('');
+    try { setData(await deleteLeaveRequest(r)); setDrop(null); onSaved(`${r.name}: request deleted`); }
     catch (e: any) { setFail(String(e?.message || e)); fetchLeaveRequests().then((d) => d && setData(d)).catch(() => undefined); } finally { setBusy(0); }
   };
   const openPhoto = (r: LeaveRequest) => {
@@ -50,7 +55,7 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
         <div><h3 className="text-base font-semibold">Leave requests</h3><p className={`text-sm ${muted}`}>Sent by staff in the Merchant Visit app. An approved request becomes a leave record.</p></div>
         <Seg id="lr" name="Leave requests" value={view} onChange={setView} items={[{ id: 'wait', label: `Waiting (${data?.waiting.length || 0})` }, { id: 'done', label: 'Answered' }]} />
       </div>
-      {(error || (fail && !ask)) && <div className="px-5 pb-4">{problem(error || fail)}</div>}
+      {(error || (fail && !ask && !drop)) && <div className="px-5 pb-4">{problem(error || fail)}</div>}
       {!rows.length ? !error && <div className="border-t border-slate-100"><Empty title={view === 'wait' ? 'No request is waiting' : 'No answered request yet'} /></div> : (
         <div className="overflow-x-auto"><table className="w-full text-left">
           <thead><tr>{['Staff', 'Type', 'Date', 'Reason', view === 'wait' ? 'Approver' : 'Result', view === 'wait' ? 'Sent' : 'Answered', ...(view === 'wait' ? ['Action'] : [])].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
@@ -66,7 +71,8 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
                 <td className={`${td} text-center !whitespace-normal`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS[r.status].cls}`}>{statusText(r)}</span>
                   {(r.by || r.answer) && <span className="block text-xs text-slate-500 mt-1">{[r.by, r.answer].filter(Boolean).join(': ')}</span>}</td>)}
               <td className={`${td} text-center`}>{stampPP(new Date((view === 'wait' ? r.sent_at : r.decided_at) || r.sent_at))}</td>
-              {view === 'wait' && <td className={`${td} text-center`}><span className="inline-flex gap-2">
+              {view === 'wait' && <td className={`${td} text-center`}><span className="inline-flex items-center gap-2">
+                {data?.super && <button type="button" className={btnRow} disabled={!!busy} aria-label={`Delete request of ${r.name}, ${r.when}`} onClick={() => { setFail(''); setDrop(r); }}>Delete</button>}
                 <button type="button" className={btnRow} disabled={!!busy} onClick={() => { setFail(''); setWhy(''); setAsk({ r, yes: false }); }}>Not approve</button>
                 <button type="button" className={btnPrimary} disabled={!!busy} onClick={() => { setFail(''); setWhy(''); setAsk({ r, yes: true }); }}>Approve</button></span></td>}
             </tr>))}</tbody>
@@ -75,6 +81,10 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
       <MaterialDialog open={!!photo} title="Photo of the request" sub={photo ? `${photo.r.name}, ${leaveLabel(photo.r.kind)}, ${photo.r.when}` : ''} onClose={() => setPhoto(null)}
         footer={<button type="button" className={btnLight} onClick={() => setPhoto(null)}>Close</button>}>
         {photo?.error ? problem(photo.error) : photo?.src ? <img src={photo.src} alt={`Sent by ${photo.r.name}`} className="block mx-auto max-w-full max-h-[65vh] object-contain rounded-xl bg-slate-50" /> : <p role="status" className={`py-10 text-center text-sm ${muted}`}>Opening the photo…</p>}
+      </MaterialDialog>
+      <MaterialDialog open={!!drop} title="Delete request" sub={drop ? `${drop.name}, ${leaveLabel(drop.kind)}, ${drop.when}` : ''} busy={!!busy} onClose={() => setDrop(null)}
+        footer={<><button type="button" className={btnLight} disabled={!!busy} onClick={() => setDrop(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={!!busy} onClick={() => drop && void remove(drop)}><BusyLabel busy={!!busy}>Delete</BusyLabel></button></>}>
+        <div className="flex flex-col gap-4"><p className="text-sm text-slate-700">{drop?.cancel || drop?.was ? 'The request is deleted. The approved leave stays as it is.' : 'The request is deleted and no leave is recorded.'}{data?.telegram ? ' The Telegram post then shows it as deleted.' : ''}</p>{fail && problem(fail)}</div>
       </MaterialDialog>
       <MaterialDialog open={!!ask} title={ask?.yes ? 'Approve' : 'Not approve'} sub={ask ? `${ask.r.name}, ${leaveLabel(ask.r.kind)}, ${ask.r.when}` : ''} busy={!!busy} onClose={() => setAsk(null)}
         footer={<><button type="button" className={btnLight} disabled={!!busy} onClick={() => setAsk(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={!!busy || (!ask?.yes && !why.trim())} onClick={() => ask && void decide(ask.r, ask.yes)}><BusyLabel busy={!!busy}>{ask?.yes ? 'Approve' : 'Not approve'}</BusyLabel></button></>}>
