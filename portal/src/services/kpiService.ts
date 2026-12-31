@@ -377,6 +377,7 @@ const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'MV_STANDBY_VIP_HALF_DAY', category: 'Merchant Visit', subCategory: 'Standby VIP - Half Day', description: 'Merchant Visit app: Standby VIP Merchant, half day', points: 0, unit: 'per standby', active: true, isSystem: true, sortOrder: 151, updatedBy: null, updatedAt: null },
   { code: 'MV_ADD_DUAL_CCY', category: 'Merchant Visit', subCategory: 'Add Dual CCY', description: 'Merchant Visit app: Add Dual CCY', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 152, updatedBy: null, updatedAt: null },
   { code: 'MV_QR_API_INSPECTION', category: 'Merchant Visit', subCategory: 'QR API Inspection', description: 'Merchant Visit app: QR API Inspection (also with a POS Terminal / SB Inspection)', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 153, updatedBy: null, updatedAt: null },
+  { code: 'MV_GIANT_QR_INSTALLATION', category: 'Merchant Visit', subCategory: 'Giant QR Installation', description: 'Merchant Visit app: Giant QR Installation', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 154, updatedBy: null, updatedAt: null },
 ];
 
 const DEFAULT_KPI_TARGETS: KpiTargets = {
