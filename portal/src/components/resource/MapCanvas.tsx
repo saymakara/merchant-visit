@@ -182,7 +182,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   return (
     <div ref={box} tabIndex={0} role="application" aria-label={label} onPointerDownCapture={hold} onWheelCapture={hold} onKeyDownCapture={hold} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click} onKeyDown={key}
       onDoubleClick={(e) => { if ((e.target as Element).closest('[data-map-card],[data-map-own]')) return; const r = box.current!.getBoundingClientRect(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); }}
-      className={`relative overflow-hidden select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2f7fb5]/50 ${className}`} style={{ touchAction: 'none', cursor: cursor || 'grab', background: streets ? '#f3f1ea' : '#f8fafc' }}>
+      className={`map-frame relative select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2f7fb5]/50 ${className}`} style={{ touchAction: 'none', cursor: cursor || 'grab', background: streets ? '#f3f1ea' : '#f8fafc' }}>
       <canvas ref={ground} className="absolute inset-0 w-full h-full" style={{ visibility: 'hidden' }} aria-hidden />
       <canvas ref={canvas} className="absolute max-w-none" data-streets="" aria-hidden />
       <canvas ref={text} className="absolute inset-0 w-full h-full" aria-hidden />
