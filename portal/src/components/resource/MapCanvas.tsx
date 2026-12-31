@@ -13,8 +13,8 @@ const homeView = (w: number, h: number, r: Region = CITY): MapView => limit({ x:
 let kept: MapView | null = null;                                  // the same place again after another tab
 
 export const MapCanvas = React.forwardRef<MapHandle, {
-  streets: boolean; /** names of districts and quarters in the city view */ districts: boolean; /** what is shown at first: all zones */ home?: Region; label: string; cursor?: string; onClick?: (x: number, y: number) => void; children: (d: MapDraw) => React.ReactNode; className?: string;
-}>(({ streets, districts, home, label, cursor, onClick, children, className = '' }, ref) => {
+  /** names of districts and quarters in the city view */ districts: boolean; /** what is shown at first: all zones */ home?: Region; label: string; cursor?: string; onClick?: (x: number, y: number) => void; children: (d: MapDraw) => React.ReactNode; className?: string;
+}>(({ districts, home, label, cursor, onClick, children, className = '' }, ref) => {
   const box = useRef<HTMLDivElement | null>(null), canvas = useRef<HTMLCanvasElement | null>(null), text = useRef<HTMLCanvasElement | null>(null), ground = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null), [view, setView] = useState<MapView | null>(kept);
   const [data, setData] = useState<StreetData | null>(null), [error, setError] = useState(false), [fonts, setFonts] = useState(0);
@@ -30,9 +30,9 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   const put = useCallback((n: MapView) => { kept = limit(n); if (now.current) now.current.v = kept; if (!wait.current) wait.current = requestAnimationFrame(() => { wait.current = 0; setView(kept); }); }, []);
   useEffect(() => () => { cancelAnimationFrame(wait.current); wait.current = 0; }, []);
 
-  useEffect(() => { if (streets && !data) { let on = true; loadStreets().then((d) => { if (on) setData(d); }).catch(() => { if (on) setError(true); }); return () => { on = false; }; } }, [streets, data]);
+  useEffect(() => { if (!data) { let on = true; loadStreets().then((d) => { if (on) setData(d); }).catch(() => { if (on) setError(true); }); return () => { on = false; }; } }, [data]);
   const near = !!v && 1 / metersPerPixel(v.k) >= SMALL_FROM;
-  useEffect(() => { if (streets && near && data && !data.small.length) { let on = true; loadSmallStreets().then((small) => { if (on) setData((d) => (d ? { ...d, small } : d)); }).catch(() => {}); return () => { on = false; }; } }, [streets, near, data]);
+  useEffect(() => { if (near && data && !data.small.length) { let on = true; loadSmallStreets().then((small) => { if (on) setData((d) => (d ? { ...d, small } : d)); }).catch(() => {}); return () => { on = false; }; } }, [near, data]);
   useEffect(() => { let on = true; void document.fonts?.ready.then(() => { if (on) setFonts(1); }); return () => { on = false; }; }, []);
 
   // names are placed again when the map stands still, or has moved a lot: in between they only travel with it
@@ -46,18 +46,18 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   const pace = useRef({ slow: false, late: 0, last: 0 }), drawnFor = useRef<{ v: MapView; key: unknown[] } | null>(null), groundFor = useRef<{ v: MapView; size: unknown; data: unknown } | null>(null);
   useLayoutEffect(() => {
     const c = canvas.current; if (!c || !size || !v) return;
-    const p = pace.current, key = [size, streets, data, fonts, p.slow], had = drawnFor.current, same = !!had && had.key.every((x, i) => x === key[i]), t0 = performance.now(), gap = t0 - p.last, moving = gap < 200;
+    const p = pace.current, key = [size, data, fonts, p.slow], had = drawnFor.current, same = !!had && had.key.every((x, i) => x === key[i]), t0 = performance.now(), gap = t0 - p.last, moving = gap < 200;
     const m = p.slow ? 0.2 : 0, mw = Math.round(size.w * m), mh = Math.round(size.h * m), W = size.w + mw * 2, H = size.h + mh * 2, q = Math.min(3, window.devicePixelRatio || 1);
     const paint = () => {
       if (c.width !== Math.round(W * q) || c.height !== Math.round(H * q)) { c.width = Math.round(W * q); c.height = Math.round(H * q); }
       Object.assign(c.style, { left: `${-mw}px`, top: `${-mh}px`, width: `${W}px`, height: `${H}px`, transform: '' });
       const g = c.getContext('2d'); if (!g) return;
       g.setTransform(q, 0, 0, q, 0, 0);
-      if (streets && data) drawStreets(g, W, H, v, data); else { g.fillStyle = streets ? '#f3f1ea' : '#f8fafc'; g.fillRect(0, 0, W, H); }
+      if (data) drawStreets(g, W, H, v, data); else { g.fillStyle = '#f3f1ea'; g.fillRect(0, 0, W, H); }
       drawnFor.current = { v, key }; if (ground.current) ground.current.style.visibility = 'hidden';
     };
     const paintGround = () => {
-      const b = ground.current, g = b?.getContext('2d'), G = groundFor.current; if (!b || !g || !streets || !data || (G && G.size === size && G.data === data)) return;
+      const b = ground.current, g = b?.getContext('2d'), G = groundFor.current; if (!b || !g || !data || (G && G.size === size && G.data === data)) return;
       const hv = homeView(size.w, size.h, home), z = Math.min(2, q);
       b.width = Math.round(size.w * z); b.height = Math.round(size.h * z); g.setTransform(z, 0, 0, z, 0, 0); drawStreets(g, size.w, size.h, hv, data); groundFor.current = { v: hv, size, data };
     };
@@ -71,7 +71,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     const t1 = performance.now(); p.last = t1;
     if (moving && (t1 - t0 > 14 || gap > 30)) { if (++p.late > 3) p.slow = true; } else p.late = Math.max(0, p.late - 0.25);
     return () => clearTimeout(again);
-  }, [size, v, streets, data, fonts]);
+  }, [size, v, data, fonts]);
 
   const names = useRef<MapName[]>([]), fade = useRef(0), nameKey = useRef<unknown[]>([]);
   useLayoutEffect(() => {
@@ -79,10 +79,10 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     const q = Math.min(3, window.devicePixelRatio || 1), W = Math.round(size.w * q), H = Math.round(size.h * q);
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const g = c.getContext('2d'); if (!g) return; g.setTransform(q, 0, 0, q, 0, 0); g.textRendering = 'geometricPrecision';
-    const key = [calmView, streets, data, districts, fonts, size];
+    const key = [calmView, data, districts, fonts, size];
     if (key.some((x, i) => x !== nameKey.current[i])) {
       const first = !nameKey.current[2]; nameKey.current = key;
-      names.current = streets && data ? placeNames(g, size.w, size.h, v, data, districts, names.current) : [];
+      names.current = data ? placeNames(g, size.w, size.h, v, data, districts, names.current) : [];
       if (first || matchMedia('(prefers-reduced-motion: reduce)').matches) names.current = names.current.filter((n) => !n.gone).map((n) => ({ ...n, see: 1 }));
     }
     drawNames(g, size.w, size.h, v, names.current);
@@ -94,7 +94,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     };
     if (names.current.some((n) => n.gone || n.see < 1)) fade.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(fade.current);
-  }, [size, v, calmView, streets, districts, data, fonts]);
+  }, [size, v, calmView, districts, data, fonts]);
 
   const slide = useRef(0), zoom = useRef<{ k: number; px: number; py: number; t: number; id: number } | null>(null), stopZoom = () => { if (zoom.current) cancelAnimationFrame(zoom.current.id); zoom.current = null; };
   const hold = (e: React.SyntheticEvent) => { cancelAnimationFrame(slide.current); if (e.type !== 'wheel' && !(e.target as Element).closest?.('[data-map-card]')) stopZoom(); };
@@ -183,19 +183,19 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   return (
     <div ref={box} tabIndex={0} role="application" aria-label={label} onPointerDownCapture={hold} onWheelCapture={hold} onKeyDownCapture={hold} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click} onKeyDown={key}
       onDoubleClick={(e) => { if ((e.target as Element).closest('[data-map-card],[data-map-own]')) return; const r = box.current!.getBoundingClientRect(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); }}
-      className={`map-frame relative select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2f7fb5]/50 ${className}`} style={{ touchAction: 'none', cursor: cursor || 'grab', background: streets ? '#f3f1ea' : '#f8fafc' }}>
+      className={`map-frame relative select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2f7fb5]/50 ${className}`} style={{ touchAction: 'none', cursor: cursor || 'grab', background: '#f3f1ea' }}>
       <canvas ref={ground} className="absolute inset-0 w-full h-full" style={{ visibility: 'hidden' }} aria-hidden />
       <canvas ref={canvas} className="absolute max-w-none" data-streets="" aria-hidden />
       <canvas ref={text} className="absolute inset-0 w-full h-full" aria-hidden />
       {draw && children(draw)}
-      {streets && !data && <p className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-white/95 border border-slate-200 px-3 py-1 text-xs text-slate-600" role="status">{error ? 'The streets could not be read. The zones still work.' : 'Loading streets…'}</p>}
+      {!data && <p className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-white/95 border border-slate-200 px-3 py-1 text-xs text-slate-600" role="status">{error ? 'The streets could not be read. The zones still work.' : 'Loading streets…'}</p>}
       <div data-map-card className="absolute right-3 bottom-9 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden divide-y divide-slate-100">
         <button type="button" className={b} aria-label="Zoom in" onClick={() => zoomAt(1.6)}><Plus className="w-4 h-4" /></button>
         <button type="button" className={b} aria-label="Zoom out" onClick={() => zoomAt(1 / 1.6)}><Minus className="w-4 h-4" /></button>
         <button type="button" className={b} aria-label="Show the whole city" onClick={() => fit(null)}><Scan className="w-4 h-4" /></button>
       </div>
       {bar && <div className="absolute left-3 bottom-2.5 text-[11px] leading-none text-slate-600 pointer-events-none" aria-hidden><span className="block border-b-2 border-x-2 border-slate-500/70 h-1.5 mb-1" style={{ width: bar.px }} />{bar.text}</div>}
-      {streets && <a data-map-card href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute right-0 bottom-0 bg-white/85 px-2 py-1 text-[11px] leading-none text-slate-600 hover:underline">© OpenStreetMap contributors, Overture Maps</a>}
+      <a data-map-card href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute right-0 bottom-0 bg-white/85 px-2 py-1 text-[11px] leading-none text-slate-600 hover:underline">© OpenStreetMap contributors, Overture Maps</a>
     </div>
   );
 });
