@@ -1515,6 +1515,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       raw.stSb = (raw.stSb || 0) + (b.raw.stSb || 0);
       raw.stKhqr = (raw.stKhqr || 0) + (b.raw.stKhqr || 0);
       raw.stCc = (raw.stCc || 0) + (b.raw.stCc || 0);
+      raw.alPos = (raw.alPos || 0) + (b.raw.alPos || 0);
+      raw.alSb = (raw.alSb || 0) + (b.raw.alSb || 0);
       addExtraCounts(raw, b.raw);
       submitted += b.totalSubmitted;
       issues += b.totalIssues;

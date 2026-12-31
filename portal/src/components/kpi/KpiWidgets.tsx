@@ -600,7 +600,11 @@ export const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<str
   }
   if (!isTasks) {
     const adjBooth = Math.round((Number(raw.adjBooth) || 0) * 100) / 100;
-    const adjStandby = Math.round(((Number(raw.adjPts) || 0) - adjBooth) * 100) / 100;
+    const allow = Math.round(((Number(raw.alPos) || 0) + (Number(raw.alSb) || 0)) * 100) / 100;
+    const adjStandby = Math.round(((Number(raw.adjPts) || 0) - adjBooth - allow) * 100) / 100;
+    if (allow !== 0) {
+      cells.push({ code: 'ALLOW', label: 'Management Allowance', n: 0, pts: allow, title: 'Extra points given by management for hard POS Terminal / Sound Box work' });
+    }
     if (adjBooth !== 0) {
       cells.push({
         code: 'BOOTH_ADJ',

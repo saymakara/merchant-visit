@@ -159,6 +159,8 @@ export interface KpiRawCounts {
    *  Follows the same logic as Booth Event: KPI Performance moves them into Merchant Visit so that column shows the
    *  real standby points (e.g. 30 instead of 26). */
   stPos?: number; stSb?: number; stKhqr?: number; stCc?: number;
+  /** (1 Jan 2027, SQL 109) Management Allowance points for POS Terminal / Sound Box work: a part of adjPts, taken out again by a negative stPos / stSb. */
+  alPos?: number; alSb?: number;
   /** (4 Nov 2026) tasks of the rules added for the Merchant Visit app (POS_MAINT, POS_INACTIVE, POS_RETURN, MV_<activity>):
    *  { rule code: count }. The server counts only active rules. */
   extra?: Record<string, number>;
@@ -856,6 +858,7 @@ function mapRawCounts(r: any): KpiRawCounts {
     adjBooth: Number(r.adj_booth) || 0,
     boPos: Number(r.bo_pos) || 0, boSb: Number(r.bo_sb) || 0, boKhqr: Number(r.bo_khqr) || 0, boCc: Number(r.bo_cc) || 0, boMv: Number(r.bo_mv) || 0,
     stPos: Number(r.st_pos) || 0, stSb: Number(r.st_sb) || 0, stKhqr: Number(r.st_khqr) || 0, stCc: Number(r.st_cc) || 0,
+    alPos: Number(r.al_pos) || 0, alSb: Number(r.al_sb) || 0,
     extra: r.extra && typeof r.extra === 'object'
       ? Object.fromEntries(Object.entries(r.extra).map(([k, v]) => [k, Number(v) || 0]))
       : {},
@@ -1330,4 +1333,21 @@ export async function saveKycSwitch(on: boolean): Promise<KycSwitch> {
   const { data, error } = await supabase.rpc('kyc_switch_set', { p: { on } });
   if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
   return kycSwitch(data);
+}
+
+// ───────────── (1 Jan 2027) Management Allowance: extra KPI points for one hard POS Terminal / Sound Box job (SQL 109) ─────────────
+interface AllowBase { rec: string; unit_no: number; done_at: string; device: string; merchant: string | null; task: string; reason: string | null }
+export interface AllowWork extends AllowBase { serial: string | null; pts: number | null; open: boolean }
+export interface AllowGiven extends AllowBase { id: number; pts: number; reason: string; by_name: string; at: string; ended_by: string | null; ended_at: string | null; staff_id: string; staff_name: string; branch: string | null; counts: boolean }
+export interface AllowPage { can: boolean; max: number; open_from: string; me: string | null; given: AllowGiven[]; work: AllowWork[] | null }
+export async function fetchAllowances(from: string, to: string, staffId: string): Promise<AllowPage> {
+  const { data, error } = await supabase.rpc('kpi_allow_page', { p: { from, to, staff_id: staffId } });
+  if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
+  return data as AllowPage;
+}
+/** pts 0 removes the allowance */
+export async function saveAllowance(rec: string, unitNo: number, pts: number, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('kpi_allow_save', { p: { rec, unit_no: unitNo, pts, reason } });
+  if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
+  summaryCache.clear();
 }
