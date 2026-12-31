@@ -62,10 +62,10 @@ export interface LeaveRequest {
 }
 export type ApproverScope = 'ZONE' | 'BRANCH' | 'STAFF';
 export interface ApproverItem { scope: ApproverScope; target: string }
-export interface LeaveApprover { id: string; name: string; branch: string; active: boolean; staff: number; items: ApproverItem[] }
+export interface LeaveApprover { id: string; name: string; branch: string; active: boolean; staff: number; items: ApproverItem[]; /** (SQL 101) their Telegram is known: they can be mentioned */ telegram?: boolean }
 export interface LeaveRequestPage {
   can_edit: boolean; waiting: LeaveRequest[]; decided: LeaveRequest[]; approvers: LeaveApprover[]; zones: Array<{ id: string; name: string }>; staff: Array<{ id: string; name: string; branch: string }>;
-  no_approver?: number; telegram?: boolean; /** the linked Telegram group; null = none */ group?: string | null; super?: boolean;
+  no_approver?: number; telegram?: boolean; /** the linked Telegram group; null = none */ group?: string | null; super?: boolean; /** (SQL 101) managers can answer in the group */ buttons?: boolean;
 }
 /** null while SQL 90 is not in the database yet: the page then leaves this part out. */
 export const fetchLeaveRequests = async (): Promise<LeaveRequestPage | null> => {
