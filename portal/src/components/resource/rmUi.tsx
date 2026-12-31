@@ -8,6 +8,11 @@ import { CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_PILL_CLS, CAP
 export const card = 'surface-card-light text-[#002f49]';
 export const muted = 'text-slate-500';
 export const field = 'w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 outline-none focus:border-[#2f7fb5] focus:ring-4 focus:ring-[#2f7fb5]/10 transition';
+/** Staff at a branch on a day: one set of colours for the calendar and the map. */
+export const COVER = {
+  full: { label: 'Everyone', bg: '#dcebf5', ink: '#3c6f93' }, some: { label: 'Some away', bg: '#8dbbd9', ink: '#0d3a57' }, few: { label: 'Too few', bg: '#e3b04f', ink: '#3f2a02' }, rest: { label: 'Day off', bg: '#f1f5f9', ink: '#64748b' },
+};
+export const coverOf = (c: { here: number; total: number; short: boolean }, rest = false) => COVER[rest ? 'rest' : c.short ? 'few' : c.here < c.total ? 'some' : 'full'];
 export const label = 'flex flex-col gap-1.5 text-xs font-semibold text-slate-600';
 export const th = 'px-3 py-2.5 whitespace-nowrap';
 export const td = 'px-3 py-2.5 text-sm whitespace-nowrap';

@@ -1848,7 +1848,12 @@ main:has(> .select-bar:not(:empty)) { display: flex; flex-direction: column; }
 .map-fade { animation: mapFade 0.32s ease-out both; }
 .map-grow { transform-box: fill-box; transform-origin: center; animation: mapGrow 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .map-pop { animation: mapPop 0.36s cubic-bezier(0.25, 1.2, 0.4, 1) both; }
+/* clip, not hidden: a hidden frame can still be scrolled by the browser, which moves the map away from its markers */
+.map-frame { overflow: hidden; overflow: clip; }
+.map-name { animation: mapFade 0.2s ease-out both; }
+.map-gone { animation: mapGone 0.2s ease-in both; }
+@keyframes mapGone { to { opacity: 0; } }
 @keyframes mapFade { from { opacity: 0; } }
 @keyframes mapGrow { from { transform: scale(0.55); } }
 @keyframes mapPop { from { opacity: 0; transform: scale(0.82); } }
-@media (prefers-reduced-motion: reduce) { .map-fade, .map-grow, .map-pop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .map-fade, .map-grow, .map-pop, .map-name { animation: none; } .map-gone { display: none; } }
