@@ -30,7 +30,7 @@ const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC'
 const monday = (d: string) => addDaysYmd(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const gmap = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 
-let keptData: RmMapData | null = null, keptLayers: Record<Layer, boolean> = { zones: true, branches: true, markets: true, booths: true }, keptStyle: 'streets' | 'plain' = 'streets', keptLeads: string[] = [], keptLevel = '', keptPaint: 'work' | 'kpi' = 'work', keptItem = '';
+let keptData: RmMapData | null = null, keptLayers: Record<Layer, boolean> = { zones: true, branches: true, markets: true, booths: true }, keptLeads: string[] = [], keptLevel = '', keptPaint: 'work' | 'kpi' = 'work', keptItem = '';
 
 type Trip = { s: RmStaff; from: string; kind: 'booth' | 'market' | 'help'; to: string; name: string; hours: string; move?: RmMove };
 /** Who is away from their own branch on this day, and where. A shift has the number of its schedule line, and a market on the map its own number: they meet by the name. */
@@ -65,8 +65,8 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
     return () => { on = false; };
   }, [load, again]);
 
-  const [layers, setLayersRaw] = useState(keptLayers), [style, setStyleRaw] = useState(keptStyle);
-  const setLayers = (l: typeof layers) => { keptLayers = l; setLayersRaw(l); }, setStyle = (s: typeof style) => { keptStyle = s; setStyleRaw(s); };
+  const [layers, setLayersRaw] = useState(keptLayers);
+  const setLayers = (l: typeof layers) => { keptLayers = l; setLayersRaw(l); };
   const [pick, setPick] = useState<Pick | null>(null), [place, setPlace] = useState<PlaceDraft | null>(null), [placeKind, setPlaceKind] = useState<PlaceKind>('market'), [missing, setMissing] = useState(false);
   const map = useRef<MapHandle>(null), svg = useRef<SVGSVGElement>(null);
 
@@ -245,7 +245,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
       <svg ref={svg} width={d.w} height={d.h} className="absolute inset-0" style={{ textRendering: 'geometricPrecision' }}>
         {(layers.zones || edit) && (
           <g transform={d.transform}>
-            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = tintOf(a.branch); return <path key={a.id} data-kpi={byKpi ? kpi!.get(a.branch)?.rating || 'none' : undefined} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} data-count={counts?.get(a.branch)} fillOpacity={counts ? 0.72 : (style === 'plain' ? 0.4 : 0.26) + (byKpi ? 0.1 : 0)} stroke={C.line} strokeWidth={1.3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
+            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = tintOf(a.branch); return <path key={a.id} data-kpi={byKpi ? kpi!.get(a.branch)?.rating || 'none' : undefined} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} data-count={counts?.get(a.branch)} fillOpacity={counts ? 0.72 : 0.26 + (byKpi ? 0.1 : 0)} stroke={C.line} strokeWidth={1.3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
             {zones.map((n) => <path key={n.i} d={n.d} fill="none" stroke={C.lead} strokeWidth={2.4} strokeOpacity={0.85} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
             {only && (byLevel || myAreas.length > 0) && <path className="map-fade pointer-events-none" key={`${leadIds.join()}|${level}`} data-other-zones="" d={`M-1e6-1e6H1e6V1e6H-1e6Z${myAreas.map(pathOf).join('')}`} fillRule="evenodd" fill="#f1f5f9" fillOpacity={0.68} />}
             {sel && <path d={pathOf(sel)} fillRule="evenodd" data-map-own="" className="cursor-move" style={{ touchAction: 'none' }} fill="#2f7fb5" fillOpacity={0.16} stroke="#1c5f8d" strokeWidth={3} vectorEffect="non-scaling-stroke"
@@ -291,7 +291,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
       <div className={full ? 'flex-1 min-h-0 flex flex-col lg:flex-row' : 'grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start'}>
         <section ref={top} className={full ? 'flex-1 min-h-0 min-w-0 flex flex-col' : `${card} !rounded-2xl overflow-hidden`} aria-label="Map">
-          {/* two rows with the same edges: what is shown and what can be done, then the layers and how the map looks. A phone gets an even grid. */}
+          {/* two rows with the same edges: what is shown and what can be done, then the layers and the area colour. A phone gets an even grid. */}
           <div className="@container p-3 border-b border-slate-100">
           <div className={`grid gap-2 items-center ${full ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-4 @min-[594px]:grid-cols-[minmax(0,1fr)_auto]'}`}>
             <div className={full ? line : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
@@ -319,14 +319,13 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
               <div className={full ? 'flex items-center gap-2 shrink-0' : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2'}>
                 {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60 ${full ? '' : '@max-[594px]:order-2 @max-[594px]:px-0 @max-[594px]:gap-1.5 @max-[594px]:justify-center'}`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
               </div>
-              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 ${full ? 'ml-auto shrink-0' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @max-[594px]:justify-between @min-[594px]:ml-auto'}`}>
-                <Seg id="paint" name="Area colour" value={(counts ? '' : byKpi ? 'kpi' : 'work') as 'work' | 'kpi'} onChange={(v) => { if (v === 'work' || kpi) { setItem(''); setPaint(v); } }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
-                <Seg id="style" name="Map style" value={style} onChange={setStyle} items={[{ id: 'streets', label: 'Streets' }, { id: 'plain', label: 'Plain' }]} />
+              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 ${full ? 'ml-auto shrink-0' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @min-[594px]:ml-auto'}`}>
+                <Seg id="paint" fill name="Area colour" value={(counts ? '' : byKpi ? 'kpi' : 'work') as 'work' | 'kpi'} onChange={(v) => { if (v === 'work' || kpi) { setItem(''); setPaint(v); } }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
               </div>
             </div>
           </div>
           </div>
-          <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
+          <MapCanvas ref={map} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
             {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} kpi={pick.kind === 'branch' ? kpi?.get(pick.id) : undefined} kpiMonth={kpiMonth} item={counts && pick.kind === 'branch' ? { name: itemName, count: counts.get(pick.id) || 0, rank: 1 + [...counts.values()].filter((n) => n > (counts.get(pick.id) || 0)).length, of: counts.size } : undefined} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h, area: ownBox && [d.X(ownBox[0]), d.Y(ownBox[3]), d.X(ownBox[2]), d.Y(ownBox[1])] as Box } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
               onRoom={(px) => map.current?.down(px)} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
           </MapCanvas>
