@@ -152,7 +152,11 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     posPoints -= bo.pos + st.pos; sbPoints -= bo.sb + st.sb; khqrPoints -= bo.khqr + st.khqr; ccPoints -= bo.cc + st.cc;
     mvPoints += (Number(c.adjPts) || 0) - adjBooth - bo.mv + (st.pos + st.sb + st.khqr + st.cc);
     boothPoints += bo.pos + bo.sb + bo.khqr + bo.cc + bo.mv;
-  } else mvPoints += Number(c.adjPts) || 0;
+  } else {
+    const alPos = Number(c.alPos) || 0, alSb = Number(c.alSb) || 0;   // (1 Jan 2027) Management Allowance stays with its product
+    posPoints += alPos; sbPoints += alSb;
+    mvPoints += (Number(c.adjPts) || 0) - alPos - alSb;
+  }
   const splitT = opts?.splitBooth ? boothTasks : 0, splitP = opts?.splitBooth ? boothPoints : 0;
 
   const totalTasks = posTasks + xPosTasks + sbTasks + xSbTasks + khqrTasks + xKhqrTasks + ccTasks + xCcTasks + mvTasks + xOtherTasks + splitT;

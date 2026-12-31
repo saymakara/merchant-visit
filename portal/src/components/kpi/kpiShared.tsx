@@ -159,6 +159,7 @@ export function emptyRawCounts(): KpiRawCounts {
     adjBooth: 0,
     boPos: 0, boSb: 0, boKhqr: 0, boCc: 0, boMv: 0,
     stPos: 0, stSb: 0, stKhqr: 0, stCc: 0,
+    alPos: 0, alSb: 0,
   };
 }
 export function accumulateRawCounts(acc: KpiRawCounts, src: KpiRawCounts): void {
@@ -189,6 +190,8 @@ export function accumulateRawCounts(acc: KpiRawCounts, src: KpiRawCounts): void 
   acc.stSb = (acc.stSb || 0) + (src.stSb || 0);
   acc.stKhqr = (acc.stKhqr || 0) + (src.stKhqr || 0);
   acc.stCc = (acc.stCc || 0) + (src.stCc || 0);
+  acc.alPos = (acc.alPos || 0) + (src.alPos || 0);
+  acc.alSb = (acc.alSb || 0) + (src.alSb || 0);
   addExtraCounts(acc, src);
 }
 export function pickCategoryKpiVal(
@@ -339,7 +342,9 @@ export function buildSubCategoryItems(
   if (includeAdjustments) {
     // (22 Nov 2026) Booth Event / Standby VIP: points adjustment for shared booth tags
     const adjBooth = Math.round((Number(r.adjBooth) || 0) * 100) / 100;
-    const adj = Math.round(((Number(r.adjPts) || 0) - adjBooth) * 100) / 100;
+    const adj = Math.round(((Number(r.adjPts) || 0) - adjBooth - (Number(r.alPos) || 0) - (Number(r.alSb) || 0)) * 100) / 100;
+    if (r.alPos) items.push({ code: 'ALLOW_POS', category: 'POS Terminal', label: 'Management Allowance', count: 0, unitPts: 0, points: Number(r.alPos), unit: 'points' });
+    if (r.alSb) items.push({ code: 'ALLOW_SB', category: 'Sound Box', label: 'Management Allowance', count: 0, unitPts: 0, points: Number(r.alSb), unit: 'points' });
     if (adjBooth) items.push({ code: 'BOOTH_ADJ', category: 'Booth Event', label: 'Booth Event sharing (same Booth Tag)', count: 0, unitPts: 0, points: adjBooth, unit: 'points' });
     if (adj) items.push({ code: 'BOOTH_STANDBY_ADJ', category: 'Merchant Visit', label: 'Standby VIP adjustment', count: 0, unitPts: 0, points: adj, unit: 'points' });
   }

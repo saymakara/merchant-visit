@@ -264,6 +264,8 @@ function sumRawInto(target: KpiRawCounts, src: KpiRawCounts): void {
   target.ccPrimary += src.ccPrimary;
   target.ccSupp += src.ccSupp;
   target.adjPts = (target.adjPts || 0) + (src.adjPts || 0);
+  target.alPos = (target.alPos || 0) + (src.alPos || 0);
+  target.alSb = (target.alSb || 0) + (src.alSb || 0);
   addExtraCounts(target, src);
 }
 
