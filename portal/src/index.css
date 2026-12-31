@@ -1842,3 +1842,13 @@ textarea::placeholder {
 .select-bar:empty { display: none; }
 main:has(> .select-bar:not(:empty)) { display: flex; flex-direction: column; }
 @media (max-width: 767px) { .select-bar { bottom: calc(68px + var(--safe-bottom)); } }
+
+/* Map: the clicked branch (area, circle and box) */
+.map-glass { background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: blur(20px) saturate(1.7); backdrop-filter: blur(20px) saturate(1.7); box-shadow: 0 0 0 0.5px rgba(15, 42, 61, 0.12), 0 2px 8px rgba(15, 42, 61, 0.08), 0 20px 44px -8px rgba(15, 42, 61, 0.3); }
+.map-fade { animation: mapFade 0.32s ease-out both; }
+.map-grow { transform-box: fill-box; transform-origin: center; animation: mapGrow 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.map-pop { animation: mapPop 0.36s cubic-bezier(0.25, 1.2, 0.4, 1) both; }
+@keyframes mapFade { from { opacity: 0; } }
+@keyframes mapGrow { from { transform: scale(0.55); } }
+@keyframes mapPop { from { opacity: 0; transform: scale(0.82); } }
+@media (prefers-reduced-motion: reduce) { .map-fade, .map-grow, .map-pop { animation: none; } }

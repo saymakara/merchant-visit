@@ -1,6 +1,6 @@
 /** (30 Dec 2026) The Map tab: zones, branches, markets and booths on a real street map, who goes where on a day, and (Admin) the borders. */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, ExternalLink, MapPinPlus, Maximize2, Minimize2, Spline, Undo2, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, MapPinPlus, Maximize2, Minimize2, Spline, Undo2, X } from 'lucide-react';
 import { fetchRmMap, findSpots, saveZones, undoZones, type RmMapBooth, type RmMapData, type RmMapMarket, type RmMove, type RmStaff } from '../../services/resourceService';
 import { branchCode, branchLabel, branchShort, restDay, tasksOn, type BranchLoad, type LoadStatus, type Roster, type TaskGroup } from '../../utils/resourcePlan';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
@@ -152,6 +152,29 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
       : <Empty title={state === 'none' ? 'The map is not switched on yet' : 'The map could not be read'} text={state === 'none' ? 'The database part of the map is not installed yet (SQL 93).' : error}>{state === 'error' && <button type="button" className="mt-2 text-sm font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => void load()}>Try again</button>}</Empty>}</section>
   );
 
+  // the clicked branch: its area stays clear with a clean edge and a soft shadow, the rest of the map fades
+  const chosen = pick?.kind === 'branch' && !edit && !place ? branches.find((x) => x.b.id === pick.id) : undefined;
+  const own = chosen && layers.zones ? saved.filter((a) => a.branch_id === chosen.b.id).map(pathOf).join('') : '';
+  const ownPts = own ? saved.filter((a) => a.branch_id === chosen!.b.id).flatMap((a) => a.rings[0]) : [], ownBox = ownPts.length ? [Math.min(...ownPts.map((p) => p[0])), Math.min(...ownPts.map((p) => p[1])), Math.max(...ownPts.map((p) => p[0])), Math.max(...ownPts.map((p) => p[1]))] : undefined;
+  const lift = (d: MapDraw) => {
+    if (!chosen) return null;
+    const t = TINT[statusOf.get(chosen.b.id) || 'none'], c = layers.branches && drawn(branches, d.view.k).find((x) => x.b.id === chosen.b.id), R = pickedR(d.view.k), rest = `M0 0H${d.w}V${d.h}H0Z`;
+    return (
+      <g className="pointer-events-none">
+        {own && <g key={chosen.b.id} className="map-fade" data-own-area="">
+          <clipPath id="map-outside"><path transform={d.transform} d={`M-1e7-1e7H1e7V1e7H-1e7Z${own}`} clipRule="evenodd" /></clipPath>
+          <g clipPath="url(#map-outside)"><path d={rest} fill="#f1f5f9" fillOpacity={0.6} />
+            {[[22, 0.045], [15, 0.055], [9, 0.07], [5, 0.09]].map(([w, o]) => <path key={w} transform={`translate(0 5) ${d.transform}`} d={own} fill="none" stroke="#0f2a3d" strokeOpacity={o} strokeWidth={w} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}</g>
+          <path transform={d.transform} d={own} fillRule="evenodd" fill={t.area} fillOpacity={0.16} stroke="#fff" strokeWidth={5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path transform={d.transform} d={own} fill="none" stroke={t.dot} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </g>}
+        {c && <g transform={`translate(${d.X(0) + c.x} ${d.Y(0) + c.y})`}><g key={chosen.b.id} className="map-grow" data-picked="">
+          <circle cy={4} r={R + 4} fill="#0f2a3d" opacity={0.1} /><circle cy={2} r={R + 3} fill="#0f2a3d" opacity={0.14} />
+          <circle r={R} fill={t.dot} stroke="#fff" strokeWidth={3} /><text y={R * 0.36} textAnchor="middle" fontSize={R} fontWeight={600} fill="#fff">{restDay(day) ? chosen.c.total : chosen.c.here}</text>
+        </g></g>}
+      </g>
+    );
+  };
   const paint = (d: MapDraw) => {
     const sel = edit?.sel ? areas.find((a) => a.id === edit.sel) : null;
     return (
@@ -167,6 +190,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
         <g transform={`translate(${d.X(0)} ${d.Y(0)})`}>
           <Places k={d.view.k} branches={layers.branches ? branches : NONE} markets={layers.markets && !edit ? markets : NONE} booths={layers.booths && !edit ? booths : NONE} zones={layers.zones && !edit ? zones : NONE} statusOf={statusOf} rest={!!rest} still={!!edit || !!place} picked={pick && free ? `${pick.kind}${pick.id}` : ''} onPick={open} />
         </g>
+        {lift(d)}
         {place?.at && <g className="pointer-events-none" transform={`translate(${d.X(place.at[0])} ${d.Y(place.at[1])})`}><ellipse rx={7} ry={3} fill="#0f2a3d" opacity={0.2} /><path d="M0 0C-3-9-13-14-13-25a13 13 0 0 1 26 0C13-14 3-9 0 0Z" fill={(place.fix?.kind || placeKind) === 'market' ? C.market : C.booth} stroke="#fff" strokeWidth={2} /><circle cy={-25} r={4.5} fill="#fff" /></g>}
         {sel && edit && <Handles area={sel} d={d} pt={edit.pt} grab={grab} pull={(e) => pull(e, d)} drop={drop} add={(e, p, q, at) => { const n = addPoint(areas, p, q, at); setEdit({ ...edit, areas: n, pt: at }); grab(e, d, [at], at, n); }} />}
       </svg>
@@ -215,7 +239,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           <button type="button" className={`${btnLight} shrink-0`} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className="max-sm:hidden">{full ? 'Exit' : 'Full screen'}</span></button>
           </div>
           <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
-            {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
+            {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h, area: ownBox && [d.X(ownBox[0]), d.Y(ownBox[3]), d.X(ownBox[2]), d.Y(ownBox[1])] as Box } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
               onRoom={(px) => map.current?.down(px)} onMove={(to) => setMove({ to, day })} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
           </MapCanvas>
           <div className={`px-4 py-2.5 text-xs ${muted} border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-1.5`}>
@@ -290,6 +314,9 @@ function spread<T extends { x: number; y: number }>(list: T[], gap: number): T[]
 /** Where the circles of the branches are drawn at a zoom (pixels from the corner of the map units): the box of a branch points at the same place. */
 const drawn = <T extends { x: number; y: number }>(branches: T[], k: number): T[] => spread(branches.map((b) => ({ ...b, x: b.x * k, y: -b.y * k * YK })), k < 0.016 ? 14 : k < 0.045 ? 19 : 25);
 
+/** The circle of the clicked branch, larger than the others. */
+const pickedR = (k: number) => (k < 0.016 ? 13 : k < 0.045 ? 15 : 18);
+
 /** Markers and names. They are placed once for a zoom, not for the part on the screen: while the map is moved they stay exactly on their place. */
 const Places = React.memo<{
   k: number; branches: Array<{ b: Roster['branches'][number]; x: number; y: number; c: ReturnType<Roster['cover']> }>; markets: Array<{ m: RmMapMarket; at: Pt | null; on: boolean }>; booths: Array<{ m: RmMapBooth; at: Pt | null }>;
@@ -323,7 +350,7 @@ const Places = React.memo<{
       <g className="pointer-events-none">{lead.map((l) => l && <React.Fragment key={l.n.i}>{txt(l, l.n.name, C.lead, l.size)}</React.Fragment>)}</g>
       {mk.map((p, i) => { const r = p.on ? 6.5 : full ? 5 : 3; return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={small ? 7 : 12} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{txt(marketName[i], cut(p.m.name), '#3c6373', 11)}</>); })}
       {spots.map((p, i) => [p, i] as const).sort(([a], [b]) => Number(picked === `branch${a.b.id}`) - Number(picked === `branch${b.b.id}`)).map(([p, i]) => { const s = statusOf.get(p.b.id) || 'none', col = TINT[s].dot;
-        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={col} strokeWidth={3} strokeOpacity={0.35} /><circle r={R} fill={col} stroke="#fff" strokeWidth={tiny ? 1.4 : 2} /><text y={R * 0.36} textAnchor="middle" fontSize={tiny ? 8.5 : small ? 10 : 12} fontWeight={600} fill="#fff">{rest ? p.c.total : p.c.here}</text>{txt(branchName[i].l, branchName[i].t, '#2b3a4a', 11)}</>); })}
+        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={col} strokeWidth={3} strokeOpacity={0.35} /><circle r={R} fill={col} stroke="#fff" strokeWidth={tiny ? 1.4 : 2} /><text y={R * 0.36} textAnchor="middle" fontSize={tiny ? 8.5 : small ? 10 : 12} fontWeight={600} fill="#fff">{rest ? p.c.total : p.c.here}</text>{picked !== `branch${p.b.id}` && txt(branchName[i].l, branchName[i].t, '#2b3a4a', 11)}</>); })}
       {bo.map((p, i) => mark({ kind: 'booth', id: String(p.m.id) }, `Booth ${p.m.name}`, p.x, p.y, <><circle r={14} fill="transparent" /><rect x={-6.5} y={-6.5} width={13} height={13} rx={2} transform="rotate(45)" fill={C.booth} stroke="#fff" strokeWidth={2} />{txt(boothName[i], cut(p.m.name), '#5d478f')}</>))}
     </>
   );
@@ -343,15 +370,18 @@ const Handles: React.FC<{ area: Area; d: MapDraw; pt: Pt | null; grab: (e: React
 };
 
 /** Where the box stands: { x, y } of its top left corner. A marker that leaves the map takes its box along. */
-function boxSpot(at: { x: number; y: number; w: number; h: number } | null, size: { w: number; h: number } | null): { x: number; y: number; max: number; side: string } {
+function boxSpot(at: { x: number; y: number; w: number; h: number; area?: Box } | null, size: { w: number; h: number } | null, gap: number, keep = ''): { x: number; y: number; max: number; side: string } {
   if (!at || !size) return { x: 12, y: 12, max: at ? at.h - 24 : 400, side: 'corner' };
-  const gap = 20, pad = 8, { x, y, w, h } = at, up = y - gap - pad, down = h - y - gap - pad, off = (v: number, m: number) => (v < 0 ? v : v > m ? v - m : 0);
+  const pad = 8, { x, y, w, h } = at, up = y - gap - pad, down = h - y - gap - pad, off = (v: number, m: number) => (v < 0 ? v : v > m ? v - m : 0);
   const mid = Math.min(Math.max(x - size.w / 2, pad), w - size.w - pad) + off(x, w);
-  if (size.h <= up) return { x: mid, y: y - gap - size.h, max: up, side: 'above' };
-  if (size.h <= down) return { x: mid, y: y + gap, max: down, side: 'below' };
   const all = h - pad * 2, high = Math.min(size.h, all), top = Math.min(Math.max(y - high / 2, pad), h - high - pad) + off(y, h);
-  if (w - x - gap - pad >= size.w) return { x: x + gap, y: top, max: all, side: 'right' };
-  if (x - gap - pad >= size.w) return { x: x - gap - size.w, y: top, max: all, side: 'left' };
+  const ways = [{ x: mid, y: y - gap - size.h, max: up, side: 'above', ok: size.h <= up }, { x: mid, y: y + gap, max: down, side: 'below', ok: size.h <= down },
+    { x: x + gap, y: top, max: all, side: 'right', ok: w - x - gap - pad >= size.w }, { x: x - gap - size.w, y: top, max: all, side: 'left', ok: x - gap - pad >= size.w }].filter((c) => c.ok);
+  // the side stays while the map moves; at first it is the one that leaves the area of the branch in view: above when that hides little of it
+  const a = at.area && [Math.max(at.area[0], 0), Math.max(at.area[1], 0), Math.min(at.area[2], w), Math.min(at.area[3], h)];
+  const hides = (c: { x: number; y: number }) => (a && a[2] > a[0] && a[3] > a[1] ? (Math.max(0, Math.min(a[2], c.x + size.w) - Math.max(a[0], c.x)) * Math.max(0, Math.min(a[3], c.y + high) - Math.max(a[1], c.y))) / ((a[2] - a[0]) * (a[3] - a[1])) : 0);
+  const way = ways.find((c) => c.side === keep) || ways.find((c) => c.side === 'above' && hides(c) <= 0.35) || [...ways].sort((p, q) => hides(p) - hides(q))[0];
+  if (way) return way;
   return up >= down ? { x: mid, y: pad + off(y, h), max: Math.max(up, 120), side: 'above' } : { x: mid, y: y + gap, max: Math.max(down, 120), side: 'below' };
 }
 
@@ -360,45 +390,48 @@ const StaffList: React.FC<{ roster: Roster; groups: TaskGroup[] }> = ({ roster, 
   if (!groups.length) return <p className="text-[13px] text-slate-500">No staff here.</p>;
   const does = (g: TaskGroup, x: TaskGroup['people'][number]) => [g.kind === 'here' ? (g.label === 'At the branch' ? 'At branch' : 'No task') : g.kind === 'help' ? `Helps ${branchShort(roster.branchById.get(x.branch)?.name || x.branch)}` : g.name || g.label, g.hours, x.note].filter(Boolean).join(', ');
   return (
-    <ul className="flex flex-col gap-1 text-[13px] leading-5">{groups.flatMap((g) => [...g.people].sort((x, y) => x.s.name.localeCompare(y.s.name)).map((x) => (
-      <li key={x.s.id} className="flex items-baseline justify-between gap-3"><span className="min-w-0 text-slate-800">{x.s.name}</span><span className="max-w-[52%] shrink-0 text-right text-xs leading-5 text-slate-500">{does(g, x)}</span></li>)))}</ul>
+    <ul className="flex flex-col text-[13px] leading-5 divide-y divide-slate-900/[0.06]">{groups.flatMap((g) => [...g.people].sort((x, y) => x.s.name.localeCompare(y.s.name)).map((x) => (
+      <li key={x.s.id} className="flex items-baseline justify-between gap-3 py-1"><span className="min-w-0 text-slate-800">{x.s.name}</span><span className="max-w-[52%] shrink-0 text-right text-xs leading-5 text-slate-600">{does(g, x)}</span></li>)))}</ul>
   );
 };
 
-const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onMove: (to: string) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onMove, onFix }) => {
+const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number; area?: Box } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onMove: (to: string) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onMove, onFix }) => {
   const b = pick.kind === 'branch' ? roster.branchById.get(pick.id) : null, row = pick.kind === 'market' ? data.markets.find((m) => String(m.id) === pick.id) : pick.kind === 'booth' ? data.booths.find((m) => String(m.id) === pick.id) : null;
   const tasks = useMemo(() => (b ? tasksOn(roster, [b.id], day) : []), [roster, b, day]);
   // the box stands above its marker, below it when there is no room, else beside it, and moves with the map
   const box = useRef<HTMLDivElement>(null), [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
-    const read = () => setSize((s) => (s && s.w === el.offsetWidth && s.h === el.scrollHeight + 2 ? s : { w: el.offsetWidth, h: el.scrollHeight + 2 }));
+    const read = () => setSize((s) => (s && s.w === el.offsetWidth && s.h === el.scrollHeight ? s : { w: el.offsetWidth, h: el.scrollHeight }));
     read(); const o = new ResizeObserver(read); o.observe(el); [...el.children].forEach((c) => o.observe(c)); return () => o.disconnect();
   }, [pick.kind, pick.id, day]);
-  const spot = boxSpot(at, size), fitted = useRef(false);
+  const gap = b ? 32 : 20, side = useRef(''), spot = boxSpot(at, size, gap, side.current), fitted = useRef(false);
+  useEffect(() => { if (size && at) side.current = spot.side; });
   useEffect(() => {                                               // once, when it opens: later the map is moved by hand only
     if (!size || !at || fitted.current) return; fitted.current = true;
-    if ((spot.side === 'above' || spot.side === 'below') && size.h > spot.max) onRoom(Math.min(size.h + 28, at.h - 24) - at.y);
+    if ((spot.side === 'above' || spot.side === 'below') && size.h > spot.max) onRoom(Math.min(size.h + gap + 8, at.h - 24) - at.y);
   });
   if (!b && !row) return null;
   const going = trips.filter((t) => t.to === `${pick.kind}|${pick.id}`), lat = b?.lat ?? row?.lat, lng = b?.lng ?? row?.lng;
-  const bo = pick.kind === 'booth' ? (row as RmMapBooth) : null, mk = pick.kind === 'market' ? (row as RmMapMarket) : null, l = 'inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#23618b] hover:underline cursor-pointer';
-  const tail = at && size && (spot.side === 'above' || spot.side === 'below') && at.x > 24 && at.x < at.w - 24 ? { left: at.x - 7, top: spot.side === 'above' ? at.y - 27 : at.y + 13 } : null;
+  const bo = pick.kind === 'booth' ? (row as RmMapBooth) : null, mk = pick.kind === 'market' ? (row as RmMapMarket) : null, l = 'flex-1 h-9 inline-flex items-center justify-center rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer';
+  const flat = spot.side === 'above' || spot.side === 'below', near = at && size && (flat ? at.x > 34 && at.x < at.w - 34 : at.y > spot.y + 24 && at.y < spot.y + Math.min(size.h, spot.max) - 24);
+  const tail = near && spot.side !== 'corner' ? { ...(flat ? { width: 18, height: 9, left: at.x - 9, top: spot.side === 'above' ? at.y - gap : at.y + gap - 9 } : { width: 9, height: 18, top: at.y - 9, left: spot.side === 'left' ? at.x - gap : at.x + gap - 9 }),
+    clipPath: `polygon(${({ above: '0 0,100% 0,50% 100%', below: '0 100%,100% 100%,50% 0', left: '0 0,0 100%,100% 50%', right: '100% 0,100% 100%,0 50%' } as Record<string, string>)[spot.side]})` } : null;
   return (
     <>
-    <div ref={box} data-map-card className="absolute z-10 w-[min(280px,calc(100%-16px))] overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 bg-white shadow-lg px-3.5 py-3 flex flex-col gap-2 select-text cursor-default" role="dialog" aria-label={b ? b.name : row!.name} data-side={spot.side} style={{ left: spot.x, top: spot.y, maxHeight: spot.max, visibility: size ? undefined : 'hidden' }}>
+    <div ref={box} data-map-card className="map-pop map-glass absolute z-10 w-[min(290px,calc(100%-16px))] overflow-y-auto custom-scrollbar rounded-[22px] px-4 pt-3.5 pb-3.5 flex flex-col gap-2.5 select-text cursor-default" role="dialog" aria-label={b ? b.name : row!.name} data-side={spot.side} style={{ left: spot.x, top: spot.y, maxHeight: spot.max, transformOrigin: at && size ? `${at.x - spot.x}px ${at.y - spot.y}px` : undefined, visibility: size ? undefined : 'hidden' }}>
       <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><p className="text-sm font-semibold text-slate-800">{b ? branchLabel(b.name, b.id) : row!.name}</p>{status && <StatusTag s={status} />}</div>
         <p className="text-xs text-slate-500">{b ? (lead(b.id) ? `Zone-Lead ${lead(b.id)}` : 'No Zone-Lead') : bo ? `Booth, ${rangeLong(bo.start, bo.end)}${bo.hours ? `, ${bo.hours}` : ''}` : `Market${mk?.branch_id ? `, ${branchLabel(roster.branchById.get(mk.branch_id)?.name || mk.branch_id, mk.branch_id)}` : ''}`}</p></div>
-        <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="Close" onClick={onClose}><X className="w-4 h-4" /></button></div>
+        <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full text-slate-600 cursor-pointer group" aria-label="Close" onClick={onClose}><span className="w-6 h-6 grid place-items-center rounded-full bg-slate-900/[0.07] group-hover:bg-slate-900/[0.12] transition-colors"><X className="w-3.5 h-3.5" /></span></button></div>
       {b ? <StaffList roster={roster} groups={tasks} />
         : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-500 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2">
-        {lat != null && lng != null && <a className={l} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps<ExternalLink className="w-3.5 h-3.5" aria-hidden /></a>}
-        {b && canEdit && <button type="button" className={l} onClick={() => onMove(b.id)}>Send staff here</button>}
-        {row && canEdit && <button type="button" className={l} onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
+      <div className="flex gap-2 pt-0.5">
+        {lat != null && lng != null && <a className={`${l} bg-slate-900/[0.06] text-[#23618b] hover:bg-slate-900/10`} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps</a>}
+        {b && canEdit && <button type="button" className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => onMove(b.id)}>Send staff here</button>}
+        {row && canEdit && <button type="button" className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
       </div>
     </div>
-    {tail && <i aria-hidden data-tail="" className={`absolute z-10 w-3.5 h-3.5 rotate-45 bg-white border-slate-200 pointer-events-none ${spot.side === 'above' ? 'border-b border-r' : 'border-t border-l'}`} style={tail} />}
+    {tail && <i aria-hidden data-tail="" className="map-pop absolute z-10 bg-white/90 pointer-events-none" style={tail} />}
     </>
   );
 };
