@@ -309,6 +309,15 @@ const CopySerialButton: React.FC<{ value: string; label?: string }> = ({ value, 
 const STOCK_KINDS = new Set(['INSTALL', 'REPLACE', 'BATTERY', 'POS_RETURN', 'SB_RETURN']);
 const canDelete = (e: FieldEvent) => !(e.status === 'APPROVED' && STOCK_KINDS.has(e.kind));
 const STOCK_LOCK = 'Approved: this already changed the stock. Fix the unit in Stock Inventory.';
+/** (31 Dec 2026) An inspection of several terminals: unit 2 and up carry their own Issue / Resolution / Items (payload.unit.details);
+ *  the entry's details hold those of the first terminal, so they are not shown (or edited) on the others. */
+const OWN_DETAIL = /^(Issue|Resolution|Items to replace)$/i;
+type Detail = { k: string; v: string };
+function detailsOf(e: FieldEvent): { shared: Detail[]; own: Detail[] } {
+  const all: Detail[] = Array.isArray(e.payload?.entry?.details) ? e.payload.entry.details : [];
+  const own: Detail[] = Array.isArray(e.payload?.unit?.details) ? e.payload.unit.details : [];
+  return e.unitNo > 1 && own.length ? { shared: all.filter((d) => d && !OWN_DETAIL.test(d.k)), own } : { shared: all, own: [] };
+}
 function fieldEditFields(e: FieldEvent): EditField[] {
   const lock = e.status === 'APPROVED' ? STOCK_LOCK : undefined;
   const entryP = (e.payload && e.payload.entry) || {};
@@ -330,10 +339,10 @@ function fieldEditFields(e: FieldEvent): EditField[] {
     { key: 'new_battery', label: 'New Battery', value: e.newBattery, locked: lock, section: dev });
   const ent = 'Whole entry' + (e.unitNo > 1 || (e.kind === 'INSTALL' || e.kind === 'REPLACE') ? ' (all its devices)' : '');
   if (e.kind === 'INSTALL' || e.kind === 'REPLACE') out.push({ key: 'outlet_name', label: 'Outlet Name', value: e.outletName, section: ent });
-  (Array.isArray(entryP.details) ? entryP.details : []).forEach((d: any) => {
+  detailsOf(e).shared.forEach((d) => {
     if (!d || !d.k) return;
     const item = /^(POS Terminal|AC Power Adaptor|AC Power Cable|Charging Dock|SIM Card|POS Stand(?: Holder)?)$/.test(d.k);
-    out.push({ key: 'details.' + d.k, label: d.k, value: d.v, section: ent, options: item ? ['1', 'N/a', 'Lost'] : undefined });
+    out.push({ key: 'details.' + d.k, label: d.k, value: d.v, section: ent, options: item ? ['1', 'N/a', 'Lost'] : d.k === 'Visit Type' ? ['On-site', 'Remote'] : undefined });
   });
   const checks = entryP.checks && typeof entryP.checks === 'object' ? entryP.checks : null;
   if (checks) Object.keys(checks).forEach((k) => out.push({ key: 'checks.' + k, label: k.charAt(0).toUpperCase() + k.slice(1), value: checks[k], section: ent,
@@ -1808,6 +1817,8 @@ const ReviewRow = memo(function ReviewRow({
     .filter(Boolean)
     .join(' · ');
   const entry = entryOf(e);
+  const det = detailsOf(e);
+  const detailLines = det.own.concat(det.shared);
   const canApprove = !blocks && !busy && (!needsBranch || !!r.branchId);
 
   const serialCls = 'font-mono text-xs tabular-nums whitespace-nowrap font-medium text-slate-800 dark:text-slate-200';
@@ -2038,11 +2049,9 @@ const ReviewRow = memo(function ReviewRow({
                   </span>
                 </Line>
               )}
-              {Array.isArray(e.payload?.entry?.details) && e.payload.entry.details.length > 0 && (
+              {detailLines.length > 0 && (
                 <Line k="Details">
-                  {e.payload.entry.details
-                    .map((d: { k: string; v: string }) => `${d.k}: ${d.v}`)
-                    .join(' · ')}
+                  {detailLines.map((d) => `${d.k}: ${d.v}`).join(' · ')}
                 </Line>
               )}
               {e.remarks && <Line k="Remark">{e.remarks}</Line>}
