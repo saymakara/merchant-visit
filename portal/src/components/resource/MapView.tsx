@@ -103,7 +103,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
     return [...by].map(([i, list]) => {
       const total = list.reduce((n, a) => n + sizeOf(a), 0), c = list.reduce((p, a) => { const q = centre(a), n = sizeOf(a) / total; return [p[0] + q[0] * n, p[1] + q[1] * n] as Pt; }, [0, 0] as Pt);
       const big = [...list].sort((a, b) => sizeOf(b) - sizeOf(a))[0];
-      return { i, name: i < 0 ? 'No Zone-Lead' : leads[i].name, inner: list.map((a) => ({ id: a.id, branch: a.branch_id, d: pathOf(a) })), d: outline(list), at: list.some((a) => inArea(a, c[0], c[1])) ? c : centre(big) };
+      return { i, name: i < 0 ? 'No Zone-Lead' : leads[i].name, inner: list.map((a) => ({ id: a.id, branch: a.branch_id, d: pathOf(a) })), d: outline(list), ...namePlaces(list, list.some((a) => inArea(a, c[0], c[1])) ? c : centre(big)) };
     });
   }, [areas, leadOf, leads]);
   const myZone = useMemo(() => zones.filter((n) => team.has(n.i)), [zones, team]);   // the name of a zone is not shown when only some of its branches are
@@ -252,7 +252,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           </g>
         )}
         <g transform={`translate(${d.X(0)} ${d.Y(0)})`}>
-          <Places k={d.view.k} calm={d.calm} branches={layers.branches ? branches : NONE} markets={layers.markets && !edit ? markets : NONE} zones={layers.zones && !edit ? zoneNames : NONE} statusOf={statusOf} rest={!!rest} still={!!edit || !!place} picked={pick && free ? `${pick.kind}${pick.id}` : ''} onPick={open} />
+          <Places k={d.view.k} branches={layers.branches ? branches : NONE} markets={layers.markets && !edit ? markets : NONE} zones={layers.zones && !edit ? zoneNames : NONE} statusOf={statusOf} rest={!!rest} still={!!edit || !!place} picked={pick && free ? `${pick.kind}${pick.id}` : ''} onPick={open} />
         </g>
         {lift(d)}
         {place?.at && <g className="pointer-events-none" transform={`translate(${d.X(place.at[0])} ${d.Y(place.at[1])})`}><ellipse rx={7} ry={3} fill="#0f2a3d" opacity={0.2} /><path d="M0 0C-3-9-13-14-13-25a13 13 0 0 1 26 0C13-14 3-9 0 0Z" fill={C.market} stroke="#fff" strokeWidth={2} /><circle cy={-25} r={4.5} fill="#fff" /></g>}
@@ -264,10 +264,13 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   // the bar above the map: every control has the same height
   const pickBox = `${field} !w-auto min-w-0 max-w-[230px] h-9 items-center whitespace-nowrap overflow-hidden !rounded-full !py-0 cursor-pointer disabled:opacity-60 [&::picker-icon]:sticky [&::picker-icon]:-right-3 [&::picker-icon]:pl-1 [&::picker-icon]:pr-3 [&::picker-icon]:-mr-3 [&::picker-icon]:bg-inherit ${full ? '' : '@max-[594px]:!w-full @max-[594px]:max-w-none'}`;
   const act = 'h-9 shrink-0 inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50 cursor-pointer transition disabled:opacity-50 disabled:cursor-default';
-  const half = full ? '' : '@max-[594px]:col-span-2', last = `${half} @max-[594px]:order-4`, word = full ? '' : '@min-[594px]:@max-[700px]:hidden';   // a middle width shows the buttons as icons
+  const half = full ? '' : '@max-[594px]:col-span-2', last = `${half} @max-[594px]:order-4`, word = full ? '@min-[1300px]:@max-[1640px]:hidden' : '@min-[594px]:@max-[700px]:hidden @min-[820px]:@max-[1200px]:hidden';   // a middle width shows the buttons as icons
+  // one row where it fits (map 820 px, full screen 1300 px): filters, layers, then area colour and buttons at the right
+  const flat = full ? '@min-[1300px]:contents' : '@min-[820px]:contents', at2 = full ? '@min-[1300px]:order-2' : '@min-[820px]:order-2', at3 = full ? '@min-[1300px]:order-3' : '@min-[820px]:order-3', at4 = full ? '@min-[1300px]:order-4 @min-[1300px]:ml-0' : '@min-[820px]:order-4 @min-[820px]:ml-0', at5 = full ? '@min-[1300px]:order-5' : '@min-[820px]:order-5';
   const noItems = kpi ? !items.length && !item : noKpi;
   const line = 'flex items-center gap-2 min-w-0 max-xl:overflow-x-auto no-scrollbar';
-  const chip = (on: boolean) => `h-9 inline-flex items-center gap-2 rounded-full border px-3 @max-[700px]:px-2 text-xs sm:text-[13px] font-medium cursor-pointer transition whitespace-nowrap ${on ? 'bg-white border-slate-300 text-slate-800' : 'bg-slate-50 border-slate-200 text-slate-400'}`;
+  const tight = full ? '' : '@min-[820px]:@max-[1000px]:px-2', keep = full ? '' : '@min-[820px]:@max-[1000px]:shrink-[0.2]';   // the narrowest single row: less space, and the KPI item gives way first
+  const chip = (on: boolean) => `h-9 inline-flex items-center gap-2 rounded-full border px-3 @max-[700px]:px-2 ${tight} text-xs sm:text-[13px] font-medium cursor-pointer transition whitespace-nowrap ${on ? 'bg-white border-slate-300 text-slate-800' : 'bg-slate-50 border-slate-200 text-slate-400'}`;
   const icon = (l: Layer | 'moves', on = true) => { const c = on ? undefined : '#cbd5e1'; return l === 'zones' ? <i className="w-3 h-3 rounded-[4px] border-2" style={{ borderColor: c || C.lead }} /> : l === 'branches' ? <i className="w-3 h-3 rounded-full" style={{ background: c || COVER.some.bg }} /> : l === 'markets' ? <i className="w-2.5 h-2.5 rounded-[3px]" style={{ background: c || C.market }} /> : <i className="w-4 border-t-2 border-dashed" style={{ borderColor: c || C.move }} />; };
   const step = 'w-9 h-9 shrink-0 grid place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer disabled:opacity-40 disabled:cursor-default';
   const canEdit = data.can_edit, free = !edit && !place;
@@ -290,35 +293,35 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
       <div className={full ? 'flex-1 min-h-0 flex flex-col lg:flex-row' : 'grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start'}>
         <section ref={top} className={full ? 'flex-1 min-h-0 min-w-0 flex flex-col' : `${card} !rounded-2xl overflow-hidden`} aria-label="Map">
-          {/* two rows with the same edges: what is shown and what can be done, then the layers and the area colour. A phone gets an even grid. */}
+          {/* one row; a narrow map gets two rows with the same edges (what is shown and what can be done, then the layers and the area colour), a phone an even grid */}
           <div className="@container p-3 border-b border-slate-100">
-          <div className={`grid gap-2 items-center ${full ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-4 @min-[594px]:grid-cols-[minmax(0,1fr)_auto]'}`}>
-            <div className={full ? line : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
+          <div className={`grid gap-2 items-center ${full ? 'grid-cols-[minmax(0,1fr)_auto] @min-[1300px]:flex' : 'grid-cols-4 @min-[594px]:grid-cols-[minmax(0,1fr)_auto] @min-[820px]:flex @min-[820px]:@max-[1000px]:gap-1.5'}`}>
+            <div className={`${full ? line : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'} ${flat}`}>
               {full && <div className="flex items-center gap-1 mr-1 shrink-0" role="group" aria-label="Day">
               <button type="button" className={step} aria-label="Day before" disabled={day <= page.from} onClick={() => setDay(addDaysYmd(day, -1))}><ChevronLeft className="w-4 h-4" /></button>
               <span className="min-w-28 text-center text-sm font-semibold whitespace-nowrap" aria-live="polite">{dayLong(day)}</span>
               <button type="button" className={step} aria-label="Next day" disabled={day >= page.to} onClick={() => setDay(addDaysYmd(day, 1))}><ChevronRight className="w-4 h-4" /></button>
             </div>}
-              <div className={full ? 'flex items-center gap-2 max-xl:shrink-0 xl:min-w-0' : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
-                {leads.length > 0 && <LeadFilter className={full ? '' : '@max-[594px]:col-span-2 @max-[594px]:max-w-none @max-[594px]:justify-between'} leads={byName} ids={leadIds} disabled={!!edit} set={(ids) => filter(ids, level)} />}
-                <select className={`${pickBox} ${half}`} aria-label={`KPI result, ${kpiMonth}`} value={kpi ? level : ''} disabled={!!edit || !kpi} onChange={(e) => filter(leadIds, e.target.value)}>
+              <div className={full ? 'flex items-center gap-2 max-xl:shrink-0 xl:min-w-0' : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:min-w-0'}>
+                {leads.length > 0 && <LeadFilter className={full ? '' : '@min-[820px]:@max-[1000px]:shrink-[0.2] @max-[594px]:col-span-2 @max-[594px]:max-w-none @max-[594px]:justify-between'} leads={byName} ids={leadIds} disabled={!!edit} set={(ids) => filter(ids, level)} />}
+                <select className={`${pickBox} ${keep} ${half}`} aria-label={`KPI result, ${kpiMonth}`} value={kpi ? level : ''} disabled={!!edit || !kpi} onChange={(e) => filter(leadIds, e.target.value)}>
                   <option value="">{kpi ? 'All KPI levels' : noKpi ? 'KPI not available' : 'KPI loading…'}</option>{kpi && KPI_LEVELS.map((l) => <option key={l} value={l}>{l} ({levelCount.get(l)})</option>)}</select>
                 {!noItems && <select className={`${pickBox} ${full ? '' : '@max-[594px]:col-span-3'}`} aria-label={`KPI item, ${kpiMonth}`} value={kpi ? item : ''} disabled={!!edit || !kpi} onChange={(e) => { setItem(e.target.value); if (e.target.value && full && innerWidth >= 1024) setSide(true); }}>
                   <option value="">KPI items</option>{item && !items.some((x) => x.code === item) && <option value={item}>{itemName} (0)</option>}
               {[...new Set(items.map((x) => x.category))].map((c) => <optgroup key={c} label={c}>{items.filter((x) => x.category === c).map((x) => <option key={x.code} value={x.code}>{x.label} ({num(x.count)})</option>)}</optgroup>)}</select>}
               </div>
-              <div className={full ? 'ml-auto flex items-center gap-2 shrink-0' : 'contents @min-[594px]:ml-auto @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:shrink-0'}>
-                {canEdit && <button type="button" className={`${act} ${last}`} aria-label="Add market" title="Add market" disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); }}><MapPinPlus className="w-4 h-4" aria-hidden /><span className={word}>Add market</span></button>}
-                {canEdit && saved.length > 0 && <button type="button" className={`${act} ${last}`} aria-label="Edit zones" title="Edit zones" disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden /><span className={word}>Edit zones</span></button>}
+              <div className={`${full ? 'ml-auto flex items-center gap-2 shrink-0' : 'contents @min-[594px]:ml-auto @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:shrink-0'} ${at4}`}>
+                {canEdit && <button type="button" className={`${act} ${tight} ${last}`} aria-label="Add market" title="Add market" disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); }}><MapPinPlus className="w-4 h-4" aria-hidden /><span className={word}>Add market</span></button>}
+                {canEdit && saved.length > 0 && <button type="button" className={`${act} ${tight} ${last}`} aria-label="Edit zones" title="Edit zones" disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden /><span className={word}>Edit zones</span></button>}
                 {full && free && <button type="button" className={act} aria-expanded={side} onClick={() => setSide(!side)}>{counts ? 'Ranking and changes' : 'Changes'}{listed.length ? ` (${listed.length})` : ''}</button>}
               </div>
             </div>
-            <button type="button" className={`${act} ${full ? '' : noItems ? '@max-[594px]:order-1 @max-[594px]:col-span-4' : '@max-[594px]:order-1'}`} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className={full ? 'max-sm:hidden' : noItems ? word : '@max-[700px]:hidden'}>{full ? 'Exit' : 'Full screen'}</span></button>
-            <div className={full ? `col-span-2 ${line}` : 'contents @min-[594px]:col-span-2 @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
-              <div className={full ? 'flex items-center gap-2 shrink-0' : 'col-span-4 @max-[594px]:order-2 grid grid-cols-3 gap-2 @min-[594px]:flex @min-[594px]:items-center'}>
+            <button type="button" className={`${act} ${tight} ${at5} ${full ? '' : noItems ? '@max-[594px]:order-1 @max-[594px]:col-span-4' : '@max-[594px]:order-1'}`} title={full ? undefined : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className={full ? 'max-sm:hidden' : noItems ? word : '@max-[700px]:hidden @min-[820px]:@max-[1200px]:hidden'}>{full ? 'Exit' : 'Full screen'}</span></button>
+            <div className={`${full ? `col-span-2 ${line}` : 'contents @min-[594px]:col-span-2 @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'} ${flat}`}>
+              <div className={`shrink-0 ${at2} ${full ? 'flex items-center gap-2' : 'col-span-4 @max-[594px]:order-2 grid grid-cols-3 gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:flex @min-[594px]:items-center'}`}>
                 {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60 ${full ? '' : '@max-[594px]:px-0 @max-[594px]:gap-1.5 @max-[594px]:justify-center'}`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
               </div>
-              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 ${full ? 'ml-auto shrink-0' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @min-[594px]:ml-auto'}`}>
+              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 shrink-0 ${at3} ${full ? 'ml-auto' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @min-[594px]:ml-auto'}`}>
                 <Seg id="paint" fill name="Area colour" value={(counts ? '' : byKpi ? 'kpi' : 'work') as 'work' | 'kpi'} onChange={(v) => { if (v === 'work' || kpi) { setItem(''); setPaint(v); } }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
               </div>
             </div>
@@ -396,14 +399,14 @@ const cut = (t: string) => (t.length > 26 ? `${t.slice(0, 25).trimEnd()}…` : t
 const NONE: never[] = [];
 const around = (x: number, y: number, w: number, h: number): Box => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
 /** where a zone name is tried: the middle first, then further out */
-const RING: Pt[] = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [1, -1], [-1, 1], [0, -2], [0, 2], [-2, 0], [2, 0]];
+const RING: Pt[] = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [1, -1], [-1, 1], [0, -2], [0, 2], [-2, 0], [2, 0], [-0.5, -0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-1, -2], [1, 2], [1, -2], [-1, 2], [-2, -1], [2, 1], [2, -1], [-2, 1], [0, -3], [0, 3], [-3, 0], [3, 0]];
 const SIDES: Pt[] = [[0, 1], [1, 0], [-1, 0], [0, -1]];
-/** Branches almost on top of each other are moved a little apart. */
+/** Branches almost on top of each other are moved a little apart, always in the same direction. */
 function spread<T extends { x: number; y: number }>(list: T[], gap: number): T[] {
   const out = list.map((p) => ({ ...p }));
   for (let r = 0; r < 6; r++) for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
     const a = out[i], b = out[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy); if (d >= gap) continue;
-    if (d < 0.5) { dx = 1; dy = 0; } else { dx /= d; dy /= d; } const m = (gap - d) / 2; a.x -= dx * m; a.y -= dy * m; b.x += dx * m; b.y += dy * m;
+    if (d < 1e-6) { dx = 1; dy = 0; } else { dx /= d; dy /= d; } const m = (gap - d) / 2; a.x -= dx * m; a.y -= dy * m; b.x += dx * m; b.y += dy * m;
   }
   return out;
 }
@@ -414,70 +417,80 @@ const grow = (k: number, k0: number, k1: number, a: number, b: number) => a + (b
 const radius = (k: number) => grow(k, 0.012, 0.055, 7, 12);
 
 /** Where the circles of the branches are drawn at a zoom (pixels from the corner of the map units): the box of a branch points at the same place. */
-const drawn = <T extends { x: number; y: number }>(branches: T[], k: number): T[] => spread(branches.map((b) => ({ ...b, x: b.x * k, y: -b.y * k * YK })), radius(k) * 2 + 0.6);
+const drawn = <T extends { x: number; y: number }>(branches: T[], k: number): T[] => spread(branches.map((b) => ({ ...b, x: b.x * k, y: -b.y * k * YK })), radius(k) * 1.5);   // they may cover each other a little: moved further, they would slide over the map during a zoom
 
 /** The circle of the clicked branch, larger than the others. */
 const pickedR = (k: number) => radius(k) + 6;
 
-/** The side of its marker where a name stands (number in SIDES), kept from one placing to the next so a name does not go around its marker. */
-type Side = { t: string; side: number; w: number; h: number; /** a second line: the code of a branch */ code?: string };
-/** Markers and names. The names are placed for the calm zoom, not for each frame: while the map is moved or zoomed they stay at the same side of their marker. */
+/** Where a name stands and the zoom from which it is shown. */
+interface Word { from: number; t: string; /** number in SIDES, or in RING for a zone */ side: number; w: number; h: number }
+interface Words { code: Map<string, Word>; name: Map<string, Word>; market: Map<string, Word>; zone: Map<number, Word> }
+type MapBranch = { b: Roster['branches'][number]; x: number; y: number; c: ReturnType<Roster['cover']> };
+type MapMarker = { m: RmMapMarket; at: Pt | null; on: boolean };
+const inPx = (p: Pt, k: number) => ({ x: p[0] * k, y: -p[1] * k * YK });
+const zoneStep = (k: number) => Math.max(18, 700 * k);
+const LEVELS = Array.from({ length: 58 }, (_, i) => 0.007 * 1.1 ** i), CODE_FROM = 0.026, ALL_MARKETS_FROM = 0.11, OUTSIDE = 10;
+
+/** The middle of a zone, and which places around it (RING) are inside the zone. */
+const namePlaces = (list: Area[], at: Pt) => ({ at, inside: RING.map(([a, b]) => list.some((x) => inArea(x, at[0] + a * 700, at[1] - b * 700))) });
+
+/** Plans all names once, for every zoom: each has one place and one zoom from which there is room for it. So during a zoom a name only appears or goes, it never changes place.
+ *  Order of importance: circles, codes of the branches, zones, names of the branches, markets. */
+function planWords(branches: MapBranch[], markets: MapMarker[], zones: Array<{ i: number; name: string; at: Pt; inside: boolean[] }>): Words {
+  const out: Words = { code: new Map(), name: new Map(), market: new Map(), zone: new Map() };
+  const at = LEVELS.map((k) => drawn(branches, k)), mk = markets.flatMap((x) => (x.at ? [{ m: x.m, on: x.on, at: x.at }] : []));
+  const taken: Box[][] = LEVELS.map((k, z) => at[z].map((p) => around(p.x, p.y, radius(k) * 2 + 2, radius(k) * 2 + 2)));
+  const dots: Box[][] = LEVELS.map((k) => mk.map((x) => { const p = inPx(x.at, k); return around(p.x, p.y, 11, 11); }));
+  const busy = dots.map((l) => l.filter((_, i) => mk[i].on));      // the markets with staff
+  const hits = (b: Box, l: Box[]) => l.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  /** from the nearest zoom outwards: the last level with room */
+  const reach = (box: (z: number) => Box, least: number, clear?: Box[][]) => { let z = LEVELS.length; while (z > 0 && LEVELS[z - 1] >= least) { const b = box(z - 1); if (hits(b, taken[z - 1]) || (clear && hits(b, clear[z - 1]))) break; z--; } return z; };
+  const keep = (z: number, box: (z: number) => Box) => { for (let i = z; i < LEVELS.length; i++) taken[i].push(box(i)); return LEVELS[z]; };
+  const line = (i: number, t: string, n: number) => { const w = t.length * 11 * 0.57 + 4; return { w, box: (z: number): Box => around(at[z][i].x, at[z][i].y + radius(LEVELS[z]) + 8 + n * 12, w, 12) }; };
+  const row = (into: Map<string, Word>, text: (b: MapBranch) => string, n: number) => branches.forEach((p, i) => {
+    const t = text(p), l = line(i, t, n), z = t ? reach(l.box, Math.max(CODE_FROM, n ? out.code.get(p.b.id)?.from ?? Infinity : 0), n ? busy : undefined) : LEVELS.length; if (z < LEVELS.length) into.set(p.b.id, { from: keep(z, l.box), t, side: 0, w: l.w, h: 12 });
+  });
+  row(out.code, (p) => branchCode(p.b.id), 0);
+  zones.forEach((n) => {
+    const w = n.name.length * 12.5 * 0.6 + 4; let best: { z: number; score: number; i: number; box: (z: number) => Box } | null = null;
+    RING.forEach(([a, b], i) => {
+      const box = (z: number): Box => { const p = inPx(n.at, LEVELS[z]), u = zoneStep(LEVELS[z]); return around(p.x + a * u, p.y + b * u, w, 15); }, z = reach(box, 0), over = LEVELS.filter((_, q) => q >= z && hits(box(q), dots[q])).length, score = z + over / 4 + Math.hypot(a, b) * 2.5 + (n.inside[i] ? 0 : OUTSIDE);     // near the middle is better, unless the name would show much later
+      if (z < LEVELS.length && (!best || score < best.score)) best = { z, score, i, box };
+    });
+    const f = best as { z: number; i: number; box: (z: number) => Box } | null; if (f) out.zone.set(n.i, { from: keep(f.z, f.box), t: n.name, side: f.i, w, h: 15 });
+  });
+  row(out.name, (p) => branchShort(p.b.name), 1);
+  mk.forEach((x) => {
+    const t = cut(x.m.name), w = t.length * 11 * 0.57 + 4, h = 12.65; let best: { z: number; i: number; box: (z: number) => Box } | null = null;
+    SIDES.forEach(([a, b], i) => { const box = (q: number): Box => { const p = inPx(x.at, LEVELS[q]); return around(p.x + a * (w / 2 + 9), p.y + b * (h / 2 + 8), w, h); }, z = reach(box, x.on ? 0 : ALL_MARKETS_FROM, dots); if (z < LEVELS.length && (!best || z < best.z)) best = { z, i, box }; });
+    const f = best as { z: number; i: number; box: (z: number) => Box } | null; if (f) out.market.set(String(x.m.id), { from: keep(f.z, f.box), t, side: f.i, w, h });
+  });
+  return out;
+}
+
+/** Markers and names. A name fades in at its zoom and stays at its place. */
 const Places = React.memo<{
-  k: number; calm: number; branches: Array<{ b: Roster['branches'][number]; x: number; y: number; c: ReturnType<Roster['cover']> }>; markets: Array<{ m: RmMapMarket; at: Pt | null; on: boolean }>;
-  zones: Array<{ i: number; name: string; at: Pt }>; statusOf: Map<string, LoadStatus>; rest: boolean; still: boolean; /** its circle is on top, with a ring */ picked: string; onPick: (p: Pick) => void;
-}>(({ k, calm, branches, markets, zones, statusOf, rest, still, picked, onPick }) => {
-  const px = (p: Pt, z = k): { x: number; y: number } => ({ x: p[0] * z, y: -p[1] * z * YK }), R = radius(k);
-  const spots = drawn(branches, k), last = useRef<{ side: Map<string, Side>; ring: Map<number, number> }>({ side: new Map(), ring: new Map() });
-  // names keep clear of the markers and of each other; a name without room is shown after zooming in
-  const names = useMemo(() => {
-    const r0 = radius(calm), full = calm > 0.11, was = last.current, side = new Map<string, Side>(), ring = new Map<number, number>();
-    const at = drawn(branches, calm), mk = markets.flatMap((x) => (x.at ? [{ m: x.m, on: x.on, ...px(x.at, calm) }] : []));
-    const taken: Box[] = at.map((p) => around(p.x, p.y, r0 * 2 + 2, r0 * 2 + 2)), dots = mk.map((p) => around(p.x, p.y, 11, 11));
-    const hits = (b: Box, l: Box[]) => l.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    const first = (n: number, all: number) => { const l = Array.from({ length: all }, (_, i) => i); return n >= 0 ? [n, ...l.filter((i) => i !== n)] : l; };
-    // a branch: always below its circle, the name above the code. First the codes of all, then each name that has room; the code alone stands closer to the circle.
-    const under = (p: { x: number; y: number }, t: string, h: number) => { const w = t.length * 11 * 0.57 + 4; return { w, h, box: around(p.x, p.y + r0 + 2 + h / 2, w, h) }; };
-    const codes = new Map<string, Box>();
-    if (calm > 0.026) at.forEach((p) => { const u = under(p, branchCode(p.b.id), 12); if (hits(u.box, taken)) return; taken.push(u.box); codes.set(p.b.id, u.box); side.set(`branch${p.b.id}`, { t: '', side: 0, w: u.w, h: u.h, code: branchCode(p.b.id) }); });
-    zones.forEach((n) => {
-      const p = px(n.at, calm), u = Math.max(18, 700 * calm), w = n.name.length * 12.5 * 0.6 + 4;
-      for (const c of [true, false]) for (const i of first(was.ring.get(n.i) ?? -1, RING.length)) { const [a, b] = RING[i], box = around(p.x + a * u, p.y + b * u, w, 15); if (!hits(box, taken) && !(c && hits(box, dots))) { taken.push(box); ring.set(n.i, i); return; } }
-    });
-    const name = (id: string, t: string, x: number, y: number, size: number, r: number, clear = true) => {
-      const w = t.length * size * 0.57 + 4, h = size * 1.15;
-      for (const i of first(was.side.get(id)?.side ?? -1, SIDES.length)) { const [a, b] = SIDES[i], box = around(x + a * (w / 2 + r + 2), y + b * (h / 2 + r + 1), w, h); if (!hits(box, taken) && !(clear && hits(box, dots))) { taken.push(box); side.set(id, { t, side: i, w, h }); return; } }
-    };
-    if (calm > 0.026) at.forEach((p) => {
-      const t = branchShort(p.b.name), own = codes.get(p.b.id), u = under(p, t, 24), others = own ? taken.filter((o) => o !== own) : taken; if (!t || hits(u.box, others)) return;
-      if (own) taken.splice(taken.indexOf(own), 1); taken.push(u.box); side.set(`branch${p.b.id}`, { t, side: 0, w: u.w, h: u.h, code: branchCode(p.b.id) });
-    });
-    mk.forEach((p) => { if (p.on || full) name(`market${p.m.id}`, cut(p.m.name), p.x, p.y, 11, 7); });
-    last.current = { side, ring };
-    return { side, ring, was };
-  }, [calm, branches, markets, zones]);                    // eslint-disable-line react-hooks/exhaustive-deps
+  k: number; branches: MapBranch[]; markets: MapMarker[];
+  zones: Array<{ i: number; name: string; at: Pt; inside: boolean[] }>; statusOf: Map<string, LoadStatus>; rest: boolean; still: boolean; /** its circle is on top, with a ring */ picked: string; onPick: (p: Pick) => void;
+}>(({ k, branches, markets, zones, statusOf, rest, still, picked, onPick }) => {
+  const px = (p: Pt) => inPx(p, k), R = radius(k), spots = drawn(branches, k);
+  const words = useMemo(() => planWords(branches, markets, zones), [branches, markets, zones]);
   const mk = markets.flatMap((x) => (x.at ? [{ m: x.m, on: x.on, ...px(x.at) }] : []));
   const line = { textAnchor: 'middle' as const, fontWeight: 600, stroke: '#fff', strokeWidth: 3.5, strokeLinejoin: 'round' as const, paintOrder: 'stroke' };
-  // a name that leaves fades away, a new one fades in
-  const txt = (id: string, r: number, fill: string, size = 11.5) => {
-    const now = names.side.get(id), old = names.was.side.get(id), l = now || old; if (!l) return null;
-    const [a, b] = SIDES[l.side], same = !!now && !!old && now.t === old.t && now.side === old.side;
-    return <text key={`${l.t}${l.side}`} className={now ? (same ? undefined : 'map-name') : 'map-gone'} data-off={now ? undefined : ''} x={a * (l.w / 2 + r + 2)} y={b * (l.h / 2 + r + 1) + size * 0.36} fontSize={size} fill={fill} {...line}>{l.t}</text>;
-  };
-  const below = (id: string) => {
-    const now = names.side.get(id), old = names.was.side.get(id), l = now || old; if (!l) return null;
-    return <text key={l.t || 'code'} className={now ? (old && now.t === old.t ? undefined : 'map-name') : 'map-gone'} data-branch-name={now ? '' : undefined} data-off={now ? undefined : ''} y={R + 12} fontSize={11} fill="#2b3a4a" {...line}>{l.t && <tspan x={0}>{l.t}</tspan>}<tspan x={0} dy={l.t ? 12 : 0}>{l.code}</tspan></text>;
-  };
+  // a name is ready a little before its zoom, so it can fade in, and stays a little after it to fade out
+  const word = (w: Word | undefined, x: number, y: number, fill: string, size = 11, more?: Record<string, string>) => (w && k > w.from * 0.6 ? <text className="map-word" data-off={k < w.from ? '' : undefined} x={x} y={y} fontSize={size} fill={fill} {...line} {...more}>{w.t}</text> : null);
+  const beside = (w?: Word) => { if (!w) return null; const [a, b] = SIDES[w.side]; return word(w, a * (w.w / 2 + 9), b * (w.h / 2 + 8) + 3.96, '#3c6373'); };
   const mark = (p: Pick, label: string, x: number, y: number, body: React.ReactNode) => (
     <g key={`${p.kind}${p.id}`} transform={`translate(${x} ${y})`} role="button" tabIndex={still ? -1 : 0} aria-label={label} className={still ? 'pointer-events-none' : 'cursor-pointer outline-none [&:focus-visible>.ring]:opacity-100'}
       onClick={(e) => { e.stopPropagation(); onPick(p); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}>{body}</g>);
   return (
     <>
-      <g className="pointer-events-none">{zones.map((n) => { const i = names.ring.get(n.i); if (i == null) return null; const p = px(n.at), u = Math.max(18, 700 * k); return <text key={`${n.i}|${i}`} className={names.was.ring.get(n.i) === i ? undefined : 'map-name'} x={p.x + RING[i][0] * u} y={p.y + RING[i][1] * u + 4.5} fontSize={12.5} fill={C.lead} {...line}>{n.name}</text>; })}</g>
+      <g className="pointer-events-none">{zones.map((n) => { const w = words.zone.get(n.i); if (!w) return null; const p = px(n.at), u = zoneStep(k), [a, b] = RING[w.side]; return <React.Fragment key={n.i}>{word(w, p.x + a * u, p.y + b * u + 4.5, C.lead, 12.5)}</React.Fragment>; })}</g>
       {/* the names of the branches are below the markets, so a name never hides a market or takes its click */}
-      {spots.map((p) => picked !== `branch${p.b.id}` && <g key={p.b.id} transform={`translate(${p.x} ${p.y})`} data-names-of={p.b.id} aria-hidden className={still ? 'pointer-events-none' : 'cursor-pointer'} onClick={(e) => { e.stopPropagation(); onPick({ kind: 'branch', id: p.b.id }); }}>{below(`branch${p.b.id}`)}</g>)}
-      {mk.map((p) => { const r = p.on ? 6.5 : grow(k, 0.045, 0.12, 3, 5); return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={grow(k, 0.03, 0.055, 7, 12)} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{picked !== `market${p.m.id}` && txt(`market${p.m.id}`, 7, '#3c6373', 11)}</>); })}
+      {spots.map((p) => picked !== `branch${p.b.id}` && <g key={p.b.id} transform={`translate(${p.x} ${p.y})`} data-names-of={p.b.id} aria-hidden className={still ? 'pointer-events-none' : 'cursor-pointer'} onClick={(e) => { e.stopPropagation(); onPick({ kind: 'branch', id: p.b.id }); }}>{word(words.code.get(p.b.id), 0, R + 12, '#2b3a4a', 11, { 'data-branch-code': '' })}{word(words.name.get(p.b.id), 0, R + 24, '#2b3a4a', 11, { 'data-branch-name': '' })}</g>)}
+      {mk.map((p) => { const r = p.on ? 6.5 : grow(k, 0.045, 0.12, 3, 5); return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={grow(k, 0.03, 0.055, 7, 12)} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{picked !== `market${p.m.id}` && beside(words.market.get(String(p.m.id)))}</>); })}
       {[...spots].sort((a, b) => Number(picked === `branch${a.b.id}`) - Number(picked === `branch${b.b.id}`)).map((p) => { const s = statusOf.get(p.b.id) || 'none', tone = coverOf(p.c, rest);
-        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text></>); })}
+        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle pointerEvents="none" className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text></>); })}
     </>
   );
 });
