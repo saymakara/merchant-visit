@@ -1,6 +1,6 @@
 /** (30 Dec 2026) The Map tab: zones, branches, markets and booths on a real street map, who goes where on a day, and (Admin) the borders. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, ExternalLink, MapPinPlus, Spline, Undo2, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, ExternalLink, MapPinPlus, Maximize2, Minimize2, Spline, Undo2, X } from 'lucide-react';
 import { fetchRmMap, findSpots, saveZones, undoZones, type RmMapBooth, type RmMapData, type RmMapMarket, type RmMove, type RmStaff } from '../../services/resourceService';
 import { branchCode, branchLabel, branchShort, dutyOf, leaveLabel, restDay, type BranchLoad, type LoadStatus, type Roster } from '../../utils/resourcePlan';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
@@ -116,7 +116,26 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
   // on a phone the panel is below the map: bring the map back into view when a place is set or the borders are changed
   const top = useRef<HTMLElement>(null), working = !!edit || !!place;
-  useEffect(() => { if (working && innerWidth < 1280) top.current?.scrollIntoView({ block: 'center' }); }, [working]);
+  // full screen: the same map, not a second one, so the place, the layers and an unsaved border stay. iPhone has no full screen for pages: there the map fills the window.
+  const [full, setFull] = useState(false), [side, setSide] = useState(false);
+  const toggleFull = () => {
+    if (!full) { setSide(false); setFull(true); void document.documentElement.requestFullscreen?.().catch(() => {}); return; }
+    setFull(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  };
+  const busyKey = working || !!pick || !!move;
+  useEffect(() => {
+    if (!full) return;
+    const change = () => { if (!document.fullscreenElement) setFull(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busyKey) toggleFull(); };
+    document.addEventListener('fullscreenchange', change); window.addEventListener('keydown', key);
+    return () => { document.removeEventListener('fullscreenchange', change); window.removeEventListener('keydown', key); };
+  });
+  useEffect(() => {
+    if (!full) return;
+    const root = document.documentElement.style; root.scrollbarGutter = 'auto';   // no empty strip where the scroll bar of the page was
+    return () => { root.scrollbarGutter = ''; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+  }, [full]);
+  useEffect(() => { if (working && !document.fullscreenElement && innerWidth < 1280) top.current?.scrollIntoView({ block: 'center' }); }, [working]);
 
   const onMap = (x: number, y: number) => {
     if (edit) { const a = areaAt(edit.areas, x, y); setEdit({ ...edit, sel: a?.id || null, pt: null, note: '' }); return; }
@@ -156,8 +175,8 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const canEdit = data.can_edit, free = !edit && !place;
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className={`${card} !rounded-2xl p-2.5 sm:p-3 flex items-center gap-1.5 sm:gap-3`} aria-label="Day">
+    <div className={full ? 'fixed inset-0 z-[69] bg-white text-[#002f49] flex flex-col' : 'flex flex-col gap-4'} style={full ? { padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' } : undefined}>
+      {!full && <section className={`${card} !rounded-2xl p-2.5 sm:p-3 flex items-center gap-1.5 sm:gap-3`} aria-label="Day">
         <button type="button" className={step} aria-label="Week before" disabled={addDaysYmd(day, -7) < page.from} onClick={() => setDay(addDaysYmd(day, -7))}><ChevronLeft className="w-4 h-4" /></button>
         <div className="flex-1 grid grid-cols-7 gap-1 min-w-0">
           {week.map((w) => (
@@ -169,20 +188,29 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           ))}
         </div>
         <button type="button" className={step} aria-label="Next week" disabled={addDaysYmd(day, 7) > page.to} onClick={() => setDay(addDaysYmd(day, 7))}><ChevronRight className="w-4 h-4" /></button>
-      </section>
+      </section>}
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-        <section ref={top} className={`${card} !rounded-2xl overflow-hidden`} aria-label="Map">
-          <div className="p-3 flex flex-wrap items-center gap-2 border-b border-slate-100">
+      <div className={full ? 'flex-1 min-h-0 flex flex-col lg:flex-row' : 'grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start'}>
+        <section ref={top} className={full ? 'flex-1 min-h-0 min-w-0 flex flex-col' : `${card} !rounded-2xl overflow-hidden`} aria-label="Map">
+          <div className="p-3 flex items-start gap-2 border-b border-slate-100">
+          <div className={`flex-1 min-w-0 flex items-center gap-2 ${full ? 'max-xl:overflow-x-auto no-scrollbar max-xl:[&>*]:shrink-0 xl:flex-wrap' : 'flex-wrap'}`}>
+            {full && <div className="flex items-center gap-1 mr-1" role="group" aria-label="Day">
+              <button type="button" className={step} aria-label="Day before" disabled={day <= page.from} onClick={() => setDay(addDaysYmd(day, -1))}><ChevronLeft className="w-4 h-4" /></button>
+              <span className="min-w-28 text-center text-sm font-semibold whitespace-nowrap" aria-live="polite">{dayLong(day)}</span>
+              <button type="button" className={step} aria-label="Next day" disabled={day >= page.to} onClick={() => setDay(addDaysYmd(day, 1))}><ChevronRight className="w-4 h-4" /></button>
+            </div>}
             {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className={`ml-auto flex items-center gap-2 ${full ? 'xl:flex-wrap' : 'flex-wrap'}`}>
               <Seg id="style" name="Map style" value={style} onChange={setStyle} items={[{ id: 'streets', label: 'Streets' }, { id: 'plain', label: 'Plain' }]} />
               {canEdit && <button type="button" className={btnLight} disabled={!free} onClick={() => setMove({ day })}><ArrowRightLeft className="w-4 h-4" aria-hidden />Temporary move</button>}
               {canEdit && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); setPlaceKind('market'); }}><MapPinPlus className="w-4 h-4" aria-hidden />Add place</button>}
               {canEdit && saved.length > 0 && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden />Edit zones</button>}
+              {full && free && <button type="button" className={btnLight} aria-expanded={side} onClick={() => setSide(!side)}>Changes{trips.length ? ` (${trips.length})` : ''}</button>}
             </div>
           </div>
-          <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className="h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]">
+          <button type="button" className={`${btnLight} shrink-0`} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className="max-sm:hidden">{full ? 'Exit' : 'Full screen'}</span></button>
+          </div>
+          <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
             {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} pick={pick} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
               onMove={(to) => setMove({ to, day })} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
           </MapCanvas>
@@ -190,13 +218,13 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
             {edit ? 'Drag a point, drag a small dot to add a point, or drag inside the zone to move all of it.' : (
               <>
                 {(['busy', 'normal', 'free'] as const).map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${TINT[k].area}80`, borderColor: TINT[k].dot }} />{STATUS[k].label}{loads && <span className="font-semibold">{loads.filter((x) => x.status === k).length}</span>}</span>)}
-                <span className="xl:ml-auto">Workload {rangeLong(range.from, range.to)}. Number in the circle: {rest ? 'staff of the branch' : 'staff at the branch that day'}.</span>
+                <span className={full ? 'max-sm:hidden xl:ml-auto' : 'xl:ml-auto'}>Workload {rangeLong(range.from, range.to)}. Number in the circle: {rest ? 'staff of the branch' : 'staff at the branch that day'}.</span>
               </>
             )}
           </div>
         </section>
 
-        <section className={`${card} !rounded-2xl p-5 xl:max-h-[calc(100vh-60px)] xl:overflow-y-auto custom-scrollbar`} aria-label={edit ? 'Edit zones' : place ? 'Place' : 'Changes on this day'}>
+        <section className={full ? (working || side ? 'shrink-0 p-5 overflow-y-auto custom-scrollbar max-lg:max-h-[45%] max-lg:border-t lg:w-[340px] lg:border-l border-slate-200' : 'hidden') : `${card} !rounded-2xl p-5 xl:max-h-[calc(100vh-60px)] xl:overflow-y-auto custom-scrollbar`} aria-label={edit ? 'Edit zones' : place ? 'Place' : 'Changes on this day'}>
           {edit ? (
             <div className="flex flex-col gap-4">
               <div><h3 className="text-base font-semibold">Edit zones</h3><p className="text-sm text-slate-500">{edit.sel ? 'The border of the neighbour follows, so there is no gap.' : 'Click a branch territory on the map.'}</p></div>

@@ -110,7 +110,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
       <div data-map-card className="absolute right-3 bottom-9 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden divide-y divide-slate-100">
         <button type="button" className={b} aria-label="Zoom in" onClick={() => zoomAt(1.6)}><Plus className="w-4 h-4" /></button>
         <button type="button" className={b} aria-label="Zoom out" onClick={() => zoomAt(1 / 1.6)}><Minus className="w-4 h-4" /></button>
-        <button type="button" className={b} aria-label="Show the whole city" onClick={() => { const n = now.current; if (n) put(homeView(n.w, n.h, home)); }}><Scan className="w-4 h-4" /></button>
+        <button type="button" className={b} aria-label="Show the whole city" onClick={() => { cancelAnimationFrame(wait.current); wait.current = 0; kept = null; setView(null); }}><Scan className="w-4 h-4" /></button>
       </div>
       {bar && <div className="absolute left-3 bottom-2.5 text-[11px] leading-none text-slate-600 pointer-events-none" aria-hidden><span className="block border-b-2 border-x-2 border-slate-500/70 h-1.5 mb-1" style={{ width: bar.px }} />{bar.text}</div>}
       {streets && <a data-map-card href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="absolute right-0 bottom-0 bg-white/85 px-2 py-1 text-[11px] leading-none text-slate-600 hover:underline">© OpenStreetMap contributors, Overture Maps</a>}
