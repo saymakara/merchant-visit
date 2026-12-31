@@ -145,27 +145,28 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   }, [zoomAt]);
 
   // drag and two fingers
-  const touch = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), glide = useRef<{ x: number; y: number } | null>(null);
+  const touch = useRef(new Map<number, { x: number; y: number }>()), dragged = useRef(false), from = useRef({ x: 0, y: 0 }), glide = useRef<{ x: number; y: number } | null>(null);
   const local = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const down = (e: React.PointerEvent) => {
     if (e.button > 0 || (e.target as Element).closest('[data-map-card],[data-map-own]')) return;
-    if (!touch.current.size) moved.current = 0;
+    if (!touch.current.size) { dragged.current = false; from.current = local(e); }
     touch.current.set(e.pointerId, local(e)); glide.current = null;
   };
   const move = (e: React.PointerEvent) => {
     const was = touch.current.get(e.pointerId), n = now.current; if (!was || !n) return;
     const p = local(e), other = [...touch.current].find(([id]) => id !== e.pointerId)?.[1];
-    moved.current += Math.hypot(p.x - was.x, p.y - was.y);
-    if (moved.current > 4 && !box.current!.hasPointerCapture(e.pointerId)) box.current!.setPointerCapture(e.pointerId);
+    // a hand is never quite still: it is a click until the pointer is 8 px from where it was pressed (12 px for a finger)
+    if (other || Math.hypot(p.x - from.current.x, p.y - from.current.y) > (e.pointerType === 'touch' ? 12 : 8)) dragged.current = true;
+    if (dragged.current && !box.current!.hasPointerCapture(e.pointerId)) box.current!.setPointerCapture(e.pointerId);
     touch.current.set(e.pointerId, p);
     if (other) {
       const d0 = Math.hypot(was.x - other.x, was.y - other.y) || 1, d1 = Math.hypot(p.x - other.x, p.y - other.y) || 1, m = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }, m0 = { x: (was.x + other.x) / 2, y: (was.y + other.y) / 2 };
       put({ ...n.v, x: n.v.x - (m.x - m0.x) / n.v.k, y: n.v.y + (m.y - m0.y) / n.v.k / YK }); zoomAt(d1 / d0, m.x, m.y, true);
-    } else if (moved.current > 4) put({ ...n.v, x: n.v.x - (p.x - was.x) / n.v.k, y: n.v.y + (p.y - was.y) / n.v.k / YK });
+    } else if (dragged.current) put({ ...n.v, x: n.v.x - (p.x - was.x) / n.v.k, y: n.v.y + (p.y - was.y) / n.v.k / YK });
   };
   const up = (e: React.PointerEvent) => { touch.current.delete(e.pointerId); };
   const click = (e: React.MouseEvent) => {
-    const n = now.current; if (!onClick || !n || moved.current > 4 || (e.target as Element).closest('[data-map-card],[data-map-own]')) return;
+    const n = now.current; if (!onClick || !n || dragged.current || (e.target as Element).closest('[data-map-card],[data-map-own]')) return;
     const r = box.current!.getBoundingClientRect(); onClick(n.v.x + (e.clientX - r.left - n.w / 2) / n.v.k, n.v.y - (e.clientY - r.top - n.h / 2) / n.v.k / YK);
   };
   const key = (e: React.KeyboardEvent) => {

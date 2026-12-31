@@ -1,4 +1,4 @@
-/** Resource Management, Map: the details of a booth or a market, from the KHQR Refreshment Plan page's data (read when Details is opened). */
+/** Resource Management, Map: the details of a booth or a market, from the KHQR Refreshment Plan page's data (read when its box is opened). */
 import React, { useEffect, useState } from 'react';
 import { boothOwnerLabel, boothPlace, fetchKrpPage, krpCoverage, type KrpPage } from '../../services/reportsService';
 import { rangeLong } from '../../utils/reportPeriods';
@@ -37,10 +37,13 @@ function factsOf(page: KrpPage, kind: 'booth' | 'market', id: string, day: strin
   };
 }
 
+/** what the box shows at first; the rest comes with More details */
+const MAIN = ['Status', 'Schedule', 'Place', 'KHQR', 'Merchants (estimate)', 'Merchants visited', 'Coverage'];
+
 const rows = 'flex flex-col text-[13px] leading-5 divide-y divide-slate-900/[0.06]';
 const Row: React.FC<{ k: string; v: string }> = ({ k, v }) => <div className="flex items-baseline justify-between gap-3 py-1"><dt className="shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-right text-slate-800 break-words">{v}</dd></div>;
 
-export const PlaceDetail: React.FC<{ kind: 'booth' | 'market'; id: string; day: string }> = ({ kind, id, day }) => {
+export const PlaceDetail: React.FC<{ kind: 'booth' | 'market'; id: string; day: string; all: boolean }> = ({ kind, id, day, all }) => {
   const [page, setPage] = useState(kept?.page || null), [error, setError] = useState(''), [busy, setBusy] = useState(true), [turn, setTurn] = useState(0);
   useEffect(() => {
     let on = true; setBusy(true); setError('');
@@ -60,8 +63,8 @@ export const PlaceDetail: React.FC<{ kind: 'booth' | 'market'; id: string; day: 
   }
   return (
     <div data-place-detail className="flex flex-col gap-2.5 border-t border-slate-900/10 pt-2">
-      <dl className={rows}>{got.facts.map(([k, v], i) => (v ? <Row key={`${k}${i}`} k={k} v={v} /> : null))}</dl>
-      {got.staff.length > 0 && <div><p className="text-xs font-semibold text-slate-600">KHQR by staff</p><dl className={rows}>{got.staff.map(([k, v], i) => <Row key={`${k}${i}`} k={k} v={v} />)}</dl></div>}
+      <dl className={rows}>{got.facts.map(([k, v], i) => (v && (all || MAIN.includes(k)) ? <Row key={`${k}${i}`} k={k} v={v} /> : null))}</dl>
+      {all && got.staff.length > 0 && <div><p className="text-xs font-semibold text-slate-600">KHQR by staff</p><dl className={rows}>{got.staff.map(([k, v], i) => <Row key={`${k}${i}`} k={k} v={v} />)}</dl></div>}
     </div>
   );
 };
