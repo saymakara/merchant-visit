@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
-  decideLeaveRequest, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
+  decideLeaveRequest, fetchLeavePhoto, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
   type ApproverItem, type ApproverScope, type LeaveApprover, type LeaveRequest, type LeaveRequestPage, type RequestStatus, type RmBranch,
 } from '../../services/resourceService';
 import { OP_HALL, branchShort, compareBranchCode, leaveLabel } from '../../utils/resourcePlan';
@@ -12,8 +12,10 @@ import { Empty, SearchBox, Seg, Tag, card, field, kindTone, label, muted, td, th
 
 const STATUS: Record<RequestStatus, { text: string; cls: string }> = {
   WAIT: { text: 'Waiting', cls: 'bg-[#fbf2e0] text-[#8a5c0c]' }, APPROVED: { text: 'Approved', cls: 'bg-[#e5f5f0] text-[#14705a]' },
-  DECLINED: { text: 'Not approved', cls: 'bg-slate-100 text-slate-600' }, CANCELLED: { text: 'Cancelled by staff', cls: 'bg-slate-100 text-slate-600' }, REMOVED: { text: 'Record removed', cls: 'bg-slate-100 text-slate-600' },
+  DECLINED: { text: 'Not approved', cls: 'bg-slate-100 text-slate-600' }, CANCELLED: { text: 'Deleted by staff', cls: 'bg-slate-100 text-slate-600' }, REMOVED: { text: 'Record removed', cls: 'bg-slate-100 text-slate-600' },
 };
+/** (SQL 95) A cancel request that was approved is the end of that leave; any other cancelled request was deleted by the staff member while it waited. */
+const statusText = (r: LeaveRequest) => (r.status === 'CANCELLED' && r.cancel && r.by ? 'Leave cancelled' : STATUS[r.status].text);
 const problem = (text: string) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{text}</p>;
 
 /** The requests, read when the tab opens and with Refresh. undefined = loading, null = SQL 90 is not installed. */
@@ -29,13 +31,18 @@ function useRequests(again: number) {
 
 export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) => void }> = ({ again, onSaved }) => {
   const { data, setData, error } = useRequests(again);
-  const [view, setView] = useState<'wait' | 'done'>('wait'), [no, setNo] = useState<LeaveRequest | null>(null), [why, setWhy] = useState(''), [busy, setBusy] = useState(0), [fail, setFail] = useState('');
+  const [view, setView] = useState<'wait' | 'done'>('wait'), [no, setNo] = useState<LeaveRequest | null>(null), [why, setWhy] = useState(''), [busy, setBusy] = useState(0), [fail, setFail] = useState(''), [photo, setPhoto] = useState<{ r: LeaveRequest; src: string; error: string } | null>(null);
   if (data === null || (data === undefined && !error)) return null;
   const rows = !data ? [] : view === 'wait' ? data.waiting : data.decided;
   const decide = async (r: LeaveRequest, approve: boolean) => {
     setBusy(r.id); setFail('');
-    try { setData(await decideLeaveRequest(r.id, approve, approve ? '' : why)); setNo(null); setWhy(''); onSaved(approve ? `${r.name}: approved` : `${r.name}: not approved`); }
+    try { setData(await decideLeaveRequest(r, approve, approve ? '' : why)); setNo(null); setWhy(''); onSaved(approve ? `${r.name}: ${r.cancel ? 'leave cancelled' : r.was ? 'change approved' : 'approved'}` : `${r.name}: not approved`); }
     catch (e: any) { setFail(String(e?.message || e)); fetchLeaveRequests().then((d) => d && setData(d)).catch(() => undefined); } finally { setBusy(0); }
+  };
+  const openPhoto = (r: LeaveRequest) => {
+    const put = (x: { src: string; error: string }) => setPhoto((p) => (p?.r.id === r.id ? { r, ...x } : p));   // closed or another one opened meanwhile: left alone
+    setPhoto({ r, src: '', error: '' });
+    fetchLeavePhoto(r.id).then((src) => put({ src, error: '' })).catch((e) => put({ src: '', error: String(e?.message || e) }));
   };
   return (
     <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Leave requests">
@@ -51,10 +58,12 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
             <tr key={r.id}>
               <td className={td}><span className="block">{r.name}</span><span className="block text-xs text-slate-500">{r.staff_id}{r.branch ? `, ${branchShort(r.branch)}` : ''}</span></td>
               <td className={`${td} text-center`}><Tag tone={kindTone(r.kind)}>{leaveLabel(r.kind)}</Tag></td>
-              <td className={`${td} text-center`}>{r.when}</td>
-              <td className={`${td} text-center !whitespace-normal min-w-44 max-w-72 break-words`}>{r.reason}</td>
+              <td className={`${td} text-center ${r.was ? '!whitespace-normal min-w-52' : ''}`}><span className="block">{r.when}</span>
+                {r.cancel ? <span className="block text-xs text-[#23618b] mt-0.5">Asks to cancel this approved leave</span> : r.was ? <span className="block text-xs text-[#23618b] mt-0.5">Change. Before: {r.was}</span>
+                  : r.edited && view === 'wait' ? <span className="block text-xs text-slate-500 mt-0.5">Edited by the staff member</span> : null}</td>
+              <td className={`${td} text-center !whitespace-normal min-w-44 max-w-72 break-words`}><span className="block">{r.reason}</span>{r.photo && <button type="button" className={`${btnRow} mt-1.5`} aria-label={`View photo of ${r.name}`} onClick={() => openPhoto(r)}>View photo</button>}</td>
               {view === 'wait' ? <td className={`${td} text-center`}>{r.to}</td> : (
-                <td className={`${td} text-center !whitespace-normal`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS[r.status].cls}`}>{STATUS[r.status].text}</span>
+                <td className={`${td} text-center !whitespace-normal`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS[r.status].cls}`}>{statusText(r)}</span>
                   {(r.by || r.answer) && <span className="block text-xs text-slate-500 mt-1">{[r.by, r.answer].filter(Boolean).join(': ')}</span>}</td>)}
               <td className={`${td} text-center`}>{stampPP(new Date((view === 'wait' ? r.sent_at : r.decided_at) || r.sent_at))}</td>
               {view === 'wait' && <td className={`${td} text-center`}><span className="inline-flex gap-2">
@@ -63,6 +72,10 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
             </tr>))}</tbody>
         </table></div>
       )}
+      <MaterialDialog open={!!photo} title="Photo of the request" sub={photo ? `${photo.r.name}, ${leaveLabel(photo.r.kind)}, ${photo.r.when}` : ''} onClose={() => setPhoto(null)}
+        footer={<button type="button" className={btnLight} onClick={() => setPhoto(null)}>Close</button>}>
+        {photo?.error ? problem(photo.error) : photo?.src ? <img src={photo.src} alt={`Sent by ${photo.r.name}`} className="block mx-auto max-w-full max-h-[65vh] object-contain rounded-xl bg-slate-50" /> : <p role="status" className={`py-10 text-center text-sm ${muted}`}>Opening the photo…</p>}
+      </MaterialDialog>
       <MaterialDialog open={!!no} title="Not approve" sub={no ? `${no.name}, ${leaveLabel(no.kind)}, ${no.when}` : ''} busy={!!busy} onClose={() => setNo(null)}
         footer={<><button type="button" className={btnLight} disabled={!!busy} onClick={() => setNo(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={!!busy || !why.trim()} onClick={() => no && void decide(no, false)}><BusyLabel busy={!!busy}>Not approve</BusyLabel></button></>}>
         <div className="flex flex-col gap-4"><label className={label}>Why is it not approved?<input className={field} value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} placeholder="The staff member sees this" /></label>{fail && problem(fail)}</div>
