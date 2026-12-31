@@ -2,7 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export const LeadFilter: React.FC<{ leads: Array<{ id: string; name: string }>; ids: string[]; set: (ids: string[]) => void; disabled?: boolean }> = ({ leads, ids, set, disabled }) => {
+export const LeadFilter: React.FC<{ leads: Array<{ id: string; name: string }>; ids: string[]; set: (ids: string[]) => void; disabled?: boolean; className?: string }> = ({ leads, ids, set, disabled, className = '' }) => {
   const [at, setAt] = useState<React.CSSProperties | null>(null), button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
   const chosen = leads.filter((z) => ids.includes(z.id)), open = !!at && !disabled;
   // the bar of the map scrolls sideways on a small screen and would cut the list off, so the list stands on the page itself
@@ -26,7 +26,7 @@ export const LeadFilter: React.FC<{ leads: Array<{ id: string; name: string }>; 
   return (
     <>
       <button ref={button} type="button" aria-label="Zone-Lead" aria-haspopup="dialog" aria-expanded={open} title={chosen.length > 1 ? chosen.map((z) => z.name).join(', ') : undefined} disabled={disabled} onClick={() => (open ? setAt(null) : place())}
-        className="inline-flex items-center gap-2 max-w-[230px] rounded-full border border-slate-200 bg-slate-100 hover:bg-slate-200/70 px-3 py-1.5 text-sm [@media(pointer:coarse)]:text-base text-slate-900 cursor-pointer transition disabled:opacity-60 disabled:cursor-default">
+        className={`h-9 min-w-0 inline-flex items-center gap-2 max-w-[230px] rounded-full border border-slate-200 bg-slate-100 hover:bg-slate-200/70 px-3 text-sm [@media(pointer:coarse)]:text-base text-slate-900 cursor-pointer transition disabled:opacity-60 disabled:cursor-default ${className}`}>
         <span className="truncate">{!chosen.length ? 'All Zone-Leads' : chosen.length === 1 ? chosen[0].name : `${chosen.length} Zone-Leads`}</span>
         <svg viewBox="0 0 10 8" className="w-2.5 h-2 shrink-0" fill="currentColor" aria-hidden><path d="M0 0h10L5 8z" /></svg>
       </button>
