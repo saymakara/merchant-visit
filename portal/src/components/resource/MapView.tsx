@@ -10,7 +10,7 @@ import { addDaysYmd } from '../../utils/time';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { MapCanvas, type MapDraw, type MapHandle } from './MapCanvas';
 import { MoveForm, PlacePanel, type MoveDraft, type PlaceDraft, type PlaceKind } from './MapForms';
-import { Empty, STATUS, Seg, StatusTag, TONE, card, muted } from './rmUi';
+import { Empty, STATUS, Seg, StatusTag, card, muted } from './rmUi';
 
 type Layer = 'zones' | 'branches' | 'markets' | 'booths';
 const C = { market: '#4f7d8f', booth: '#7a62b3', lead: '#51647a', move: '#2f7fb5' } as const;
@@ -355,17 +355,13 @@ function boxSpot(at: { x: number; y: number; w: number; h: number } | null, size
   return up >= down ? { x: mid, y: pad + off(y, h), max: Math.max(up, 120), side: 'above' } : { x: mid, y: y + gap, max: Math.max(down, 120), side: 'below' };
 }
 
-/** Who is on each task of the branch. */
-const TaskList: React.FC<{ roster: Roster; groups: TaskGroup[] }> = ({ roster, groups }) => {
+/** Everyone of the branch in one list, with what they do that day beside the name. */
+const StaffList: React.FC<{ roster: Roster; groups: TaskGroup[] }> = ({ roster, groups }) => {
   if (!groups.length) return <p className="text-[13px] text-slate-500">No staff here.</p>;
+  const does = (g: TaskGroup, x: TaskGroup['people'][number]) => [g.kind === 'here' ? (g.label === 'At the branch' ? 'At branch' : 'No task') : g.kind === 'help' ? `Helps ${branchShort(roster.branchById.get(x.branch)?.name || x.branch)}` : g.name || g.label, g.hours, x.note].filter(Boolean).join(', ');
   return (
-    <ul className="flex flex-col gap-3">{groups.map((g) => (
-      <li key={g.key}>
-        <div className="flex items-baseline gap-2"><i className="w-2 h-2 rounded-full shrink-0 self-center" style={{ background: g.kind === 'here' || g.kind === 'help' ? TONE.branch : TONE[g.kind] }} aria-hidden /><h4 className="flex-1 min-w-0 text-[13px] font-semibold text-slate-800">{g.label}</h4><span className="font-figure text-[13px] text-slate-500">{g.people.length}</span></div>
-        {(g.name || g.hours) && <p className="pl-4 text-xs text-slate-500">{[g.name, g.hours].filter(Boolean).join(', ')}</p>}
-        <ul className="pl-4 mt-1 flex flex-col gap-1 text-[13px]">{[...g.people].sort((x, y) => x.s.name.localeCompare(y.s.name)).map((x) => { const note = [x.note, g.kind === 'help' ? branchShort(roster.branchById.get(x.branch)?.name || x.branch) : ''].filter(Boolean).join(', ');
-          return <li key={x.s.id} className="text-slate-800">{x.s.name}{note && <span className="block text-xs text-slate-500">{note}</span>}</li>; })}</ul>
-      </li>))}</ul>
+    <ul className="flex flex-col gap-1 text-[13px] leading-5">{groups.flatMap((g) => [...g.people].sort((x, y) => x.s.name.localeCompare(y.s.name)).map((x) => (
+      <li key={x.s.id} className="flex items-baseline justify-between gap-3"><span className="min-w-0 text-slate-800">{x.s.name}</span><span className="max-w-[52%] shrink-0 text-right text-xs leading-5 text-slate-500">{does(g, x)}</span></li>)))}</ul>
   );
 };
 
@@ -390,14 +386,13 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day:
   const tail = at && size && (spot.side === 'above' || spot.side === 'below') && at.x > 24 && at.x < at.w - 24 ? { left: at.x - 7, top: spot.side === 'above' ? at.y - 27 : at.y + 13 } : null;
   return (
     <>
-    <div ref={box} data-map-card className="absolute z-10 w-[min(280px,calc(100%-16px))] overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 bg-white shadow-lg p-4 flex flex-col gap-3 select-text cursor-default" role="dialog" aria-label={b ? b.name : row!.name} data-side={spot.side} style={{ left: spot.x, top: spot.y, maxHeight: spot.max, visibility: size ? undefined : 'hidden' }}>
-      <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-semibold text-slate-800">{b ? branchLabel(b.name, b.id) : row!.name}</p>
+    <div ref={box} data-map-card className="absolute z-10 w-[min(280px,calc(100%-16px))] overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 bg-white shadow-lg px-3.5 py-3 flex flex-col gap-2 select-text cursor-default" role="dialog" aria-label={b ? b.name : row!.name} data-side={spot.side} style={{ left: spot.x, top: spot.y, maxHeight: spot.max, visibility: size ? undefined : 'hidden' }}>
+      <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><p className="text-sm font-semibold text-slate-800">{b ? branchLabel(b.name, b.id) : row!.name}</p>{status && <StatusTag s={status} />}</div>
         <p className="text-xs text-slate-500">{b ? (lead(b.id) ? `Zone-Lead ${lead(b.id)}` : 'No Zone-Lead') : bo ? `Booth, ${rangeLong(bo.start, bo.end)}${bo.hours ? `, ${bo.hours}` : ''}` : `Market${mk?.branch_id ? `, ${branchLabel(roster.branchById.get(mk.branch_id)?.name || mk.branch_id, mk.branch_id)}` : ''}`}</p></div>
         <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="Close" onClick={onClose}><X className="w-4 h-4" /></button></div>
-      {status && <div><StatusTag s={status} /></div>}
-      {b ? <TaskList roster={roster} groups={tasks} />
+      {b ? <StaffList roster={roster} groups={tasks} />
         : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-500 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2">
         {lat != null && lng != null && <a className={l} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps<ExternalLink className="w-3.5 h-3.5" aria-hidden /></a>}
         {b && canEdit && <button type="button" className={l} onClick={() => onMove(b.id)}>Send staff here</button>}
         {row && canEdit && <button type="button" className={l} onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
