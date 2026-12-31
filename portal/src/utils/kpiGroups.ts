@@ -7,7 +7,7 @@ const GROUPS: Record<string, string[]> = {
   Maintenance: ['POS_INACTIVE', 'MV_POS_OFFLINE_COUNT', 'SB_MAINTENANCE'],
   'Return & Terminate': ['POS_RETURN', 'SB_RETURN'],
   'Distance Bonus': ['POS_FAR_BONUS', 'SB_FAR_BONUS', 'KHQR_FAR_BONUS'],
-  Onboarding: ['CC_PRIMARY', 'CC_SUPP', 'CC_ONBOARD_FAIL', 'MV_ACCOUNT_OPENING', 'MV_QR_MERCHANT_ONBOARDING', 'MV_DECLINED_CASH_ONLY_NO_QR'],
+  Onboarding: ['MV_KYC', 'CC_PRIMARY', 'CC_SUPP', 'CC_ONBOARD_FAIL', 'MV_ACCOUNT_OPENING', 'MV_QR_MERCHANT_ONBOARDING', 'MV_DECLINED_CASH_ONLY_NO_QR'],
   Delivery: ['MV_DELIVERY_MERCHANT_CREDIT_CARD'],
   'KHQR Service': ['MV_KHQR_ISSUE', 'MV_KHQR_IN_GOOD_CONDITION', 'MV_QR_REFRESHMENT', 'MV_REVIEW_GIANT_QR', 'MV_GASOLINE_KHQR_LOGO', 'MV_ADD_DUAL_CCY', 'MV_RETURN_TERMINATE_QR'],
   Inspection: ['MV_PAYWAY_INSPECTION', 'MV_QR_API_INSPECTION'],
@@ -119,6 +119,7 @@ const SHORT_RULE_DESC: Record<string, string> = {
   MV_STANDBY_VIP_HALF_DAY: 'Standby VIP (half day)',
   MV_QR_API_INSPECTION: 'QR API inspection (app)',
   MV_GIANT_QR_INSTALLATION: 'Giant QR installation (app)',
+  MV_KYC: 'KYC done at a KHQR installation (app)',
   TL_BRANCHES: 'Daily Zone-Lead check-in',
 };
 
