@@ -31,12 +31,12 @@ function useRequests(again: number) {
 
 export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) => void }> = ({ again, onSaved }) => {
   const { data, setData, error } = useRequests(again);
-  const [view, setView] = useState<'wait' | 'done'>('wait'), [no, setNo] = useState<LeaveRequest | null>(null), [why, setWhy] = useState(''), [busy, setBusy] = useState(0), [fail, setFail] = useState(''), [photo, setPhoto] = useState<{ r: LeaveRequest; src: string; error: string } | null>(null);
+  const [view, setView] = useState<'wait' | 'done'>('wait'), [ask, setAsk] = useState<{ r: LeaveRequest; yes: boolean } | null>(null), [why, setWhy] = useState(''), [busy, setBusy] = useState(0), [fail, setFail] = useState(''), [photo, setPhoto] = useState<{ r: LeaveRequest; src: string; error: string } | null>(null);
   if (data === null || (data === undefined && !error)) return null;
   const rows = !data ? [] : view === 'wait' ? data.waiting : data.decided;
   const decide = async (r: LeaveRequest, approve: boolean) => {
     setBusy(r.id); setFail('');
-    try { setData(await decideLeaveRequest(r, approve, approve ? '' : why)); setNo(null); setWhy(''); onSaved(approve ? `${r.name}: ${r.cancel ? 'leave cancelled' : r.was ? 'change approved' : 'approved'}` : `${r.name}: not approved`); }
+    try { setData(await decideLeaveRequest(r, approve, why.trim())); setAsk(null); setWhy(''); onSaved(approve ? `${r.name}: ${r.cancel ? 'leave cancelled' : r.was ? 'change approved' : 'approved'}` : `${r.name}: not approved`); }
     catch (e: any) { setFail(String(e?.message || e)); fetchLeaveRequests().then((d) => d && setData(d)).catch(() => undefined); } finally { setBusy(0); }
   };
   const openPhoto = (r: LeaveRequest) => {
@@ -50,7 +50,7 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
         <div><h3 className="text-base font-semibold">Leave requests</h3><p className={`text-sm ${muted}`}>Sent by staff in the Merchant Visit app. An approved request becomes a leave record.</p></div>
         <Seg id="lr" name="Leave requests" value={view} onChange={setView} items={[{ id: 'wait', label: `Waiting (${data?.waiting.length || 0})` }, { id: 'done', label: 'Answered' }]} />
       </div>
-      {(error || (fail && !no)) && <div className="px-5 pb-4">{problem(error || fail)}</div>}
+      {(error || (fail && !ask)) && <div className="px-5 pb-4">{problem(error || fail)}</div>}
       {!rows.length ? !error && <div className="border-t border-slate-100"><Empty title={view === 'wait' ? 'No request is waiting' : 'No answered request yet'} /></div> : (
         <div className="overflow-x-auto"><table className="w-full text-left">
           <thead><tr>{['Staff', 'Type', 'Date', 'Reason', view === 'wait' ? 'Approver' : 'Result', view === 'wait' ? 'Sent' : 'Answered', ...(view === 'wait' ? ['Action'] : [])].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
@@ -67,8 +67,8 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
                   {(r.by || r.answer) && <span className="block text-xs text-slate-500 mt-1">{[r.by, r.answer].filter(Boolean).join(': ')}</span>}</td>)}
               <td className={`${td} text-center`}>{stampPP(new Date((view === 'wait' ? r.sent_at : r.decided_at) || r.sent_at))}</td>
               {view === 'wait' && <td className={`${td} text-center`}><span className="inline-flex gap-2">
-                <button type="button" className={btnRow} disabled={!!busy} onClick={() => { setFail(''); setWhy(''); setNo(r); }}>Not approve</button>
-                <button type="button" className={btnPrimary} disabled={!!busy} onClick={() => void decide(r, true)}><BusyLabel busy={busy === r.id && !no}>Approve</BusyLabel></button></span></td>}
+                <button type="button" className={btnRow} disabled={!!busy} onClick={() => { setFail(''); setWhy(''); setAsk({ r, yes: false }); }}>Not approve</button>
+                <button type="button" className={btnPrimary} disabled={!!busy} onClick={() => { setFail(''); setWhy(''); setAsk({ r, yes: true }); }}>Approve</button></span></td>}
             </tr>))}</tbody>
         </table></div>
       )}
@@ -76,9 +76,9 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
         footer={<button type="button" className={btnLight} onClick={() => setPhoto(null)}>Close</button>}>
         {photo?.error ? problem(photo.error) : photo?.src ? <img src={photo.src} alt={`Sent by ${photo.r.name}`} className="block mx-auto max-w-full max-h-[65vh] object-contain rounded-xl bg-slate-50" /> : <p role="status" className={`py-10 text-center text-sm ${muted}`}>Opening the photo…</p>}
       </MaterialDialog>
-      <MaterialDialog open={!!no} title="Not approve" sub={no ? `${no.name}, ${leaveLabel(no.kind)}, ${no.when}` : ''} busy={!!busy} onClose={() => setNo(null)}
-        footer={<><button type="button" className={btnLight} disabled={!!busy} onClick={() => setNo(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={!!busy || !why.trim()} onClick={() => no && void decide(no, false)}><BusyLabel busy={!!busy}>Not approve</BusyLabel></button></>}>
-        <div className="flex flex-col gap-4"><label className={label}>Why is it not approved?<input className={field} value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} placeholder="The staff member sees this" /></label>{fail && problem(fail)}</div>
+      <MaterialDialog open={!!ask} title={ask?.yes ? 'Approve' : 'Not approve'} sub={ask ? `${ask.r.name}, ${leaveLabel(ask.r.kind)}, ${ask.r.when}` : ''} busy={!!busy} onClose={() => setAsk(null)}
+        footer={<><button type="button" className={btnLight} disabled={!!busy} onClick={() => setAsk(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={!!busy || (!ask?.yes && !why.trim())} onClick={() => ask && void decide(ask.r, ask.yes)}><BusyLabel busy={!!busy}>{ask?.yes ? 'Approve' : 'Not approve'}</BusyLabel></button></>}>
+        <div className="flex flex-col gap-4"><label className={label}>{ask?.yes ? 'Remark (optional)' : 'Why is it not approved?'}<input className={field} value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} placeholder={data?.telegram ? 'The staff member and the Telegram group see this' : 'The staff member sees this'} /></label>{fail && problem(fail)}</div>
       </MaterialDialog>
     </section>
   );
@@ -116,7 +116,7 @@ export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onS
           <thead><tr>{['Manager', 'Approves for', 'Staff', 'Action'].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{data.approvers.map((a) => (
             <tr key={a.id}>
-              <td className={td}><span className="block">{a.name}</span><span className="block text-xs text-slate-500">{a.id}{a.branch ? `, ${branchShort(a.branch)}` : ''}{a.active ? '' : ', not in the staff list now'}</span></td>
+              <td className={td}><span className="block">{a.name}</span><span className="block text-xs text-slate-500">{a.id}{a.branch ? `, ${branchShort(a.branch)}` : ''}{a.active ? (a.telegram === false ? ', Telegram not linked' : '') : ', not in the staff list now'}</span></td>
               <td className={`${td} text-center !whitespace-normal`}>{a.items.slice(0, 6).map(nameOf).join(', ')}{a.items.length > 6 && `, and ${a.items.length - 6} more`}</td>
               <td className={`${td} text-center`}>{a.staff}</td>
               <td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Edit ${a.name}`} onClick={() => open(a)}>Edit</button></td>
@@ -127,7 +127,7 @@ export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onS
       {data && (
         <div className="px-5 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0"><p className="text-sm font-semibold">Post requests to Telegram</p>
-            <p className={`text-sm ${muted}`}>{data.group ? `Group: ${data.group}. The post shows the type, date and reason, never the photo.` : 'No group is linked yet. Link it in the Google Sheet: Registration App, Telegram groups, Leave Request group.'}</p></div>
+            <p className={`text-sm ${muted}`}>{data.group ? `Group: ${data.group}. The post shows the type, date, reason and remark, never the photo.${data.buttons ? ' Managers can answer there.' : ''}` : 'No group is linked yet. Link it in the Google Sheet: Registration App, Telegram groups, Leave Request group.'}</p></div>
           {data.super ? <button type="button" role="switch" aria-checked={!!data.telegram} aria-label="Post requests to Telegram" disabled={busy || (!data.group && !data.telegram)} onClick={() => void run(() => saveLeaveTelegram(!data.telegram), data.telegram ? 'Telegram posts are off' : 'Telegram posts are on')}
             className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7fb5] ${data.telegram ? 'bg-[#2f7fb5]' : 'bg-slate-300'}`}><span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${data.telegram ? 'translate-x-5' : ''}`} /></button>
             : <span className="text-sm text-slate-500">{data.telegram ? 'On' : 'Off'}, Super Admin can change it</span>}
