@@ -97,5 +97,3 @@ export const linkPoint = (link: string) => call<{ lat: number; lng: number }>('r
 export const saveSpot = (x: { kind: 'market' | 'booth'; id: number; lat: number; lng: number }) => call<{ id: number }>('rm_spot_save', x);
 export const saveZones = (at: string | null, zones: Array<{ id: string; rings: Array<Array<[number, number]>> }>) => call<{ saved: number }>('rm_zones_save', { at, zones });
 export const undoZones = () => call<{ ids: string }>('rm_zones_undo', {});
-export const saveMove = (m: { id?: number; staff_ids?: string[]; to_branch: string; start_date: string; end_date: string; note: string }) => call<{ saved: number }>('rm_move_save', m);
-export const removeMove = (id: number) => call<{ id: number }>('rm_move_remove', { id });

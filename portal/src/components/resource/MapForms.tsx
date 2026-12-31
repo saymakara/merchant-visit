@@ -1,59 +1,15 @@
-/** (30 Dec 2026) Forms of the Map tab: a temporary move, and a new market or booth. A new place goes into the lists of KHQR Refreshment Plan and Booth Events. */
+/** (30 Dec 2026) The form of the Map tab for a new market or booth. A new place goes into the lists of KHQR Refreshment Plan and Booth Events. */
 import React, { useMemo, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
-import { linkPoint, removeMove, saveMove, saveSpot, type RmMapBooth, type RmMapMarket, type RmMove } from '../../services/resourceService';
+import { X } from 'lucide-react';
+import { linkPoint, saveSpot, type RmMapBooth, type RmMapMarket } from '../../services/resourceService';
 import { saveBoothSchedule, saveKrpMarket } from '../../services/reportsService';
 import { branchLabel, branchShort, kmBetween, type Roster } from '../../utils/resourcePlan';
 import { toLatLng, toUnits } from '../../utils/streetMap';
 import { areaAt, type Area } from '../../utils/zoneShapes';
-import { addDaysYmd } from '../../utils/time';
-import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
+import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { Seg, StaffPicker, field, label } from './rmUi';
 
 const warnCls = 'rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm';
-
-export interface MoveDraft { row?: RmMove; day?: string }
-export const MoveForm: React.FC<{ roster: Roster; draft: MoveDraft; onClose: () => void; onSaved: (text: string) => void }> = ({ roster, draft, onClose, onSaved }) => {
-  const { row } = draft, first = row?.start || draft.day || roster.page.today;
-  const [ids, setIds] = useState<string[]>(row ? [row.staff_id] : []), [to, setTo] = useState(row?.to_branch || '');
-  const [start, setStart] = useState(first), [end, setEnd] = useState(row?.end || first), [note, setNote] = useState(row?.note || '');
-  const [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [error, setError] = useState('');
-  const run = async (job: () => Promise<string>) => { setBusy(true); setError(''); try { onSaved(await job()); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); setAsking(false); } };
-  const save = () => run(async () => { const r = await saveMove({ ...(row ? { id: row.id } : { staff_ids: ids }), to_branch: to, start_date: start, end_date: end, note: note.trim() }); return row ? 'Temporary move updated' : r.saved === 1 ? '1 temporary move saved' : `${r.saved} temporary moves saved`; });
-  const short = useMemo(() => {
-    if (!start || end < start) return [];
-    const from = new Set(ids.map((id) => roster.staffById.get(id)?.branch_id).filter((b): b is string => !!b && b !== to));
-    return [...from].filter((b) => { const c = roster.cover(b, start), gone = row && roster.moveOf(row.staff_id, start)?.id === row.id ? 0 : ids.filter((id) => roster.staffById.get(id)?.branch_id === b && roster.isHere(id, start)).length; return c.here - gone < c.need; }).map((b) => branchShort(roster.branchById.get(b)?.name || b));
-  }, [ids, to, start, end, roster, row]);
-  return (
-    <MaterialDialog open title={row ? 'Edit temporary move' : 'Temporary move'} sub={row ? row.staff_name : 'Staff who help another branch for some days'} onClose={onClose}
-      footer={asking && row ? (
-        <>
-          <span className="mr-auto text-sm text-slate-700">Remove this move?</span>
-          <button type="button" className={btnLight} disabled={busy} onClick={() => setAsking(false)}>Keep</button>
-          <button type="button" className={btnPrimary} disabled={busy} onClick={() => void run(async () => { await removeMove(row.id); return 'Temporary move removed'; })}><BusyLabel busy={busy}>Remove move</BusyLabel></button>
-        </>
-      ) : (
-        <>
-          {row && <button type="button" className={`${btnLight} mr-auto`} disabled={busy} onClick={() => setAsking(true)}><Trash2 className="w-3.5 h-3.5" aria-hidden />Remove</button>}
-          <button type="button" className={btnLight} disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className={btnPrimary} disabled={busy || !ids.length || !to || !start || !end || end < start} onClick={() => void save()}><BusyLabel busy={busy}>{row ? 'Save changes' : 'Save move'}</BusyLabel></button>
-        </>
-      )}>
-      <div className="flex flex-col gap-5">
-        {!row && <div className={label}><span>Staff</span><StaffPicker roster={roster} ids={ids} set={setIds} /></div>}
-        <label className={label}>Branch to help<select className={field} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a branch</option>{roster.branches.filter((b) => b.id !== 'OP_HALL').map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select></label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={label}>From<input type="date" className={field} value={start} onChange={(e) => { const v = e.target.value; setStart(v); if (v && end < v) setEnd(v); }} /></label>
-          <label className={label}>To<input type="date" className={field} value={end} min={start} max={start ? addDaysYmd(start, 92) : undefined} onChange={(e) => setEnd(e.target.value)} /></label>
-        </div>
-        <label className={label}><span>Remark <span className="font-normal text-slate-400">(optional, Viewers cannot see it)</span></span><input className={field} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
-        {short.length > 0 && <p className={warnCls} role="status">{short.join(', ')} will have fewer than {roster.page.limits.min_staff} staff on the first day. You can still save.</p>}
-        {error && <p role="alert" className={warnCls}>{error}</p>}
-      </div>
-    </MaterialDialog>
-  );
-};
 
 export type PlaceKind = 'market' | 'booth';
 /** fix: an existing market or booth that has no position yet, or a wrong one */

@@ -1,6 +1,6 @@
 /** (30 Dec 2026) The Map tab: zones, branches, markets and booths on a real street map, who goes where on a day, and (Admin) the borders. */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, MapPinPlus, Maximize2, Minimize2, Spline, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPinPlus, Maximize2, Minimize2, Spline, Undo2, X } from 'lucide-react';
 import { fetchRmMap, findSpots, saveZones, undoZones, type RmMapBooth, type RmMapData, type RmMapMarket, type RmMove, type RmStaff } from '../../services/resourceService';
 import { branchCode, branchLabel, branchShort, restDay, tasksOn, type BranchLoad, type LoadStatus, type Roster, type TaskGroup } from '../../utils/resourcePlan';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
@@ -9,7 +9,7 @@ import { addPoint, areaAt, areaFromDb, centre, dropPoint, inArea, movePoints, ou
 import { addDaysYmd } from '../../utils/time';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { MapCanvas, type MapDraw, type MapHandle, type Region } from './MapCanvas';
-import { MoveForm, PlacePanel, type MoveDraft, type PlaceDraft, type PlaceKind } from './MapForms';
+import { PlacePanel, type PlaceDraft, type PlaceKind } from './MapForms';
 import { PlaceDetail } from './PlaceDetail';
 import { COVER, Empty, STATUS, Seg, StatusTag, card, coverOf, field, muted } from './rmUi';
 
@@ -59,7 +59,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
   const [layers, setLayersRaw] = useState(keptLayers), [style, setStyleRaw] = useState(keptStyle);
   const setLayers = (l: typeof layers) => { keptLayers = l; setLayersRaw(l); }, setStyle = (s: typeof style) => { keptStyle = s; setStyleRaw(s); };
-  const [pick, setPick] = useState<Pick | null>(null), [move, setMove] = useState<MoveDraft | null>(null), [place, setPlace] = useState<PlaceDraft | null>(null), [placeKind, setPlaceKind] = useState<PlaceKind>('market'), [missing, setMissing] = useState(false);
+  const [pick, setPick] = useState<Pick | null>(null), [place, setPlace] = useState<PlaceDraft | null>(null), [placeKind, setPlaceKind] = useState<PlaceKind>('market'), [missing, setMissing] = useState(false);
   const map = useRef<MapHandle>(null), svg = useRef<SVGSVGElement>(null);
 
   // zones: the saved borders, or the ones being edited
@@ -105,7 +105,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const groups = useMemo(() => { const m = new Map<string, Trip[]>(); listed.forEach((t) => { const k = t.kind === 'help' ? `help|${t.to}` : t.to; m.set(k, [...(m.get(k) || []), t]); }); return [...m.values()].sort((a, b) => 'bmh'.indexOf(a[0].kind[0]) - 'bmh'.indexOf(b[0].kind[0]) || a[0].name.localeCompare(b[0].name)); }, [listed]);
   const from = (id: string) => branchShort(roster.branchById.get(id)?.name || id);
 
-  const done = (text: string) => { setMove(null); setPlace(null); onSaved(text); void load(); };
+  const done = (text: string) => { setPlace(null); onSaved(text); void load(); };
   const go = (at: Pt | null, k = 0.35) => { if (at) map.current?.go(at[0], at[1], k); };
 
   const setLead = (id: string) => {                               // shows the territories of that Zone-Lead, and glides there
@@ -145,7 +145,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
     if (!full) { setSide(false); setFull(true); void document.documentElement.requestFullscreen?.().catch(() => {}); return; }
     setFull(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   };
-  const busyKey = working || !!pick || !!move;
+  const busyKey = working || !!pick;
   useEffect(() => {
     if (!full) return;
     const change = () => { if (!document.fullscreenElement) setFull(false); };
@@ -256,7 +256,6 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
             {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
             <div className={`ml-auto flex items-center gap-2 ${full ? 'xl:flex-wrap' : 'flex-wrap'}`}>
               <Seg id="style" name="Map style" value={style} onChange={setStyle} items={[{ id: 'streets', label: 'Streets' }, { id: 'plain', label: 'Plain' }]} />
-              {canEdit && <button type="button" className={btnLight} disabled={!free} onClick={() => setMove({ day })}><ArrowRightLeft className="w-4 h-4" aria-hidden />Temporary move</button>}
               {canEdit && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); setPlaceKind('market'); }}><MapPinPlus className="w-4 h-4" aria-hidden />Add place</button>}
               {canEdit && saved.length > 0 && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden />Edit zones</button>}
               {full && free && <button type="button" className={btnLight} aria-expanded={side} onClick={() => setSide(!side)}>Changes{listed.length ? ` (${listed.length})` : ''}</button>}
@@ -309,7 +308,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
                         <button type="button" disabled={!p} onClick={() => { go(p); if (row) setPick({ kind: k as 'booth' | 'market', id }); else setPick({ kind: 'branch', id: t.to }); }} className="text-left text-sm font-semibold text-slate-800 enabled:hover:underline enabled:cursor-pointer">{t.kind === 'help' ? `Helping ${branchShort(t.name)}` : t.name}</button>
                         <ul className="mt-1 text-[13px] leading-5">{g.map((x) => <li key={x.s.id} className="py-0.5">
                           <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 text-slate-700">{x.s.name}</span><span className="shrink-0 max-w-[50%] text-right text-slate-500"><span className="sr-only">from </span>{from(x.from)}</span></div>
-                          {x.move && <div className="flex items-baseline justify-between gap-3 text-xs text-slate-500"><span>{rangeLong(x.move.start, x.move.end)}</span>{canEdit && <button type="button" className="shrink-0 font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => setMove({ row: x.move })}>Edit</button>}</div>}
+                          {x.move && <div className="flex items-baseline justify-between gap-3 text-xs text-slate-500"><span>{rangeLong(x.move.start, x.move.end)}</span></div>}
                         </li>)}</ul>
                         {!p && t.kind !== 'help' && <p className="text-[13px] text-[#8a5c0c]">No location on the map yet{row && canEdit ? <>. <button type="button" className="font-semibold hover:underline cursor-pointer" onClick={() => setPlace({ fix: { kind: k as PlaceKind, row: row.m }, at: null })}>Set location</button></> : ''}</p>}
                       </div>
@@ -322,7 +321,6 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           )}
         </section>
       </div>
-      {move && <MoveForm key={move.row?.id || 'new'} roster={roster} draft={move} onClose={() => setMove(null)} onSaved={done} />}
     </div>
   );
 };
