@@ -3,7 +3,7 @@
  * Performance (enrichedStaff, branchRows and periodPacing in KpiPerformanceTab). A change of the rules there belongs here too.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { computeKpiPoints, fetchKpiSummary, type KpiDashboardData, type KpiPointRule, type KpiStaffRaw } from '../../services/kpiService';
+import { computeKpiPoints, fetchKpiSummary, type KpiDashboardData, type KpiPointRule, type KpiRawCounts, type KpiStaffRaw } from '../../services/kpiService';
 import { fetchTeamLeads } from '../../services/kpiTeamLeadService';
 import { useMvStaff, type MvStaff } from '../../services/mvStaffService';
 import { getCambodiaHoliday } from '../../utils/cambodiaHolidays';
@@ -12,7 +12,7 @@ import { normalizeStaffName } from '../../utils/staffUtils';
 import { addDaysYmd, todayPP } from '../../utils/time';
 import { OP_HALL_BRANCH_ID, SPLIT_BOOTH, accumulateRawCounts, emptyRawCounts, getKpiRating, isOperationalHallName, splitBranchText, type KpiRating } from '../kpi/kpiShared';
 
-export interface BranchKpi { rating: KpiRating; pct: number; points: number; target: number }
+export interface BranchKpi { rating: KpiRating; pct: number; points: number; target: number; /** its staff in the KPI figures */ staff: number; /** the tasks, by kind */ raw: KpiRawCounts }
 export const KPI_LEVELS: KpiRating[] = ['Outstanding', 'Meet Target', 'Near/Below Target', 'Needs Improvement'];
 
 const nextMonth = (month: string) => addDaysYmd(`${month}-01`, 32).slice(0, 7);
@@ -66,12 +66,12 @@ export function branchKpi(data: KpiDashboardData, list: MvStaff[], teamLeads: Se
   return new Map([...sums].map(([id, b]) => {
     const points = computeKpiPoints(b.raw, rules, SPLIT_BOOTH).totalPoints, target = Math.max(1, Math.round(Math.max(1, b.field || b.all) * data.targets.staffMonthlyTarget * pace));
     const pct = Math.min(999, Math.round((points / target) * 1000) / 10);
-    return [id, { rating: getKpiRating(pct), pct, points, target }];
+    return [id, { rating: getKpiRating(pct), pct, points, target, staff: b.field || b.all, raw: b.raw }];
   }));
 }
 
 /** The KPI result of the branches in a month (YYYY-MM). null while it is read, or when it cannot be read (failed). */
-export function useBranchKpi(month: string, again: number): { rows: Map<string, BranchKpi> | null; failed: boolean } {
+export function useBranchKpi(month: string, again: number): { rows: Map<string, BranchKpi> | null; rules: Map<string, KpiPointRule>; failed: boolean } {
   const staff = useMvStaff(), [got, setGot] = useState<{ month: string; data: KpiDashboardData | null } | null>(null);
   const [leads, setLeads] = useState<Set<string> | null>(null), [version, setVersion] = useState(0), first = useRef(again);
   useEffect(() => {
@@ -90,5 +90,6 @@ export function useBranchKpi(month: string, again: number): { rows: Map<string, 
   const data = got?.month === month ? got.data : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rows = useMemo(() => (data && staff?.staff.length && leads ? branchKpi(data, staff.staff, leads, monthPace(month, data.targets)) : null), [data, staff, leads, month, version]);
-  return { rows, failed: got?.month === month && !got.data };
+  const rules = useMemo(() => new Map((data?.rules || []).map((r) => [r.code, r])), [data]);
+  return { rows, rules, failed: got?.month === month && !got.data };
 }

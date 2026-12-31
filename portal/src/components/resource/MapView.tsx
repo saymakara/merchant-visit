@@ -9,7 +9,8 @@ import { addPoint, areaAt, areaFromDb, centre, dropPoint, inArea, movePoints, ou
 import { addDaysYmd } from '../../utils/time';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { KPI_LEVELS, useBranchKpi, type BranchKpi } from './branchKpi';
-import { MapCanvas, type MapDraw, type MapHandle, type Region } from './MapCanvas';
+import { ItemRank, NONE_SHADE, SHADES, countOf, itemsOf, num, shade } from './MapRank';
+import { MapCanvas, type MapDraw, type MapHandle } from './MapCanvas';
 import { PlacePanel, type PlaceDraft, type PlaceKind } from './MapForms';
 import { PlaceDetail } from './PlaceDetail';
 import { COVER, Empty, STATUS, Seg, StatusTag, card, coverOf, field, muted } from './rmUi';
@@ -28,7 +29,7 @@ const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC'
 const monday = (d: string) => addDaysYmd(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const gmap = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 
-let keptData: RmMapData | null = null, keptLayers: Record<Layer, boolean> = { zones: true, branches: true, markets: true, booths: true }, keptStyle: 'streets' | 'plain' = 'streets', keptLead = '', keptLevel = '', keptPaint: 'work' | 'kpi' = 'work';
+let keptData: RmMapData | null = null, keptLayers: Record<Layer, boolean> = { zones: true, branches: true, markets: true, booths: true }, keptStyle: 'streets' | 'plain' = 'streets', keptLead = '', keptLevel = '', keptPaint: 'work' | 'kpi' = 'work', keptItem = '';
 
 type Trip = { s: RmStaff; from: string; kind: 'booth' | 'market' | 'help'; to: string; name: string; hours: string; move?: RmMove };
 /** Who is away from their own branch on this day, and where. A shift has the number of its schedule line, and a market on the map its own number: they meet by the name. */
@@ -75,7 +76,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const leads = useMemo(() => page.zone_leads || [], [page.zone_leads]);
   const leadOf = useMemo(() => { const m = new Map<string, number>(); leads.forEach((z, i) => z.branch_ids.forEach((b) => m.set(b, i))); return m; }, [leads]);
   // the KPI result of each branch in the month of the day shown (a day to come: this month)
-  const month = (day > page.today ? page.today : day).slice(0, 7), { rows: kpi, failed: noKpi } = useBranchKpi(month, again), kpiMonth = MONTH.format(new Date(`${month}-01T00:00:00Z`));
+  const month = (day > page.today ? page.today : day).slice(0, 7), { rows: kpi, rules, failed: noKpi } = useBranchKpi(month, again), kpiMonth = MONTH.format(new Date(`${month}-01T00:00:00Z`));
   // the filters: one Zone-Lead and one KPI level. Not while the borders are edited, where the neighbours are needed.
   const [leadId, setLeadIdRaw] = useState(keptLead), chosenLead = edit ? -1 : leads.findIndex((z) => z.id === leadId);
   const [level, setLevelRaw] = useState(keptLevel), byLevel = !edit && !!level && !!kpi, only = chosenLead >= 0 || byLevel;
@@ -86,8 +87,15 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const myPlace = useCallback((at: Pt | null, branchId: string | null = null) => !only || (at && myAreas.length ? myAreas.some((a) => inArea(a, at[0], at[1])) : mine(branchId)), [only, myAreas, mine]);
   const statusOf = useMemo(() => new Map((loads || []).map((x) => [x.id, x.status])), [loads]);
   // what the colour of the areas says: the workload, or the KPI level
-  const [paintBy, setPaintRaw] = useState(keptPaint), byKpi = paintBy === 'kpi' && !!kpi, setPaint = (v: typeof paintBy) => { keptPaint = v; setPaintRaw(v); };
-  const tintOf = (branchId: string) => (byKpi ? LEVEL_TINT[kpi!.get(branchId)?.rating || ''] || TINT.none : TINT[statusOf.get(branchId) || 'none']);
+  const [paintBy, setPaintRaw] = useState(keptPaint), setPaint = (v: typeof paintBy) => { keptPaint = v; setPaintRaw(v); };
+  // one KPI item: how many each branch did, light to dark. The scale is of all branches, so a colour stays when the filters change.
+  const [item, setItemRaw] = useState(keptItem), setItem = (v: string) => { keptItem = v; setItemRaw(v); };
+  const onMapIds = useMemo(() => roster.branches.filter((b) => b.lat != null && b.id !== 'OP_HALL').map((b) => b.id), [roster]);
+  const items = useMemo(() => (kpi ? itemsOf(kpi, rules, onMapIds) : []), [kpi, rules, onMapIds]);
+  const itemName = items.find((x) => x.code === item)?.label || rules.get(item)?.subCategory || item;
+  const counts = useMemo(() => (item && kpi ? new Map(onMapIds.map((id) => [id, countOf(kpi.get(id), item, rules)])) : null), [item, kpi, rules, onMapIds]), most = counts ? Math.max(0, ...counts.values()) : 0;
+  const byKpi = paintBy === 'kpi' && !!kpi && !counts;
+  const tintOf = (branchId: string) => (counts ? { area: counts.get(branchId) ? shade(counts.get(branchId)!, most) : NONE_SHADE, dot: '#23618b' } : byKpi ? LEVEL_TINT[kpi!.get(branchId)?.rating || ''] || TINT.none : TINT[statusOf.get(branchId) || 'none']);
   const zones = useMemo(() => {
     const by = new Map<number, Area[]>(); areas.forEach((a) => { const i = leadOf.get(a.branch_id) ?? -1; by.set(i, [...(by.get(i) || []), a]); });
     return [...by].map(([i, list]) => {
@@ -97,6 +105,12 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
     });
   }, [areas, leadOf, leads]);
   const myZone = useMemo(() => zones.filter((n) => n.i === chosenLead), [zones, chosenLead]);   // the name of a zone is not shown when only some of its branches are
+  // each branch once: a branch can have more than one area on the map
+  const leadRows = useMemo(() => (counts ? leads.map((z, i) => { const own = onMapIds.filter((id) => leadOf.get(id) === i); return { id: z.id, name: z.name, count: own.reduce((n, id) => n + (counts.get(id) || 0), 0), parts: own.length }; }) : []), [counts, leads, onMapIds, leadOf]);
+  const zoneNames = useMemo(() => {
+    const l = byLevel ? [] : only ? myZone : zones; if (!counts) return l;
+    return l.map((n) => (n.i < 0 ? n : { ...n, name: `${n.name} (${num(leadRows[n.i].count)})` }));
+  }, [zones, myZone, byLevel, only, counts, leadRows]);
   const levelCount = useMemo(() => new Map(KPI_LEVELS.map((l) => [l, roster.branches.filter((b) => b.lat != null && b.id !== 'OP_HALL' && ofLead(b.id) && kpi?.get(b.id)?.rating === l).length])), [roster, kpi, ofLead]);
   const home = useMemo(() => { const p = saved.flatMap((a) => a.rings[0]); return p.length ? { x0: Math.min(...p.map((q) => q[0])), y0: Math.min(...p.map((q) => q[1])), x1: Math.max(...p.map((q) => q[0])), y1: Math.max(...p.map((q) => q[1])) } : undefined; }, [saved]);
 
@@ -122,14 +136,18 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const done = (text: string) => { setPlace(null); onSaved(text); void load(); };
   const go = (at: Pt | null, k = 0.35) => { if (at) map.current?.go(at[0], at[1], k); };
 
+  /** glides to where all these points are in view */
+  const frame = (p: Pt[]) => {
+    if (!p.length) return; const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), m = 250;
+    map.current?.fit({ x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + m, y1: Math.max(...ys) + m });
+  };
+  const placesOf = (has: (branchId: string) => boolean): Pt[] => [...saved.filter((a) => has(a.branch_id)).flatMap((a) => a.rings[0]), ...roster.branches.filter((b) => b.id !== 'OP_HALL' && has(b.id)).flatMap((b) => { const q = units(b); return q ? [q] : []; })];
   /** shows the territories of the filter, and glides there */
   const filter = (id: string, l: string) => {
     keptLead = id; setLeadIdRaw(id); keptLevel = l; setLevelRaw(l); setPick(null); if (l && l !== level) setPaint('kpi');   // a KPI level is chosen: show its colour
     const i = leads.findIndex((x) => x.id === id), has = (b: string) => (i < 0 || leadOf.get(b) === i) && (!l || kpi?.get(b)?.rating === l);
     if (i < 0 && !l) { map.current?.fit(null); return; }
-    const p: Pt[] = [...saved.filter((a) => has(a.branch_id)).flatMap((a) => a.rings[0]), ...roster.branches.filter((b) => b.id !== 'OP_HALL' && has(b.id)).flatMap((b) => { const q = units(b); return q ? [q] : []; })];
-    if (!p.length) return; const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), m = 250, r: Region = { x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + m, y1: Math.max(...ys) + m };
-    map.current?.fit(r);
+    frame(placesOf(has));
   };
 
   // editing the borders
@@ -225,7 +243,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
       <svg ref={svg} width={d.w} height={d.h} className="absolute inset-0" style={{ textRendering: 'geometricPrecision' }}>
         {(layers.zones || edit) && (
           <g transform={d.transform}>
-            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = tintOf(a.branch); return <path key={a.id} data-kpi={byKpi ? kpi!.get(a.branch)?.rating || 'none' : undefined} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} fillOpacity={(style === 'plain' ? 0.4 : 0.26) + (byKpi ? 0.1 : 0)} stroke={C.line} strokeWidth={1.3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
+            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = tintOf(a.branch); return <path key={a.id} data-kpi={byKpi ? kpi!.get(a.branch)?.rating || 'none' : undefined} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} data-count={counts?.get(a.branch)} fillOpacity={counts ? 0.72 : (style === 'plain' ? 0.4 : 0.26) + (byKpi ? 0.1 : 0)} stroke={C.line} strokeWidth={1.3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
             {zones.map((n) => <path key={n.i} d={n.d} fill="none" stroke={C.lead} strokeWidth={2.4} strokeOpacity={0.85} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
             {only && (byLevel || myAreas.length > 0) && <path className="map-fade pointer-events-none" key={`${leadId}|${level}`} data-other-zones="" d={`M-1e6-1e6H1e6V1e6H-1e6Z${myAreas.map(pathOf).join('')}`} fillRule="evenodd" fill="#f1f5f9" fillOpacity={0.68} />}
             {sel && <path d={pathOf(sel)} fillRule="evenodd" data-map-own="" className="cursor-move" style={{ touchAction: 'none' }} fill="#2f7fb5" fillOpacity={0.16} stroke="#1c5f8d" strokeWidth={3} vectorEffect="non-scaling-stroke"
@@ -233,7 +251,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           </g>
         )}
         <g transform={`translate(${d.X(0)} ${d.Y(0)})`}>
-          <Places k={d.view.k} calm={d.calm} branches={layers.branches ? branches : NONE} markets={layers.markets && !edit ? markets : NONE} booths={layers.booths && !edit ? booths : NONE} zones={layers.zones && !edit ? (byLevel ? NONE : only ? myZone : zones) : NONE} statusOf={statusOf} rest={!!rest} still={!!edit || !!place} picked={pick && free ? `${pick.kind}${pick.id}` : ''} onPick={open} />
+          <Places k={d.view.k} calm={d.calm} branches={layers.branches ? branches : NONE} markets={layers.markets && !edit ? markets : NONE} booths={layers.booths && !edit ? booths : NONE} zones={layers.zones && !edit ? zoneNames : NONE} statusOf={statusOf} rest={!!rest} still={!!edit || !!place} picked={pick && free ? `${pick.kind}${pick.id}` : ''} onPick={open} />
         </g>
         {lift(d)}
         {place?.at && <g className="pointer-events-none" transform={`translate(${d.X(place.at[0])} ${d.Y(place.at[1])})`}><ellipse rx={7} ry={3} fill="#0f2a3d" opacity={0.2} /><path d="M0 0C-3-9-13-14-13-25a13 13 0 0 1 26 0C13-14 3-9 0 0Z" fill={(place.fix?.kind || placeKind) === 'market' ? C.market : C.booth} stroke="#fff" strokeWidth={2} /><circle cy={-25} r={4.5} fill="#fff" /></g>}
@@ -276,30 +294,34 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
               <option value="">All Zone-Leads</option>{[...leads].sort((a, b) => a.name.localeCompare(b.name)).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>}
             <select className={`${field} !w-auto max-w-[230px] !rounded-full !py-1.5 font-medium cursor-pointer disabled:opacity-60`} aria-label={`KPI result, ${kpiMonth}`} value={kpi ? level : ''} disabled={!!edit || !kpi} onChange={(e) => filter(leadId, e.target.value)}>
               <option value="">{kpi ? 'All KPI levels' : noKpi ? 'KPI not available' : 'KPI loading…'}</option>{kpi && KPI_LEVELS.map((l) => <option key={l} value={l}>{l} ({levelCount.get(l)})</option>)}</select>
+            {kpi && (items.length > 0 || item) && <select className={`${field} !w-auto max-w-[230px] !rounded-full !py-1.5 font-medium cursor-pointer disabled:opacity-60`} aria-label={`KPI item, ${kpiMonth}`} value={item} disabled={!!edit} onChange={(e) => { setItem(e.target.value); if (e.target.value && full && innerWidth >= 1024) setSide(true); }}>
+              <option value="">KPI items</option>{item && !items.some((x) => x.code === item) && <option value={item}>{itemName} (0)</option>}
+              {[...new Set(items.map((x) => x.category))].map((c) => <optgroup key={c} label={c}>{items.filter((x) => x.category === c).map((x) => <option key={x.code} value={x.code}>{x.label} ({num(x.count)})</option>)}</optgroup>)}</select>}
             {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
             <div className={`ml-auto flex items-center gap-2 ${full ? 'xl:flex-wrap' : 'flex-wrap'}`}>
-              <Seg id="paint" name="Area colour" value={byKpi ? 'kpi' : 'work'} onChange={(v) => { if (v === 'work' || kpi) setPaint(v); }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
+              <Seg id="paint" name="Area colour" value={(counts ? '' : byKpi ? 'kpi' : 'work') as 'work' | 'kpi'} onChange={(v) => { if (v === 'work' || kpi) { setItem(''); setPaint(v); } }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
               <Seg id="style" name="Map style" value={style} onChange={setStyle} items={[{ id: 'streets', label: 'Streets' }, { id: 'plain', label: 'Plain' }]} />
               {canEdit && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); setPlaceKind('market'); }}><MapPinPlus className="w-4 h-4" aria-hidden />Add place</button>}
               {canEdit && saved.length > 0 && <button type="button" className={btnLight} disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden />Edit zones</button>}
-              {full && free && <button type="button" className={btnLight} aria-expanded={side} onClick={() => setSide(!side)}>Changes{listed.length ? ` (${listed.length})` : ''}</button>}
+              {full && free && <button type="button" className={btnLight} aria-expanded={side} onClick={() => setSide(!side)}>{counts ? 'Ranking and changes' : 'Changes'}{listed.length ? ` (${listed.length})` : ''}</button>}
             </div>
           </div>
           <button type="button" className={`${btnLight} shrink-0`} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className="max-sm:hidden">{full ? 'Exit' : 'Full screen'}</span></button>
           </div>
           <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
-            {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} kpi={pick.kind === 'branch' ? kpi?.get(pick.id) : undefined} kpiMonth={kpiMonth} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h, area: ownBox && [d.X(ownBox[0]), d.Y(ownBox[3]), d.X(ownBox[2]), d.Y(ownBox[1])] as Box } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
+            {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} kpi={pick.kind === 'branch' ? kpi?.get(pick.id) : undefined} kpiMonth={kpiMonth} item={counts && pick.kind === 'branch' ? { name: itemName, count: counts.get(pick.id) || 0, rank: 1 + [...counts.values()].filter((n) => n > (counts.get(pick.id) || 0)).length, of: counts.size } : undefined} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h, area: ownBox && [d.X(ownBox[0]), d.Y(ownBox[3]), d.X(ownBox[2]), d.Y(ownBox[1])] as Box } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
               onRoom={(px) => map.current?.down(px)} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
           </MapCanvas>
           <div className={`px-4 py-2.5 text-xs ${muted} border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-1.5`}>
             {edit ? 'Drag a point, drag a small dot to add a point, or drag inside the zone to move all of it.' : (
               <>
                 <span className="font-semibold text-slate-600">Area</span>
-                {byKpi ? KPI_LEVELS.map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${LEVEL_TINT[k].area}80`, borderColor: LEVEL_TINT[k].dot }} />{k}<span className="font-semibold">{levelCount.get(k)}</span></span>)
+                {counts ? <><span className="inline-flex items-center gap-2 text-slate-700">{itemName}<span>0</span><i className="w-28 h-3 rounded-full ring-1 ring-slate-900/10" style={{ background: SHADES }} /><span className="font-semibold">{num(most)}</span></span><span className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] ring-1 ring-slate-900/15" style={{ background: NONE_SHADE }} />None</span></>
+                  : byKpi ? KPI_LEVELS.map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${LEVEL_TINT[k].area}80`, borderColor: LEVEL_TINT[k].dot }} />{k}<span className="font-semibold">{levelCount.get(k)}</span></span>)
                   : (['busy', 'normal', 'free'] as const).map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${TINT[k].area}80`, borderColor: TINT[k].dot }} />{STATUS[k].label}{loads && <span className="font-semibold">{loads.filter((x) => x.status === k && mine(x.id)).length}</span>}</span>)}
                 <span className="font-semibold text-slate-600 sm:ml-3">Circle, staff at branch</span>
                 {(rest ? [COVER.rest] : [COVER.full, COVER.some, COVER.few]).map((c) => <span key={c.label} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-full ring-1 ring-slate-900/20" style={{ background: c.bg }} />{c.label}</span>)}
-                <span className={full ? 'max-sm:hidden xl:ml-auto' : 'xl:ml-auto'}>{kpi ? `KPI ${kpiMonth}, workload` : 'Workload'} {rangeLong(range.from, range.to)}</span>
+                <span className={full ? 'max-sm:hidden xl:ml-auto' : 'xl:ml-auto'}>{counts ? `KPI ${kpiMonth}` : `${kpi ? `KPI ${kpiMonth}, workload` : 'Workload'} ${rangeLong(range.from, range.to)}`}</span>
               </>
             )}
           </div>
@@ -323,6 +345,9 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
             <PlacePanel key={place.fix ? `${place.fix.kind}${place.fix.row.id}` : 'new'} roster={roster} areas={saved} draft={place} day={day < page.today ? page.today : day} onKind={setPlaceKind} onClose={() => setPlace(null)} onSaved={done} setAt={(at, show) => { setPlace((p) => p && { ...p, at }); if (show) go(at, 0.4); }} />
           ) : (
             <div className="flex flex-col gap-4">
+              {counts && <ItemRank title={itemName} month={kpiMonth} max={most} branches={onMapIds.filter((id) => mine(id)).map((id) => ({ id, name: branchLabel(roster.branchById.get(id)?.name || id, id), count: counts.get(id) || 0, parts: kpi!.get(id)?.staff || 0 }))}
+                leads={only ? [] : leadRows.filter((z) => z.parts > 0)}
+                onLead={(id) => filter(id, level)} onBranch={(id) => { frame(placesOf((b) => b === id)); setPick({ kind: 'branch', id }); }} />}
               <div><div className="flex items-baseline justify-between gap-2"><h3 className="text-base font-semibold">Changes on this day</h3>{listed.length > 0 && <span className={`text-sm ${muted}`}>{listed.length} staff</span>}</div><p className={`text-sm ${muted}`}>{dayLong(day)}{rest ? `, ${rest}` : ''}</p></div>
               {!groups.length ? <p className="text-sm text-slate-500">{byLevel && !branches.length ? 'No branch has this KPI level.' : byLevel ? 'Everyone of these branches is at their own branch.' : only ? `Everyone of ${leads[chosenLead].name} is at their own branch.` : 'Everyone is at their own branch.'}</p> : (
                 <ul className="divide-y divide-slate-100 -my-1">{groups.map((g) => { const t = g[0], [k, id] = t.to.split('|'), at = t.kind === 'help' ? branches.find((b) => b.b.id === t.to) : null, row = t.kind === 'help' ? null : (k === 'booth' ? booths : markets).find((x) => String(x.m.id) === id), p: Pt | null = at ? [at.x, at.y] : row?.at || null;
@@ -482,7 +507,7 @@ const StaffList: React.FC<{ roster: Roster; groups: TaskGroup[] }> = ({ roster, 
   );
 };
 
-const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; kpi?: BranchKpi; kpiMonth: string; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number; area?: Box } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, kpi, kpiMonth, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onFix }) => {
+const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; kpi?: BranchKpi; kpiMonth: string; item?: { name: string; count: number; rank: number; of: number }; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number; area?: Box } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, kpi, kpiMonth, item, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onFix }) => {
   const b = pick.kind === 'branch' ? roster.branchById.get(pick.id) : null, row = pick.kind === 'market' ? data.markets.find((m) => String(m.id) === pick.id) : pick.kind === 'booth' ? data.booths.find((m) => String(m.id) === pick.id) : null;
   const tasks = useMemo(() => (b ? tasksOn(roster, [b.id], day) : []), [roster, b, day]);
   // the box stands above its marker, below it when there is no room, else beside it, and moves with the map
@@ -511,6 +536,7 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; kpi?: BranchKpi; kpi
         <p className="text-xs text-slate-500">{b ? (lead(b.id) ? `Zone-Lead ${lead(b.id)}` : 'No Zone-Lead') : bo ? `Booth, ${rangeLong(bo.start, bo.end)}${bo.hours ? `, ${bo.hours}` : ''}` : `Market${mk?.branch_id ? `, ${branchLabel(roster.branchById.get(mk.branch_id)?.name || mk.branch_id, mk.branch_id)}` : ''}`}</p></div>
         <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full text-slate-600 cursor-pointer group" aria-label="Close" onClick={onClose}><span className="w-6 h-6 grid place-items-center rounded-full bg-slate-900/[0.07] group-hover:bg-slate-900/[0.12] transition-colors"><X className="w-3.5 h-3.5" /></span></button></div>
       {b && kpi && <p className="flex items-center justify-between gap-3 text-[13px] text-slate-600" title={`${Math.round(kpi.points).toLocaleString('en-US')} of ${kpi.target.toLocaleString('en-US')} points`}><span>KPI {kpiMonth}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${LEVEL_CLS[kpi.rating] || ''}`}>{kpi.rating} {Math.round(kpi.pct)}%</span></p>}
+      {b && item && <p className="flex items-center justify-between gap-3 text-[13px] text-slate-600"><span>{item.name}</span><span className="shrink-0 text-right"><span className="font-semibold text-slate-800">{num(item.count)}</span>{item.count > 0 && `, rank ${item.rank} of ${item.of}`}</span></p>}
       {b ? <StaffList roster={roster} groups={tasks} />
         : going.length ? <ul className="flex flex-col text-[13px] leading-5 divide-y divide-slate-900/[0.06]">{going.map((t) => <li key={t.s.id} className="flex items-baseline justify-between gap-3 py-1"><span className="min-w-0 text-slate-800">{t.s.name}</span><span className="max-w-[52%] shrink-0 text-right text-xs leading-5 text-slate-600">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
       {row && <PlaceDetail kind={pick.kind as PlaceKind} id={pick.id} day={day} all={open} />}
