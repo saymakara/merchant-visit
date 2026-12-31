@@ -356,7 +356,7 @@ const drawn = <T extends { x: number; y: number }>(branches: T[], k: number): T[
 const pickedR = (k: number) => radius(k) + 6;
 
 /** The side of its marker where a name stands (number in SIDES), kept from one placing to the next so a name does not go around its marker. */
-type Side = { t: string; side: number; w: number; h: number };
+type Side = { t: string; side: number; w: number; h: number; /** a second line: the code of a branch */ code?: string };
 /** Markers and names. The names are placed for the calm zoom, not for each frame: while the map is moved or zoomed they stay at the same side of their marker. */
 const Places = React.memo<{
   k: number; calm: number; branches: Array<{ b: Roster['branches'][number]; x: number; y: number; c: ReturnType<Roster['cover']> }>; markets: Array<{ m: RmMapMarket; at: Pt | null; on: boolean }>; booths: Array<{ m: RmMapBooth; at: Pt | null }>;
@@ -368,9 +368,13 @@ const Places = React.memo<{
   const names = useMemo(() => {
     const r0 = radius(calm), full = calm > 0.11, was = last.current, side = new Map<string, Side>(), ring = new Map<number, number>();
     const at = drawn(branches, calm), bo = booths.flatMap((x) => (x.at ? [{ m: x.m, ...px(x.at, calm) }] : [])), mk = markets.flatMap((x) => (x.at ? [{ m: x.m, on: x.on, ...px(x.at, calm) }] : []));
-    const taken: Box[] = [...at.map((p) => around(p.x, p.y, r0 * 2 + 4, r0 * 2 + 4)), ...bo.map((p) => around(p.x, p.y, 20, 20))], dots = mk.map((p) => around(p.x, p.y, 11, 11));
+    const taken: Box[] = [...at.map((p) => around(p.x, p.y, r0 * 2 + 2, r0 * 2 + 2)), ...bo.map((p) => around(p.x, p.y, 20, 20))], dots = mk.map((p) => around(p.x, p.y, 11, 11));
     const hits = (b: Box, l: Box[]) => l.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
     const first = (n: number, all: number) => { const l = Array.from({ length: all }, (_, i) => i); return n >= 0 ? [n, ...l.filter((i) => i !== n)] : l; };
+    // a branch: always below its circle, the name above the code. First the codes of all, then each name that has room; the code alone stands closer to the circle.
+    const under = (p: { x: number; y: number }, t: string, h: number) => { const w = t.length * 11 * 0.57 + 4; return { w, h, box: around(p.x, p.y + r0 + 2 + h / 2, w, h) }; };
+    const codes = new Map<string, Box>();
+    if (calm > 0.026) at.forEach((p) => { const u = under(p, branchCode(p.b.id), 12); if (hits(u.box, taken)) return; taken.push(u.box); codes.set(p.b.id, u.box); side.set(`branch${p.b.id}`, { t: '', side: 0, w: u.w, h: u.h, code: branchCode(p.b.id) }); });
     zones.forEach((n) => {
       const p = px(n.at, calm), u = Math.max(18, 700 * calm), w = n.name.length * 12.5 * 0.6 + 4;
       for (const c of [true, false]) for (const i of first(was.ring.get(n.i) ?? -1, RING.length)) { const [a, b] = RING[i], box = around(p.x + a * u, p.y + b * u, w, 15); if (!hits(box, taken) && !(c && hits(box, dots))) { taken.push(box); ring.set(n.i, i); return; } }
@@ -379,7 +383,10 @@ const Places = React.memo<{
       const w = t.length * size * 0.57 + 4, h = size * 1.15;
       for (const i of first(was.side.get(id)?.side ?? -1, SIDES.length)) { const [a, b] = SIDES[i], box = around(x + a * (w / 2 + r + 2), y + b * (h / 2 + r + 1), w, h); if (!hits(box, taken) && !(clear && hits(box, dots))) { taken.push(box); side.set(id, { t, side: i, w, h }); return; } }
     };
-    if (calm > 0.026) at.forEach((p) => name(`branch${p.b.id}`, full ? branchLabel(p.b.name, p.b.id) : branchCode(p.b.id), p.x, p.y, 11, r0, false));
+    if (calm > 0.026) at.forEach((p) => {
+      const t = branchShort(p.b.name), own = codes.get(p.b.id), u = under(p, t, 24), others = own ? taken.filter((o) => o !== own) : taken; if (!t || hits(u.box, others)) return;
+      if (own) taken.splice(taken.indexOf(own), 1); taken.push(u.box); side.set(`branch${p.b.id}`, { t, side: 0, w: u.w, h: u.h, code: branchCode(p.b.id) });
+    });
     bo.forEach((p) => name(`booth${p.m.id}`, cut(p.m.name), p.x, p.y, 11.5, 10));
     mk.forEach((p) => { if (p.on || full) name(`market${p.m.id}`, cut(p.m.name), p.x, p.y, 11, 7); });
     last.current = { side, ring };
@@ -393,6 +400,10 @@ const Places = React.memo<{
     const [a, b] = SIDES[l.side], same = !!now && !!old && now.t === old.t && now.side === old.side;
     return <text key={`${l.t}${l.side}`} className={now ? (same ? undefined : 'map-name') : 'map-gone'} data-off={now ? undefined : ''} x={a * (l.w / 2 + r + 2)} y={b * (l.h / 2 + r + 1) + size * 0.36} fontSize={size} fill={fill} {...line}>{l.t}</text>;
   };
+  const below = (id: string) => {
+    const now = names.side.get(id), old = names.was.side.get(id), l = now || old; if (!l) return null;
+    return <text key={l.t || 'code'} className={now ? (old && now.t === old.t ? undefined : 'map-name') : 'map-gone'} data-branch-name={now ? '' : undefined} data-off={now ? undefined : ''} y={R + 12} fontSize={11} fill="#2b3a4a" {...line}>{l.t && <tspan x={0}>{l.t}</tspan>}<tspan x={0} dy={l.t ? 12 : 0}>{l.code}</tspan></text>;
+  };
   const mark = (p: Pick, label: string, x: number, y: number, body: React.ReactNode) => (
     <g key={`${p.kind}${p.id}`} transform={`translate(${x} ${y})`} role="button" tabIndex={still ? -1 : 0} aria-label={label} className={still ? 'pointer-events-none' : 'cursor-pointer outline-none [&:focus-visible>.ring]:opacity-100'}
       onClick={(e) => { e.stopPropagation(); onPick(p); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); } }}>{body}</g>);
@@ -401,7 +412,7 @@ const Places = React.memo<{
       <g className="pointer-events-none">{zones.map((n) => { const i = names.ring.get(n.i); if (i == null) return null; const p = px(n.at), u = Math.max(18, 700 * k); return <text key={`${n.i}|${i}`} className={names.was.ring.get(n.i) === i ? undefined : 'map-name'} x={p.x + RING[i][0] * u} y={p.y + RING[i][1] * u + 4.5} fontSize={12.5} fill={C.lead} {...line}>{n.name}</text>; })}</g>
       {mk.map((p) => { const r = p.on ? 6.5 : grow(k, 0.045, 0.12, 3, 5); return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={grow(k, 0.03, 0.055, 7, 12)} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{txt(`market${p.m.id}`, 7, '#3c6373', 11)}</>); })}
       {[...spots].sort((a, b) => Number(picked === `branch${a.b.id}`) - Number(picked === `branch${b.b.id}`)).map((p) => { const s = statusOf.get(p.b.id) || 'none', tone = coverOf(p.c, rest);
-        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text>{picked !== `branch${p.b.id}` && txt(`branch${p.b.id}`, R, '#2b3a4a', 11)}</>); })}
+        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text>{picked !== `branch${p.b.id}` && below(`branch${p.b.id}`)}</>); })}
       {bo.map((p) => mark({ kind: 'booth', id: String(p.m.id) }, `Booth ${p.m.name}`, p.x, p.y, <><circle r={14} fill="transparent" /><rect x={-6.5} y={-6.5} width={13} height={13} rx={2} transform="rotate(45)" fill={C.booth} stroke="#fff" strokeWidth={2} />{txt(`booth${p.m.id}`, 10, '#5d478f')}</>))}
     </>
   );
