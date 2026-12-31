@@ -467,9 +467,10 @@ button strong,
   letter-spacing: inherit;
 }
 
-/* Unified Clean Click Press (1.5% crisp depression, never overwrites color transitions) */
+/* Unified Clean Click Press (1.5% crisp depression, never overwrites color transitions). Not for a marker drawn in an SVG (g):
+   its place is its transform, so it would jump away under the pointer and the click would miss it. */
 button:active:not(:disabled),
-[role="button"]:active:not(:disabled),
+[role="button"]:active:not(:disabled):not(g),
 .btn:active:not(:disabled),
 .tactile-btn:active:not(:disabled),
 .interactive-tab-btn:active,

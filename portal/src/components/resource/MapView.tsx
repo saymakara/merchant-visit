@@ -193,23 +193,28 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
   // the clicked branch: its area stays clear with a clean edge and a soft shadow, the rest of the map fades
   const chosen = pick?.kind === 'branch' && !edit && !place ? branches.find((x) => x.b.id === pick.id) : undefined;
-  const own = chosen && layers.zones ? saved.filter((a) => a.branch_id === chosen.b.id).map(pathOf).join('') : '';
-  const ownPts = own ? saved.filter((a) => a.branch_id === chosen!.b.id).flatMap((a) => a.rings[0]) : [], ownBox = ownPts.length ? [Math.min(...ownPts.map((p) => p[0])), Math.min(...ownPts.map((p) => p[1])), Math.max(...ownPts.map((p) => p[0])), Math.max(...ownPts.map((p) => p[1]))] : undefined;
+  // a clicked market or booth: the same, with the territory it stands in
+  const stands = pick && pick.kind !== 'branch' && !edit && !place ? placeOf(pick) : null, owner = chosen?.b.id || (stands && areaAt(only ? myAreas : saved, stands[0], stands[1])?.branch_id) || '';
+  const ownAreas = owner && layers.zones ? saved.filter((a) => a.branch_id === owner) : [], own = ownAreas.map(pathOf).join('');
+  const ownPts = chosen ? ownAreas.flatMap((a) => a.rings[0]) : [], ownBox = ownPts.length ? [Math.min(...ownPts.map((p) => p[0])), Math.min(...ownPts.map((p) => p[1])), Math.max(...ownPts.map((p) => p[0])), Math.max(...ownPts.map((p) => p[1]))] : undefined;
   const lift = (d: MapDraw) => {
-    if (!chosen) return null;
-    const t = tintOf(chosen.b.id), tone = coverOf(chosen.c, !!restDay(day)), c = layers.branches && drawn(branches, d.view.k).find((x) => x.b.id === chosen.b.id), R = pickedR(d.view.k), rest = `M0 0H${d.w}V${d.h}H0Z`;
+    if (!chosen && !stands) return null;
+    const t = tintOf(owner), c = chosen && layers.branches && drawn(branches, d.view.k).find((x) => x.b.id === chosen.b.id), tone = chosen && coverOf(chosen.c, !!restDay(day)), R = pickedR(d.view.k), rest = `M0 0H${d.w}V${d.h}H0Z`;
     return (
       <g className="pointer-events-none">
-        {own && <g key={chosen.b.id} className="map-fade" data-own-area="">
+        {own && <g key={owner} className="map-fade" data-own-area="">
           <clipPath id="map-outside"><path transform={d.transform} d={`M-1e7-1e7H1e7V1e7H-1e7Z${own}`} clipRule="evenodd" /></clipPath>
           <g clipPath="url(#map-outside)"><path d={rest} fill="#f1f5f9" fillOpacity={0.6} />
             {[[22, 0.045], [15, 0.055], [9, 0.07], [5, 0.09]].map(([w, o]) => <path key={w} transform={`translate(0 5) ${d.transform}`} d={own} fill="none" stroke="#0f2a3d" strokeOpacity={o} strokeWidth={w} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}</g>
           <path transform={d.transform} d={own} fillRule="evenodd" fill={t.area} fillOpacity={0.16} />
           <path transform={d.transform} d={own} fill="none" stroke={t.dot} strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </g>}
-        {c && <g transform={`translate(${d.X(0) + c.x} ${d.Y(0) + c.y})`}><g key={chosen.b.id} className="map-grow" data-picked="">
+        {c && chosen && tone && <g transform={`translate(${d.X(0) + c.x} ${d.Y(0) + c.y})`}><g key={chosen.b.id} className="map-grow" data-picked="">
           <circle cy={4} r={R + 4} fill="#0f2a3d" opacity={0.1} /><circle cy={2} r={R + 3} fill="#0f2a3d" opacity={0.14} />
           <circle r={R} fill={tone.bg} stroke="#fff" strokeWidth={3} /><text y={R * 0.36} textAnchor="middle" fontSize={R} fontWeight={700} fill={tone.ink}>{restDay(day) ? chosen.c.total : chosen.c.here}</text>
+        </g></g>}
+        {stands && pick && <g transform={`translate(${d.X(stands[0])} ${d.Y(stands[1])})`}><g key={`${pick.kind}${pick.id}`} className="map-grow" data-picked="">
+          {[[4, 14, 0.1], [2, 13, 0.14], [0, 11, 0]].map(([y, r, o]) => <rect key={y} x={-r} y={-r} width={r * 2} height={r * 2} rx={pick.kind === 'market' ? r / 2.4 : 3} transform={`translate(0 ${y})${pick.kind === 'booth' ? ' rotate(45)' : ''}`} fill={o ? '#0f2a3d' : C[pick.kind as 'market' | 'booth']} opacity={o || 1} stroke={o ? undefined : '#fff'} strokeWidth={o ? undefined : 3} />)}
         </g></g>}
       </g>
     );
@@ -428,10 +433,12 @@ const Places = React.memo<{
   return (
     <>
       <g className="pointer-events-none">{zones.map((n) => { const i = names.ring.get(n.i); if (i == null) return null; const p = px(n.at), u = Math.max(18, 700 * k); return <text key={`${n.i}|${i}`} className={names.was.ring.get(n.i) === i ? undefined : 'map-name'} x={p.x + RING[i][0] * u} y={p.y + RING[i][1] * u + 4.5} fontSize={12.5} fill={C.lead} {...line}>{n.name}</text>; })}</g>
-      {mk.map((p) => { const r = p.on ? 6.5 : grow(k, 0.045, 0.12, 3, 5); return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={grow(k, 0.03, 0.055, 7, 12)} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{txt(`market${p.m.id}`, 7, '#3c6373', 11)}</>); })}
+      {/* the names of the branches are below the markets, so a name never hides a market or takes its click */}
+      {spots.map((p) => picked !== `branch${p.b.id}` && <g key={p.b.id} transform={`translate(${p.x} ${p.y})`} data-names-of={p.b.id} aria-hidden className={still ? 'pointer-events-none' : 'cursor-pointer'} onClick={(e) => { e.stopPropagation(); onPick({ kind: 'branch', id: p.b.id }); }}>{below(`branch${p.b.id}`)}</g>)}
+      {mk.map((p) => { const r = p.on ? 6.5 : grow(k, 0.045, 0.12, 3, 5); return mark({ kind: 'market', id: String(p.m.id) }, `Market ${p.m.name}`, p.x, p.y, <><circle r={grow(k, 0.03, 0.055, 7, 12)} fill="transparent" /><rect x={-r} y={-r} width={r * 2} height={r * 2} rx={r / 2.4} fill={C.market} stroke="#fff" strokeWidth={p.on ? 2 : 1.2} />{picked !== `market${p.m.id}` && txt(`market${p.m.id}`, 7, '#3c6373', 11)}</>); })}
       {[...spots].sort((a, b) => Number(picked === `branch${a.b.id}`) - Number(picked === `branch${b.b.id}`)).map((p) => { const s = statusOf.get(p.b.id) || 'none', tone = coverOf(p.c, rest);
-        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text>{picked !== `branch${p.b.id}` && below(`branch${p.b.id}`)}</>); })}
-      {bo.map((p) => mark({ kind: 'booth', id: String(p.m.id) }, `Booth ${p.m.name}`, p.x, p.y, <><circle r={14} fill="transparent" /><rect x={-6.5} y={-6.5} width={13} height={13} rx={2} transform="rotate(45)" fill={C.booth} stroke="#fff" strokeWidth={2} />{txt(`booth${p.m.id}`, 10, '#5d478f')}</>))}
+        return mark({ kind: 'branch', id: p.b.id }, `Branch ${branchLabel(p.b.name, p.b.id)}, ${STATUS[s].label}, ${p.c.here} of ${p.c.total} staff at the branch`, p.x, p.y, <><circle className={`ring ${picked === `branch${p.b.id}` ? '' : 'opacity-0'}`} r={R + 5} fill="none" stroke={tone.ink} strokeWidth={3} strokeOpacity={0.35} /><circle r={R + 1.6} fill="#0f2a3d" fillOpacity={0.28} /><circle r={R} data-cover={tone.label} fill={tone.bg} stroke="#fff" strokeWidth={grow(k, 0.012, 0.03, 1.4, 2)} /><text y={R * 0.36} textAnchor="middle" fontSize={8.5 + (R - 7) * 0.7} fontWeight={700} fill={tone.ink}>{rest ? p.c.total : p.c.here}</text></>); })}
+      {bo.map((p) => mark({ kind: 'booth', id: String(p.m.id) }, `Booth ${p.m.name}`, p.x, p.y, <><circle r={14} fill="transparent" /><rect x={-6.5} y={-6.5} width={13} height={13} rx={2} transform="rotate(45)" fill={C.booth} stroke="#fff" strokeWidth={2} />{picked !== `booth${p.m.id}` && txt(`booth${p.m.id}`, 10, '#5d478f')}</>))}
     </>
   );
 });
@@ -485,7 +492,7 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; kpi?: BranchKpi; kpi
     const read = () => setSize((s) => (s && s.w === el.offsetWidth && s.h === el.scrollHeight ? s : { w: el.offsetWidth, h: el.scrollHeight }));
     read(); const o = new ResizeObserver(read); o.observe(el); [...el.children].forEach((c) => o.observe(c)); return () => o.disconnect();
   }, [pick.kind, pick.id, day, open]);
-  const gap = b ? 32 : 20, side = useRef(''), spot = boxSpot(at, size, gap, side.current), fitted = useRef(0);
+  const gap = b ? 32 : 26, side = useRef(''), spot = boxSpot(at, size, gap, side.current), fitted = useRef(0);
   useEffect(() => { if (size && at) side.current = spot.side; });
   useEffect(() => {                                               // when it opens or its details make it taller: else the map is moved by hand only
     if (!size || !at || size.h <= fitted.current) return; fitted.current = size.h;
@@ -505,10 +512,10 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; kpi?: BranchKpi; kpi
         <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full text-slate-600 cursor-pointer group" aria-label="Close" onClick={onClose}><span className="w-6 h-6 grid place-items-center rounded-full bg-slate-900/[0.07] group-hover:bg-slate-900/[0.12] transition-colors"><X className="w-3.5 h-3.5" /></span></button></div>
       {b && kpi && <p className="flex items-center justify-between gap-3 text-[13px] text-slate-600" title={`${Math.round(kpi.points).toLocaleString('en-US')} of ${kpi.target.toLocaleString('en-US')} points`}><span>KPI {kpiMonth}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${LEVEL_CLS[kpi.rating] || ''}`}>{kpi.rating} {Math.round(kpi.pct)}%</span></p>}
       {b ? <StaffList roster={roster} groups={tasks} />
-        : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-600 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
-      {row && open && <PlaceDetail kind={pick.kind as PlaceKind} id={pick.id} day={day} />}
+        : going.length ? <ul className="flex flex-col text-[13px] leading-5 divide-y divide-slate-900/[0.06]">{going.map((t) => <li key={t.s.id} className="flex items-baseline justify-between gap-3 py-1"><span className="min-w-0 text-slate-800">{t.s.name}</span><span className="max-w-[52%] shrink-0 text-right text-xs leading-5 text-slate-600">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
+      {row && <PlaceDetail kind={pick.kind as PlaceKind} id={pick.id} day={day} all={open} />}
       <div className="flex gap-2 pt-0.5">
-        {row && <button type="button" aria-expanded={open} className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'Details'}</button>}
+        {row && <button type="button" aria-expanded={open} className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => setOpen(!open)}>{open ? 'Less details' : 'More details'}</button>}
         {lat != null && lng != null && <a className={`${l} bg-slate-900/[0.06] text-[#23618b] hover:bg-slate-900/10`} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps</a>}
       </div>
       {row && open && canEdit && <button type="button" className="h-8 -my-1 text-[13px] font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
