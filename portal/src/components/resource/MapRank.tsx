@@ -1,4 +1,4 @@
-/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, light to dark on the map and ranked beside it. */
+/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, light blue to light green on the map and ranked beside it. */
 import React, { useState } from 'react';
 import type { KpiPointRule } from '../../services/kpiService';
 import { isTeamLeadTaskCode } from '../../services/kpiService';
@@ -6,8 +6,8 @@ import { accumulateRawCounts, buildSubCategoryItems, emptyRawCounts, getTaskMetr
 import type { BranchKpi } from './branchKpi';
 import { Seg, muted } from './rmUi';
 
-/** one blue, light (few) to dark (many) */
-const RAMP = [[214, 231, 244], [95, 164, 214], [18, 68, 108]];
+/** light blue (few) to light green (many) */
+const RAMP = [[205, 227, 247], [158, 216, 214], [104, 203, 146]];
 /** the colour of n, where max is the branch with the most */
 export const shade = (n: number, max: number): string => {
   const t = Math.min(1, Math.max(0, max ? n / max : 0)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(t));
@@ -37,7 +37,7 @@ export const ItemRank: React.FC<{ title: string; month: string; branches: RankRo
       <ol className="flex flex-col max-h-[340px] overflow-y-auto custom-scrollbar -mx-2" aria-label={`${title}, highest first`}>{rows.map((r) => (
         <li key={r.id}><button type="button" className="w-full text-left rounded-lg px-2 py-1.5 hover:bg-slate-50 cursor-pointer" onClick={() => (lead ? onLead : onBranch)(r.id)}>
           <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate text-slate-800">{r.name}</span><span className="shrink-0 font-semibold tabular-nums text-slate-800">{num(r.count)}</span></span>
-          <span className="mt-1 block h-1.5 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(r.count / top) * 100}%`, background: lead ? '#5fa4d6' : shade(r.count, max) }} /></span>
+          <span className="mt-1 block h-1.5 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(r.count / top) * 100}%`, background: shade(r.count, lead ? top : max) }} /></span>
           <span className={`mt-1 block text-xs ${muted}`}>{r.parts} {lead ? (r.parts === 1 ? 'branch' : 'branches') : 'staff'}, average {num(r.count / Math.max(1, r.parts))}</span>
         </button></li>))}</ol>
     </div>

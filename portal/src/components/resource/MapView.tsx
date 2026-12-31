@@ -88,7 +88,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const statusOf = useMemo(() => new Map((loads || []).map((x) => [x.id, x.status])), [loads]);
   // what the colour of the areas says: the workload, or the KPI level
   const [paintBy, setPaintRaw] = useState(keptPaint), setPaint = (v: typeof paintBy) => { keptPaint = v; setPaintRaw(v); };
-  // one KPI item: how many each branch did, light to dark. The scale is of all branches, so a colour stays when the filters change.
+  // one KPI item: how many each branch did, light blue to light green. The scale is of all branches, so a colour stays when the filters change.
   const [item, setItemRaw] = useState(keptItem), setItem = (v: string) => { keptItem = v; setItemRaw(v); };
   const onMapIds = useMemo(() => roster.branches.filter((b) => b.lat != null && b.id !== 'OP_HALL').map((b) => b.id), [roster]);
   const items = useMemo(() => (kpi ? itemsOf(kpi, rules, onMapIds) : []), [kpi, rules, onMapIds]);
