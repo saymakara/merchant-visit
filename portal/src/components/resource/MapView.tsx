@@ -10,6 +10,7 @@ import { addDaysYmd } from '../../utils/time';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { MapCanvas, type MapDraw, type MapHandle } from './MapCanvas';
 import { MoveForm, PlacePanel, type MoveDraft, type PlaceDraft, type PlaceKind } from './MapForms';
+import { PlaceDetail } from './PlaceDetail';
 import { Empty, STATUS, Seg, StatusTag, card, muted } from './rmUi';
 
 type Layer = 'zones' | 'branches' | 'markets' | 'booths';
@@ -24,13 +25,13 @@ const gmap = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat}
 let keptData: RmMapData | null = null, keptLayers: Record<Layer, boolean> = { zones: true, branches: true, markets: true, booths: true }, keptStyle: 'streets' | 'plain' = 'streets';
 
 type Trip = { s: RmStaff; from: string; kind: 'booth' | 'market' | 'help'; to: string; name: string; hours: string; move?: RmMove };
-/** Who is away from their own branch on this day, and where. */
-function tripsOf(roster: Roster, day: string): Trip[] {
-  const out: Trip[] = [];
+/** Who is away from their own branch on this day, and where. A shift has the number of its schedule line, and a market on the map its own number: they meet by the name. */
+function tripsOf(roster: Roster, day: string, markets: RmMapMarket[] = []): Trip[] {
+  const out: Trip[] = [], ids = new Map(markets.map((m) => [m.name, m.id]));
   roster.page.staff.forEach((s) => {
     if (!s.branch_id || roster.awayOf(s.id, day)?.part === 'FULL') return;
     const l = roster.shiftOf(s.id, day), m = roster.moveOf(s.id, day);
-    if (l && (l.kind === 'booth' || l.kind === 'market')) out.push({ s, from: roster.branchOn(s, day), kind: l.kind, to: `${l.kind}|${l.id || l.name}`, name: l.name, hours: l.hours });
+    if (l && (l.kind === 'booth' || l.kind === 'market')) out.push({ s, from: roster.branchOn(s, day), kind: l.kind, to: `${l.kind}|${(l.kind === 'market' ? ids.get(l.name) : l.id) || l.name}`, name: l.name, hours: l.hours });
     if (m) out.push({ s, from: s.branch_id, kind: 'help', to: m.to_branch, name: roster.branchById.get(m.to_branch)?.name || m.to_branch, hours: '', move: m });
   });
   return out;
@@ -78,7 +79,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const home = useMemo(() => { const p = saved.flatMap((a) => a.rings[0]); return p.length ? { x0: Math.min(...p.map((q) => q[0])), y0: Math.min(...p.map((q) => q[1])), x1: Math.max(...p.map((q) => q[0])), y1: Math.max(...p.map((q) => q[1])) } : undefined; }, [saved]);
 
   // the day
-  const trips = useMemo(() => tripsOf(roster, day), [roster, day]);
+  const trips = useMemo(() => tripsOf(roster, day, data?.markets), [roster, day, data]);
   const week = useMemo(() => { const m = monday(day); return Array.from({ length: 7 }, (_, i) => { const d = addDaysYmd(m, i); return { d, n: tripsOf(roster, d).length, rest: restDay(d) }; }); }, [roster, day]);
   const branches = useMemo(() => roster.branches.filter((b) => b.lat != null && b.lng != null && b.id !== 'OP_HALL').map((b) => { const [x, y] = toUnits(b.lat!, b.lng!); return { b, x, y, c: roster.cover(b.id, day) }; }), [roster, day]);
   const lined = useMemo(() => new Set(page.lines.filter((l) => l.start <= day && l.end >= day).map((l) => `${l.kind}|${l.id}`)), [page.lines, day]);
@@ -399,16 +400,16 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day:
   const b = pick.kind === 'branch' ? roster.branchById.get(pick.id) : null, row = pick.kind === 'market' ? data.markets.find((m) => String(m.id) === pick.id) : pick.kind === 'booth' ? data.booths.find((m) => String(m.id) === pick.id) : null;
   const tasks = useMemo(() => (b ? tasksOn(roster, [b.id], day) : []), [roster, b, day]);
   // the box stands above its marker, below it when there is no room, else beside it, and moves with the map
-  const box = useRef<HTMLDivElement>(null), [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     const read = () => setSize((s) => (s && s.w === el.offsetWidth && s.h === el.scrollHeight ? s : { w: el.offsetWidth, h: el.scrollHeight }));
     read(); const o = new ResizeObserver(read); o.observe(el); [...el.children].forEach((c) => o.observe(c)); return () => o.disconnect();
-  }, [pick.kind, pick.id, day]);
-  const gap = b ? 32 : 20, side = useRef(''), spot = boxSpot(at, size, gap, side.current), fitted = useRef(false);
+  }, [pick.kind, pick.id, day, open]);
+  const gap = b ? 32 : 20, side = useRef(''), spot = boxSpot(at, size, gap, side.current), fitted = useRef(0);
   useEffect(() => { if (size && at) side.current = spot.side; });
-  useEffect(() => {                                               // once, when it opens: later the map is moved by hand only
-    if (!size || !at || fitted.current) return; fitted.current = true;
+  useEffect(() => {                                               // when it opens or its details make it taller: else the map is moved by hand only
+    if (!size || !at || size.h <= fitted.current) return; fitted.current = size.h;
     if ((spot.side === 'above' || spot.side === 'below') && size.h > spot.max) onRoom(Math.min(size.h + gap + 8, at.h - 24) - at.y);
   });
   if (!b && !row) return null;
@@ -424,11 +425,13 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day:
         <p className="text-xs text-slate-500">{b ? (lead(b.id) ? `Zone-Lead ${lead(b.id)}` : 'No Zone-Lead') : bo ? `Booth, ${rangeLong(bo.start, bo.end)}${bo.hours ? `, ${bo.hours}` : ''}` : `Market${mk?.branch_id ? `, ${branchLabel(roster.branchById.get(mk.branch_id)?.name || mk.branch_id, mk.branch_id)}` : ''}`}</p></div>
         <button type="button" className="w-8 h-8 -mt-1 -mr-1.5 shrink-0 grid place-items-center rounded-full text-slate-600 cursor-pointer group" aria-label="Close" onClick={onClose}><span className="w-6 h-6 grid place-items-center rounded-full bg-slate-900/[0.07] group-hover:bg-slate-900/[0.12] transition-colors"><X className="w-3.5 h-3.5" /></span></button></div>
       {b ? <StaffList roster={roster} groups={tasks} />
-        : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-500 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
+        : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-600 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
+      {row && open && <PlaceDetail kind={pick.kind as PlaceKind} id={pick.id} day={day} />}
       <div className="flex gap-2 pt-0.5">
+        {row && <button type="button" aria-expanded={open} className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'Details'}</button>}
         {lat != null && lng != null && <a className={`${l} bg-slate-900/[0.06] text-[#23618b] hover:bg-slate-900/10`} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps</a>}
-        {row && canEdit && <button type="button" className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
       </div>
+      {row && open && canEdit && <button type="button" className="h-8 -my-1 text-[13px] font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
     </div>
     {tail && <i aria-hidden data-tail="" className="map-pop absolute z-10 bg-white/90 pointer-events-none" style={tail} />}
     </>
