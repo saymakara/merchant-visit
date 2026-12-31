@@ -240,7 +240,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           </div>
           <MapCanvas ref={map} streets={style === 'streets'} districts={!layers.zones && !edit} home={home} label="Map of Phnom Penh. Arrow keys move it, plus and minus zoom." cursor={place ? 'crosshair' : undefined} onClick={onMap} className={full ? 'flex-1 min-h-0' : 'h-[58vh] min-h-[380px] xl:h-[720px] xl:max-h-[calc(100vh-150px)]'}>
             {(d) => <>{paint(d)}{((place && !place.at) || (edit && !edit.sel)) && <p className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 text-xs font-medium text-slate-700 pointer-events-none">{place ? 'Click the map to set the location' : 'Click a branch territory'}</p>}{pick && free && <PickCard key={`${pick.kind}${pick.id}`} pick={pick} at={(() => { const q = pick.kind === 'branch' ? null : placeOf(pick), c = pick.kind === 'branch' && drawn(branches, d.view.k).find((x) => x.b.id === pick.id); return c ? { x: d.X(0) + c.x, y: d.Y(0) + c.y, w: d.w, h: d.h, area: ownBox && [d.X(ownBox[0]), d.Y(ownBox[3]), d.X(ownBox[2]), d.Y(ownBox[1])] as Box } : q && { x: d.X(q[0]), y: d.Y(q[1]), w: d.w, h: d.h }; })()} status={pick.kind === 'branch' ? statusOf.get(pick.id) : undefined} roster={roster} day={day} data={data} trips={trips} lead={(id) => { const i = leadOf.get(id); return i == null ? '' : leads[i].name; }} canEdit={canEdit} onClose={() => setPick(null)}
-              onRoom={(px) => map.current?.down(px)} onMove={(to) => setMove({ to, day })} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
+              onRoom={(px) => map.current?.down(px)} onFix={(kind, row) => { setPick(null); setPlace({ fix: { kind, row }, at: row.lat == null ? null : (toUnits(row.lat, row.lng!).map(Math.round) as Pt) }); }} />}</>}
           </MapCanvas>
           <div className={`px-4 py-2.5 text-xs ${muted} border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-1.5`}>
             {edit ? 'Drag a point, drag a small dot to add a point, or drag inside the zone to move all of it.' : (
@@ -395,7 +395,7 @@ const StaffList: React.FC<{ roster: Roster; groups: TaskGroup[] }> = ({ roster, 
   );
 };
 
-const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number; area?: Box } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onMove: (to: string) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onMove, onFix }) => {
+const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day: string; data: RmMapData; trips: Trip[]; lead: (branchId: string) => string; /** the marker on the screen, and the size of the map */ at: { x: number; y: number; w: number; h: number; area?: Box } | null; canEdit: boolean; onClose: () => void; /** the map has to move down by px, so the whole box fits */ onRoom: (px: number) => void; onFix: (kind: PlaceKind, row: RmMapMarket | RmMapBooth) => void }> = ({ pick, status, roster, day, data, trips, lead, at, canEdit, onClose, onRoom, onFix }) => {
   const b = pick.kind === 'branch' ? roster.branchById.get(pick.id) : null, row = pick.kind === 'market' ? data.markets.find((m) => String(m.id) === pick.id) : pick.kind === 'booth' ? data.booths.find((m) => String(m.id) === pick.id) : null;
   const tasks = useMemo(() => (b ? tasksOn(roster, [b.id], day) : []), [roster, b, day]);
   // the box stands above its marker, below it when there is no room, else beside it, and moves with the map
@@ -427,7 +427,6 @@ const PickCard: React.FC<{ pick: Pick; status?: LoadStatus; roster: Roster; day:
         : going.length ? <ul className="text-[13px] flex flex-col gap-1">{going.map((t) => <li key={t.s.id} className="flex justify-between gap-3"><span className="text-slate-800">{t.s.name}</span><span className="text-slate-500 text-right">{branchShort(roster.branchById.get(t.from)?.name || '')}</span></li>)}</ul> : <p className="text-[13px] text-slate-500">No staff planned on this day.</p>}
       <div className="flex gap-2 pt-0.5">
         {lat != null && lng != null && <a className={`${l} bg-slate-900/[0.06] text-[#23618b] hover:bg-slate-900/10`} href={row?.link && /^https:\/\//.test(row.link) ? row.link : gmap(lat, lng)} target="_blank" rel="noreferrer">Google Maps</a>}
-        {b && canEdit && <button type="button" className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => onMove(b.id)}>Send staff here</button>}
         {row && canEdit && <button type="button" className={`${l} bg-[#23618b] text-white hover:bg-[#1d5277]`} onClick={() => onFix(pick.kind as PlaceKind, row)}>Change location</button>}
       </div>
     </div>

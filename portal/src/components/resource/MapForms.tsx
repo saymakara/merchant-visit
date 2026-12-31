@@ -12,10 +12,10 @@ import { Seg, StaffPicker, field, label } from './rmUi';
 
 const warnCls = 'rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm';
 
-export interface MoveDraft { row?: RmMove; to?: string; day?: string }
+export interface MoveDraft { row?: RmMove; day?: string }
 export const MoveForm: React.FC<{ roster: Roster; draft: MoveDraft; onClose: () => void; onSaved: (text: string) => void }> = ({ roster, draft, onClose, onSaved }) => {
   const { row } = draft, first = row?.start || draft.day || roster.page.today;
-  const [ids, setIds] = useState<string[]>(row ? [row.staff_id] : []), [to, setTo] = useState(row?.to_branch || draft.to || '');
+  const [ids, setIds] = useState<string[]>(row ? [row.staff_id] : []), [to, setTo] = useState(row?.to_branch || '');
   const [start, setStart] = useState(first), [end, setEnd] = useState(row?.end || first), [note, setNote] = useState(row?.note || '');
   const [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [error, setError] = useState('');
   const run = async (job: () => Promise<string>) => { setBusy(true); setError(''); try { onSaved(await job()); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); setAsking(false); } };
