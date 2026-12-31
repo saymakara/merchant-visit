@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decode, toLatLng, toUnits } from '../../src/utils/streetMap';
 import { addPoint, areaAt, crosses, dropPoint, inArea, movePoints, outline, sizeOf, sound, type Area, type Pt } from '../../src/utils/zoneShapes';
-import { Roster } from '../../src/utils/resourcePlan';
+import { Roster, tasksOn } from '../../src/utils/resourcePlan';
 import type { RmPage } from '../../src/services/resourceService';
 
 // two territories side by side (they share the side x = 1000), and a hole with a mall in the first
@@ -38,4 +38,13 @@ const r = new Roster(page), on = (b: string, d: string) => r.cover(b, d);
 assert.deepEqual([on('1', '2026-12-29').here, on('2', '2026-12-29').here], [2, 1]); assert.deepEqual([on('1', '2026-12-30').here, on('1', '2026-12-30').short, on('2', '2026-12-30').here], [1, true, 2]);
 assert.equal(r.branchOn(staff[0], '2026-12-31'), '2'); assert.equal(r.branchOn(staff[0], '2027-01-01'), '1'); assert.equal(r.teamOn('2', '2026-12-30').length, 2);
 assert.equal(new Roster({ ...page, moves: undefined }).cover('1', '2026-12-30').here, 2, 'before SQL 93 nothing changes');
+// who is on each task: each person once, own branch or helping
+const busy = new Roster({ ...page, staff: [...staff, { id: 'd', name: 'd', branch_id: '1', supervisor: null, no_user: false }, { id: 'e', name: 'e', branch_id: '1', supervisor: null, no_user: false }],
+  leave: [{ id: 1, staff_id: 'b', kind: 'SICK', part: 'AM', start: '2026-12-30', end: '2026-12-30', time: null }, { id: 2, staff_id: 'c', kind: 'LATE', part: 'FULL', start: '2026-12-30', end: '2026-12-30', time: '09:30:00' }],
+  lines: [{ kind: 'market', id: 7, name: 'Old Market', start: '2026-12-30', end: '2026-12-30', hours: '08:00', place: '', staff_ids: ['d', 'b'] }] } as unknown as RmPage);
+const say = (ids: string[], d = '2026-12-30') => tasksOn(busy, ids, d).map((g) => `${g.label}|${g.name}|${g.people.map((x) => x.s.id + (x.note && `(${x.note})`)).join()}`);
+assert.deepEqual(say(['1']), ['Market|Old Market|d', 'At the branch||e', 'Helping another branch||a', 'Sick Leave||b(Morning)']);
+assert.deepEqual(say(['2']), ['At the branch||a(Helps from One),c(Late 09:30)']);
+assert.deepEqual(say(['1', '2']), ['Market|Old Market|d', 'At the branch||a(Helps from One),c(Late 09:30),e', 'Sick Leave||b(Morning)']);
+assert.deepEqual(say(['2'], '2027-01-02'), ['No task on this day||c']); assert.deepEqual(say(['9']), []);
 const _p: Pt = [0, 0]; void _p; console.log('resource_map: ok');

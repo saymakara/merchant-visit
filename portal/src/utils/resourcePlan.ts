@@ -131,6 +131,27 @@ export class Roster {
   shiftDays(sid: string, from: string, to: string): number { return daysBetween(from, to).filter((d) => this.shiftOf(sid, d)).length; }
 }
 
+/** One task of a day with its people. branch: where the person works on that day; note: half day, late, or the branch they help. */
+export interface TaskGroup { key: string; kind: 'here' | 'help' | DutyKind; label: string; name: string; hours: string; people: Array<{ s: RmStaff; branch: string; note: string }> }
+/** Everyone of these branches on one day, each person once, under what they do: the duties first, then at the branch, then leave. */
+export function tasksOn(r: Roster, branchIds: string[], day: string): TaskGroup[] {
+  const ids = new Set(branchIds), out = new Map<string, TaskGroup>(), rest = !!restDay(day), short = (id: string) => branchShort(r.branchById.get(id)?.name || id);
+  r.page.staff.forEach((s) => {
+    const branch = r.branchOn(s, day), own = !!s.branch_id && ids.has(s.branch_id); if (!own && !ids.has(branch)) return;
+    const away = r.awayOf(s.id, day), l = r.shiftOf(s.id, day), notes = r.leaveOf(s.id, day).filter((x) => !isFullLeave(x)).map((x) => `${leaveLabel(x.kind)}${x.time ? ` ${x.time.slice(0, 5)}` : ''}`);
+    if (away && away.part !== 'FULL') notes.unshift(away.part === 'AM' ? 'Morning' : 'Afternoon');
+    if (branch !== s.branch_id && ids.has(branch)) notes.push(`Helps from ${short(s.branch_id || '')}`);
+    const g: Omit<TaskGroup, 'people'> = away ? { key: `leave|${away.kind}`, kind: 'leave', label: leaveLabel(away.kind), name: '', hours: '' }
+      : l ? { key: `${l.kind}|${l.id || l.name}`, kind: l.kind, label: dutyOf(l.kind).label, name: l.name === dutyOf(l.kind).label ? '' : l.name, hours: l.hours }
+      : !ids.has(branch) ? { key: 'help', kind: 'help', label: 'Helping another branch', name: '', hours: '' }
+      : { key: 'here', kind: 'here', label: rest ? 'No task on this day' : 'At the branch', name: '', hours: '' };
+    if (!out.has(g.key)) out.set(g.key, { ...g, people: [] });
+    out.get(g.key)!.people.push({ s, branch, note: notes.join(', ') });
+  });
+  const place = (g: TaskGroup) => (g.kind === 'here' ? 80 : g.kind === 'help' ? 90 : g.kind === 'leave' ? 99 : RANK[g.kind]);
+  return [...out.values()].sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label) || a.name.localeCompare(b.name));
+}
+
 /** Straight-line distance; null when a branch has no map location. */
 export function kmBetween(a?: RmBranch | null, b?: RmBranch | null): number | null {
   if (!a || !b || a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;
