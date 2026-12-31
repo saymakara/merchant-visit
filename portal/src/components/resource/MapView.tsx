@@ -9,7 +9,7 @@ import { addPoint, areaAt, areaFromDb, centre, dropPoint, inArea, movePoints, ou
 import { addDaysYmd } from '../../utils/time';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { KPI_LEVELS, useBranchKpi, type BranchKpi } from './branchKpi';
-import { ItemRank, NONE_SHADE, SHADES, countOf, itemsOf, num, shade } from './MapRank';
+import { ItemRank, SHADES, countOf, itemsOf, num, shade } from './MapRank';
 import { MapCanvas, type MapDraw, type MapHandle } from './MapCanvas';
 import { PlacePanel, type PlaceDraft, type PlaceKind } from './MapForms';
 import { PlaceDetail } from './PlaceDetail';
@@ -88,14 +88,14 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   const statusOf = useMemo(() => new Map((loads || []).map((x) => [x.id, x.status])), [loads]);
   // what the colour of the areas says: the workload, or the KPI level
   const [paintBy, setPaintRaw] = useState(keptPaint), setPaint = (v: typeof paintBy) => { keptPaint = v; setPaintRaw(v); };
-  // one KPI item: how many each branch did, light blue to light green. The scale is of all branches, so a colour stays when the filters change.
+  // one KPI item: how many each branch did, light grey to blue to green. The scale is of all branches, so a colour stays when the filters change.
   const [item, setItemRaw] = useState(keptItem), setItem = (v: string) => { keptItem = v; setItemRaw(v); };
   const onMapIds = useMemo(() => roster.branches.filter((b) => b.lat != null && b.id !== 'OP_HALL').map((b) => b.id), [roster]);
   const items = useMemo(() => (kpi ? itemsOf(kpi, rules, onMapIds) : []), [kpi, rules, onMapIds]);
   const itemName = items.find((x) => x.code === item)?.label || rules.get(item)?.subCategory || item;
   const counts = useMemo(() => (item && kpi ? new Map(onMapIds.map((id) => [id, countOf(kpi.get(id), item, rules)])) : null), [item, kpi, rules, onMapIds]), most = counts ? Math.max(0, ...counts.values()) : 0;
   const byKpi = paintBy === 'kpi' && !!kpi && !counts;
-  const tintOf = (branchId: string) => (counts ? { area: counts.get(branchId) ? shade(counts.get(branchId)!, most) : NONE_SHADE, dot: '#23618b' } : byKpi ? LEVEL_TINT[kpi!.get(branchId)?.rating || ''] || TINT.none : TINT[statusOf.get(branchId) || 'none']);
+  const tintOf = (branchId: string) => (counts ? { area: shade(counts.get(branchId) || 0, most), dot: '#23618b' } : byKpi ? LEVEL_TINT[kpi!.get(branchId)?.rating || ''] || TINT.none : TINT[statusOf.get(branchId) || 'none']);
   const zones = useMemo(() => {
     const by = new Map<number, Area[]>(); areas.forEach((a) => { const i = leadOf.get(a.branch_id) ?? -1; by.set(i, [...(by.get(i) || []), a]); });
     return [...by].map(([i, list]) => {
@@ -316,7 +316,7 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
             {edit ? 'Drag a point, drag a small dot to add a point, or drag inside the zone to move all of it.' : (
               <>
                 <span className="font-semibold text-slate-600">Area</span>
-                {counts ? <><span className="inline-flex items-center gap-2 text-slate-700">{itemName}<span>0</span><i className="w-28 h-3 rounded-full ring-1 ring-slate-900/10" style={{ background: SHADES }} /><span className="font-semibold">{num(most)}</span></span><span className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] ring-1 ring-slate-900/15" style={{ background: NONE_SHADE }} />None</span></>
+                {counts ? <><span className="inline-flex items-center gap-2 text-slate-700">{itemName}<span>0</span><i className="w-28 h-3 rounded-full ring-1 ring-slate-900/10" style={{ background: SHADES }} /><span className="font-semibold">{num(most)}</span></span></>
                   : byKpi ? KPI_LEVELS.map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${LEVEL_TINT[k].area}80`, borderColor: LEVEL_TINT[k].dot }} />{k}<span className="font-semibold">{levelCount.get(k)}</span></span>)
                   : (['busy', 'normal', 'free'] as const).map((k) => <span key={k} className="inline-flex items-center gap-2 text-slate-700"><i className="w-3.5 h-3.5 rounded-[4px] border-2" style={{ background: `${TINT[k].area}80`, borderColor: TINT[k].dot }} />{STATUS[k].label}{loads && <span className="font-semibold">{loads.filter((x) => x.status === k && mine(x.id)).length}</span>}</span>)}
                 <span className="font-semibold text-slate-600 sm:ml-3">Circle, staff at branch</span>

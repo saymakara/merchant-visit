@@ -1,4 +1,4 @@
-/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, light blue to light green on the map and ranked beside it. */
+/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, light grey to blue to green on the map and ranked beside it. */
 import React, { useState } from 'react';
 import type { KpiPointRule } from '../../services/kpiService';
 import { isTeamLeadTaskCode } from '../../services/kpiService';
@@ -6,14 +6,13 @@ import { accumulateRawCounts, buildSubCategoryItems, emptyRawCounts, getTaskMetr
 import type { BranchKpi } from './branchKpi';
 import { Seg, muted } from './rmUi';
 
-/** light blue (few) to light green (many) */
-const RAMP = [[205, 227, 247], [158, 216, 214], [104, 203, 146]];
+/** light grey (none) to light blue to light green (the most) */
+const RAMP = [[226, 230, 235], [160, 207, 242], [104, 203, 146]];
 /** the colour of n, where max is the branch with the most */
 export const shade = (n: number, max: number): string => {
   const t = Math.min(1, Math.max(0, max ? n / max : 0)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(t));
   return `rgb(${RAMP[i].map((c, j) => Math.round(c + (RAMP[i + 1][j] - c) * (t - i))).join(',')})`;
 };
-export const NONE_SHADE = '#e6eaef';
 export const SHADES = `linear-gradient(90deg,${RAMP.map((c) => `rgb(${c.join(',')})`).join(',')})`;
 export const num = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
