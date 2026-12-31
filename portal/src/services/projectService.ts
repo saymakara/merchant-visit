@@ -7,10 +7,10 @@ export interface Project {
   total: number; done: number; /** done after the deadline */ late: number; no_branch: number; no_staff: number; staff: number;
 }
 export interface ProjectBranch { id: string; name: string; total: number; done: number; no_staff: number; lead: string }
-export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; last: string | null }
+export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; last: string | null; /** not done in all projects that are not closed */ load: number }
 export interface ProjectPage {
   can_edit: boolean; today: string; project: Project; /** how the branches were found */ from: Partial<Record<'FILE' | 'MID' | 'MAP' | 'PLACE' | 'HAND' | 'NONE', number>>;
-  branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; field_staff: Array<{ id: string; name: string; branch_id: string }>;
+  branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; field_staff: Array<{ id: string; name: string; branch_id: string; load: number }>;
 }
 export interface ProjectTask {
   id: number; row: number | null; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; extra: Record<string, string>;

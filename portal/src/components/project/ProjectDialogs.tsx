@@ -2,7 +2,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { giveTasks, saveProject, shareProject, uploadMerchants, type Project, type ProjectPage } from '../../services/projectService';
-import { FILE_COLUMNS, WORKS, readMerchantRows, type MerchantFile } from '../../utils/projectFile';
+import { FILE_COLUMNS, WORKS, readMerchantRows, shareOut, type MerchantFile } from '../../utils/projectFile';
 import { branchLabel } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { addDaysYmd } from '../../utils/time';
@@ -103,7 +103,7 @@ export const UploadDialog: React.FC<{ project: Project; onClose: () => void; onS
 /** Shares every merchant that has a branch and no staff member. */
 export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onSaved: (text: string) => void }> = ({ page, onClose, onSaved }) => {
   const open = page.branches.filter((b) => b.no_staff > 0), total = open.reduce((a, b) => a + b.no_staff, 0), [step, setStep] = useState(-1), [error, setError] = useState('');
-  const team = (id: string) => page.field_staff.filter((s) => s.branch_id === id).length;
+  const team = (id: string) => page.field_staff.filter((s) => s.branch_id === id);
   const go = async () => {
     setStep(0); setError('');
     try { const r = await shareProject(page.project.id, open.map((b) => b.id), setStep); onSaved(`${merchants(r.shared)} shared${r.none.length ? `. No field staff at ${r.none.join(', ')}` : ''}`); }
@@ -114,11 +114,20 @@ export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onS
       <><button type="button" className={btnLight} disabled={step >= 0} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={step >= 0} onClick={() => void go()}><BusyLabel busy={step >= 0}>{step >= 0 ? `Branch ${Math.min(step + 1, open.length)} of ${open.length}` : 'Share evenly'}</BusyLabel></button></>
     )}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-slate-600">Each branch’s merchants are shared evenly among its field staff. Managers and Zone-Leads are not included. You can move merchants to someone else later.</p>
+        <p className="text-sm text-slate-600">Staff with fewer merchants in all projects get more, so the totals become as even as possible. Managers and Zone-Leads are not included. You can move merchants later.</p>
         {error && <Note>{error}</Note>}
-        <ul className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 max-h-[55vh] overflow-y-auto">
-          {open.map((b) => { const t = team(b.id); return <li key={b.id} className="flex justify-between gap-4 px-4 py-2.5 text-sm"><span className="text-slate-700">{branchLabel(b.name, b.id)}</span><span className={`font-figure text-right ${t ? 'text-slate-600' : 'text-[#8a5c0c]'}`}>{t ? `${merchants(b.no_staff)}, ${t} staff${b.no_staff > t ? `, about ${n(Math.round(b.no_staff / t))} each` : ''}` : `${merchants(b.no_staff)}, no field staff`}</span></li>; })}
-        </ul>
+        <table className="w-full text-sm rounded-2xl border border-slate-200 bg-white overflow-hidden border-separate border-spacing-0" aria-label="Merchants of each person, all projects">
+          <thead><tr className="text-slate-500"><th className="px-4 py-2.5 text-left font-medium">Not done, all projects</th><th className="px-2 py-2.5 w-16 text-center font-medium">Now</th><th className="px-2 py-2.5 w-20 text-center font-medium">After</th></tr></thead>
+          {open.map((b) => {
+            const t = team(b.id), after = shareOut(t.map((s) => ({ id: s.id, load: s.load })), b.no_staff);
+            return (
+              <tbody key={b.id}>
+                <tr className="bg-slate-50"><td colSpan={3} className="px-4 py-2 border-t border-slate-200"><span className="flex justify-between gap-4"><span className="font-semibold text-slate-700">{branchLabel(b.name, b.id)}</span><span className={`font-figure ${t.length ? 'text-slate-600' : 'text-[#8a5c0c]'}`}>{merchants(b.no_staff)}{t.length ? '' : ', no field staff'}</span></span></td></tr>
+                {t.map((s) => <tr key={s.id}><td className="px-4 py-2 border-t border-slate-100 text-slate-700">{s.name}</td><td className="px-2 py-2 border-t border-slate-100 text-center font-figure text-slate-500">{n(s.load)}</td><td className="px-2 py-2 border-t border-slate-100 text-center font-figure text-slate-800">{n(after.get(s.id) || 0)}</td></tr>)}
+              </tbody>
+            );
+          })}
+        </table>
       </div>
     </MaterialDialog>
   );
@@ -138,7 +147,7 @@ export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'st
       <div className="flex flex-col gap-4">
         <Seg id="pjgive" name="Move to" fill items={[{ id: 'staff', label: 'Staff member' }, { id: 'branch', label: 'Branch' }]} value={to} onChange={setTo} />
         {to === 'staff'
-          ? <label className={label}>Staff member<select className={field} value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => { const l = page.field_staff.filter((s) => s.branch_id === b.id); return l.length ? <optgroup key={b.id} label={branchLabel(names.get(b.id) || b.id, b.id)}>{l.map((s) => <option key={s.id} value={s.id}>{s.name}, {s.id}</option>)}</optgroup> : null; })}</select></label>
+          ? <label className={label}>Staff member<select className={field} value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => { const l = page.field_staff.filter((s) => s.branch_id === b.id); return l.length ? <optgroup key={b.id} label={branchLabel(names.get(b.id) || b.id, b.id)}>{l.map((s) => <option key={s.id} value={s.id}>{s.name}, {n(s.load)} not done</option>)}</optgroup> : null; })}</select></label>
           : <label className={label}>Branch<select className={field} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select><span className="font-normal text-slate-500">In another branch, the merchant needs a new staff member.</span></label>}
         <p className="text-xs text-slate-500">Merchants that are already done stay as they are.</p>
         {error && <Note>{error}</Note>}

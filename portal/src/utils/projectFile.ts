@@ -65,3 +65,10 @@ export function readMerchantRows(table: string[][]): MerchantFile {
   });
   return out;
 }
+
+/** What each person has after `count` more merchants, the person with the fewest first (ties by staff ID): the same rule as pj_share in the database. */
+export function shareOut(staff: Array<{ id: string; load: number }>, count: number): Map<string, number> {
+  const s = staff.map((x) => ({ ...x })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (s.length) for (let i = 0; i < count; i++) s.reduce((m, x) => (x.load < m.load ? x : m)).load++;
+  return new Map(s.map((x) => [x.id, x.load]));
+}
