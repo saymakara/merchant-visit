@@ -264,10 +264,13 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
   // the bar above the map: every control has the same height
   const pickBox = `${field} !w-auto min-w-0 max-w-[230px] h-9 items-center whitespace-nowrap overflow-hidden !rounded-full !py-0 cursor-pointer disabled:opacity-60 [&::picker-icon]:sticky [&::picker-icon]:-right-3 [&::picker-icon]:pl-1 [&::picker-icon]:pr-3 [&::picker-icon]:-mr-3 [&::picker-icon]:bg-inherit ${full ? '' : '@max-[594px]:!w-full @max-[594px]:max-w-none'}`;
   const act = 'h-9 shrink-0 inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50 cursor-pointer transition disabled:opacity-50 disabled:cursor-default';
-  const half = full ? '' : '@max-[594px]:col-span-2', last = `${half} @max-[594px]:order-4`, word = full ? '' : '@min-[594px]:@max-[700px]:hidden';   // a middle width shows the buttons as icons
+  const half = full ? '' : '@max-[594px]:col-span-2', last = `${half} @max-[594px]:order-4`, word = full ? '@min-[1300px]:@max-[1640px]:hidden' : '@min-[594px]:@max-[700px]:hidden @min-[820px]:@max-[1200px]:hidden';   // a middle width shows the buttons as icons
+  // one row where it fits (map 820 px, full screen 1300 px): filters, layers, then area colour and buttons at the right
+  const flat = full ? '@min-[1300px]:contents' : '@min-[820px]:contents', at2 = full ? '@min-[1300px]:order-2' : '@min-[820px]:order-2', at3 = full ? '@min-[1300px]:order-3' : '@min-[820px]:order-3', at4 = full ? '@min-[1300px]:order-4 @min-[1300px]:ml-0' : '@min-[820px]:order-4 @min-[820px]:ml-0', at5 = full ? '@min-[1300px]:order-5' : '@min-[820px]:order-5';
   const noItems = kpi ? !items.length && !item : noKpi;
   const line = 'flex items-center gap-2 min-w-0 max-xl:overflow-x-auto no-scrollbar';
-  const chip = (on: boolean) => `h-9 inline-flex items-center gap-2 rounded-full border px-3 @max-[700px]:px-2 text-xs sm:text-[13px] font-medium cursor-pointer transition whitespace-nowrap ${on ? 'bg-white border-slate-300 text-slate-800' : 'bg-slate-50 border-slate-200 text-slate-400'}`;
+  const tight = full ? '' : '@min-[820px]:@max-[1000px]:px-2', keep = full ? '' : '@min-[820px]:@max-[1000px]:shrink-[0.2]';   // the narrowest single row: less space, and the KPI item gives way first
+  const chip = (on: boolean) => `h-9 inline-flex items-center gap-2 rounded-full border px-3 @max-[700px]:px-2 ${tight} text-xs sm:text-[13px] font-medium cursor-pointer transition whitespace-nowrap ${on ? 'bg-white border-slate-300 text-slate-800' : 'bg-slate-50 border-slate-200 text-slate-400'}`;
   const icon = (l: Layer | 'moves', on = true) => { const c = on ? undefined : '#cbd5e1'; return l === 'zones' ? <i className="w-3 h-3 rounded-[4px] border-2" style={{ borderColor: c || C.lead }} /> : l === 'branches' ? <i className="w-3 h-3 rounded-full" style={{ background: c || COVER.some.bg }} /> : l === 'markets' ? <i className="w-2.5 h-2.5 rounded-[3px]" style={{ background: c || C.market }} /> : <i className="w-4 border-t-2 border-dashed" style={{ borderColor: c || C.move }} />; };
   const step = 'w-9 h-9 shrink-0 grid place-items-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 cursor-pointer disabled:opacity-40 disabled:cursor-default';
   const canEdit = data.can_edit, free = !edit && !place;
@@ -290,35 +293,35 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
 
       <div className={full ? 'flex-1 min-h-0 flex flex-col lg:flex-row' : 'grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start'}>
         <section ref={top} className={full ? 'flex-1 min-h-0 min-w-0 flex flex-col' : `${card} !rounded-2xl overflow-hidden`} aria-label="Map">
-          {/* two rows with the same edges: what is shown and what can be done, then the layers and the area colour. A phone gets an even grid. */}
+          {/* one row; a narrow map gets two rows with the same edges (what is shown and what can be done, then the layers and the area colour), a phone an even grid */}
           <div className="@container p-3 border-b border-slate-100">
-          <div className={`grid gap-2 items-center ${full ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-4 @min-[594px]:grid-cols-[minmax(0,1fr)_auto]'}`}>
-            <div className={full ? line : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
+          <div className={`grid gap-2 items-center ${full ? 'grid-cols-[minmax(0,1fr)_auto] @min-[1300px]:flex' : 'grid-cols-4 @min-[594px]:grid-cols-[minmax(0,1fr)_auto] @min-[820px]:flex @min-[820px]:@max-[1000px]:gap-1.5'}`}>
+            <div className={`${full ? line : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'} ${flat}`}>
               {full && <div className="flex items-center gap-1 mr-1 shrink-0" role="group" aria-label="Day">
               <button type="button" className={step} aria-label="Day before" disabled={day <= page.from} onClick={() => setDay(addDaysYmd(day, -1))}><ChevronLeft className="w-4 h-4" /></button>
               <span className="min-w-28 text-center text-sm font-semibold whitespace-nowrap" aria-live="polite">{dayLong(day)}</span>
               <button type="button" className={step} aria-label="Next day" disabled={day >= page.to} onClick={() => setDay(addDaysYmd(day, 1))}><ChevronRight className="w-4 h-4" /></button>
             </div>}
-              <div className={full ? 'flex items-center gap-2 max-xl:shrink-0 xl:min-w-0' : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
-                {leads.length > 0 && <LeadFilter className={full ? '' : '@max-[594px]:col-span-2 @max-[594px]:max-w-none @max-[594px]:justify-between'} leads={byName} ids={leadIds} disabled={!!edit} set={(ids) => filter(ids, level)} />}
-                <select className={`${pickBox} ${half}`} aria-label={`KPI result, ${kpiMonth}`} value={kpi ? level : ''} disabled={!!edit || !kpi} onChange={(e) => filter(leadIds, e.target.value)}>
+              <div className={full ? 'flex items-center gap-2 max-xl:shrink-0 xl:min-w-0' : 'contents @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:min-w-0'}>
+                {leads.length > 0 && <LeadFilter className={full ? '' : '@min-[820px]:@max-[1000px]:shrink-[0.2] @max-[594px]:col-span-2 @max-[594px]:max-w-none @max-[594px]:justify-between'} leads={byName} ids={leadIds} disabled={!!edit} set={(ids) => filter(ids, level)} />}
+                <select className={`${pickBox} ${keep} ${half}`} aria-label={`KPI result, ${kpiMonth}`} value={kpi ? level : ''} disabled={!!edit || !kpi} onChange={(e) => filter(leadIds, e.target.value)}>
                   <option value="">{kpi ? 'All KPI levels' : noKpi ? 'KPI not available' : 'KPI loading…'}</option>{kpi && KPI_LEVELS.map((l) => <option key={l} value={l}>{l} ({levelCount.get(l)})</option>)}</select>
                 {!noItems && <select className={`${pickBox} ${full ? '' : '@max-[594px]:col-span-3'}`} aria-label={`KPI item, ${kpiMonth}`} value={kpi ? item : ''} disabled={!!edit || !kpi} onChange={(e) => { setItem(e.target.value); if (e.target.value && full && innerWidth >= 1024) setSide(true); }}>
                   <option value="">KPI items</option>{item && !items.some((x) => x.code === item) && <option value={item}>{itemName} (0)</option>}
               {[...new Set(items.map((x) => x.category))].map((c) => <optgroup key={c} label={c}>{items.filter((x) => x.category === c).map((x) => <option key={x.code} value={x.code}>{x.label} ({num(x.count)})</option>)}</optgroup>)}</select>}
               </div>
-              <div className={full ? 'ml-auto flex items-center gap-2 shrink-0' : 'contents @min-[594px]:ml-auto @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:shrink-0'}>
-                {canEdit && <button type="button" className={`${act} ${last}`} aria-label="Add market" title="Add market" disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); }}><MapPinPlus className="w-4 h-4" aria-hidden /><span className={word}>Add market</span></button>}
-                {canEdit && saved.length > 0 && <button type="button" className={`${act} ${last}`} aria-label="Edit zones" title="Edit zones" disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden /><span className={word}>Edit zones</span></button>}
+              <div className={`${full ? 'ml-auto flex items-center gap-2 shrink-0' : 'contents @min-[594px]:ml-auto @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:shrink-0'} ${at4}`}>
+                {canEdit && <button type="button" className={`${act} ${tight} ${last}`} aria-label="Add market" title="Add market" disabled={!free} onClick={() => { setPick(null); setPlace({ at: null }); }}><MapPinPlus className="w-4 h-4" aria-hidden /><span className={word}>Add market</span></button>}
+                {canEdit && saved.length > 0 && <button type="button" className={`${act} ${tight} ${last}`} aria-label="Edit zones" title="Edit zones" disabled={!free} onClick={() => { setPick(null); setEdit({ areas: saved, past: [], sel: null, pt: null, note: '' }); }}><Spline className="w-4 h-4" aria-hidden /><span className={word}>Edit zones</span></button>}
                 {full && free && <button type="button" className={act} aria-expanded={side} onClick={() => setSide(!side)}>{counts ? 'Ranking and changes' : 'Changes'}{listed.length ? ` (${listed.length})` : ''}</button>}
               </div>
             </div>
-            <button type="button" className={`${act} ${full ? '' : noItems ? '@max-[594px]:order-1 @max-[594px]:col-span-4' : '@max-[594px]:order-1'}`} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className={full ? 'max-sm:hidden' : noItems ? word : '@max-[700px]:hidden'}>{full ? 'Exit' : 'Full screen'}</span></button>
-            <div className={full ? `col-span-2 ${line}` : 'contents @min-[594px]:col-span-2 @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'}>
-              <div className={full ? 'flex items-center gap-2 shrink-0' : 'col-span-4 @max-[594px]:order-2 grid grid-cols-3 gap-2 @min-[594px]:flex @min-[594px]:items-center'}>
+            <button type="button" className={`${act} ${tight} ${at5} ${full ? '' : noItems ? '@max-[594px]:order-1 @max-[594px]:col-span-4' : '@max-[594px]:order-1'}`} title={full ? undefined : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 className="w-4 h-4" aria-hidden /> : <Maximize2 className="w-4 h-4" aria-hidden />}<span className={full ? 'max-sm:hidden' : noItems ? word : '@max-[700px]:hidden @min-[820px]:@max-[1200px]:hidden'}>{full ? 'Exit' : 'Full screen'}</span></button>
+            <div className={`${full ? `col-span-2 ${line}` : 'contents @min-[594px]:col-span-2 @min-[594px]:flex @min-[594px]:items-center @min-[594px]:gap-2 @min-[594px]:min-w-0'} ${flat}`}>
+              <div className={`shrink-0 ${at2} ${full ? 'flex items-center gap-2' : 'col-span-4 @max-[594px]:order-2 grid grid-cols-3 gap-2 @min-[820px]:@max-[1000px]:gap-1.5 @min-[594px]:flex @min-[594px]:items-center'}`}>
                 {LAYERS.map((l) => <button key={l.id} type="button" aria-pressed={layers[l.id]} disabled={!!edit} className={`${chip(layers[l.id])} disabled:opacity-60 ${full ? '' : '@max-[594px]:px-0 @max-[594px]:gap-1.5 @max-[594px]:justify-center'}`} onClick={() => setLayers({ ...layers, [l.id]: !layers[l.id] })}>{icon(l.id, layers[l.id])}{l.label}</button>)}
               </div>
-              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 ${full ? 'ml-auto shrink-0' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @min-[594px]:ml-auto'}`}>
+              <div className={`flex items-center gap-2 pointer-fine:[&_[role=tab]]:py-1 shrink-0 ${at3} ${full ? 'ml-auto' : '@max-[594px]:order-3 @max-[594px]:col-span-4 @min-[594px]:ml-auto'}`}>
                 <Seg id="paint" fill name="Area colour" value={(counts ? '' : byKpi ? 'kpi' : 'work') as 'work' | 'kpi'} onChange={(v) => { if (v === 'work' || kpi) { setItem(''); setPaint(v); } }} items={[{ id: 'work', label: 'Workload' }, { id: 'kpi', label: 'KPI' }]} />
               </div>
             </div>
