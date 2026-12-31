@@ -7,7 +7,7 @@ import { usePager } from '../../utils/usePager';
 import { addDaysYmd } from '../../utils/time';
 import { Pager } from '../Pager';
 import type { LeaveDraft } from './LeaveForm';
-import { Empty, SearchBox, Seg, TONE, card, field, muted } from './rmUi';
+import { COVER, coverOf, Empty, SearchBox, Seg, TONE, card, field, muted } from './rmUi';
 
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -27,7 +27,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
   // a narrow screen opens the month at today
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => { const el = box.current, i = days.indexOf(page.today); if (el) el.scrollLeft = i < 3 ? 0 : (el.scrollWidth - el.clientWidth) * (i / (days.length - 1)); }, [days, by, page.today]);
-  const legend = by === 'branch' ? [['Everyone', '#dcebf5'], ['Some away', '#8dbbd9'], ['Too few', '#e3b04f']] : [...DUTIES.map((d) => [d.label, TONE[d.k]]), ['Leave', TONE.leave], ['Late or early', TONE.late]];
+  const legend = by === 'branch' ? [COVER.full, COVER.some, COVER.few].map((c) => [c.label, c.bg]) : [...DUTIES.map((d) => [d.label, TONE[d.k]]), ['Leave', TONE.leave], ['Late or early', TONE.late]];
   const cell = 'h-8 min-w-7 rounded-lg grid place-items-center text-xs font-medium w-full';
   const first = 'sticky left-0 z-10 !bg-white !shadow-none text-left text-sm font-normal !pl-5 pr-3 py-0.5 w-36 sm:w-44 min-w-36 sm:min-w-44 max-w-36 sm:max-w-44';
   const codeSticky = 'sticky left-[calc(9rem+3px)] sm:left-[calc(11rem+3px)] z-10 !bg-white !shadow-[-3px_0_0_#fff]';
@@ -67,7 +67,7 @@ export const CalendarView: React.FC<{ roster: Roster; month: string; setMonth: (
                 {days.map((d) => {
                   const c = roster.cover(b.id, d), off = rest.get(d);
                   return <td key={d} className="!p-0"><button type="button" onClick={() => onDay(d)} aria-label={`${b.name}, ${dayLong(d)}: ${off || `${c.here} of ${c.total}`}`} title={`${dayLong(d)}: ${off || `${c.here} of ${c.total} at the branch`}`}
-                    className={`${cell} cursor-pointer hover:ring-2 hover:ring-[#2f7fb5]/40 ${off ? 'bg-slate-50 text-slate-300' : c.short ? 'bg-[#e3b04f] text-[#3f2a02]' : c.here < c.total ? 'bg-[#8dbbd9] text-[#0d3a57]' : 'bg-[#dcebf5] text-[#3c6f93]'}`}>{off ? '' : c.here}</button></td>;
+                    className={`${cell} cursor-pointer hover:ring-2 hover:ring-[#2f7fb5]/40 ${off ? 'bg-slate-50 text-slate-300' : ''}`} style={off ? undefined : { background: coverOf(c).bg, color: coverOf(c).ink }}>{off ? '' : c.here}</button></td>;
                 })}
               </tr>
             )) : staff.slice(pg.start, pg.drawEnd).map((s) => (
