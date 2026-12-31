@@ -13,7 +13,7 @@ import { MoveForm, PlacePanel, type MoveDraft, type PlaceDraft, type PlaceKind }
 import { Empty, STATUS, Seg, StatusTag, card, muted } from './rmUi';
 
 type Layer = 'zones' | 'branches' | 'markets' | 'booths';
-const C = { market: '#4f7d8f', booth: '#7a62b3', lead: '#51647a', move: '#2f7fb5' } as const;
+const C = { market: '#4f7d8f', booth: '#7a62b3', lead: '#3f556d', /** the border between two branches of a zone */ line: '#5f8fb8', move: '#2f7fb5' } as const;
 /** the three states of the Branches tab: the fill of the territory and the circle of the branch */
 const TINT: Record<LoadStatus, { area: string; dot: string }> = { busy: { area: '#eda63a', dot: '#c07f17' }, normal: { area: '#5fa4d6', dot: '#23618b' }, free: { area: '#4fb58c', dot: '#21805d' }, none: { area: '#b4bfcb', dot: '#7d8b9b' } };
 const LAYERS: Array<{ id: Layer; label: string }> = [{ id: 'zones', label: 'Zones' }, { id: 'branches', label: 'Branches' }, { id: 'markets', label: 'Markets' }, { id: 'booths', label: 'Booths' }];
@@ -165,8 +165,8 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
           <clipPath id="map-outside"><path transform={d.transform} d={`M-1e7-1e7H1e7V1e7H-1e7Z${own}`} clipRule="evenodd" /></clipPath>
           <g clipPath="url(#map-outside)"><path d={rest} fill="#f1f5f9" fillOpacity={0.6} />
             {[[22, 0.045], [15, 0.055], [9, 0.07], [5, 0.09]].map(([w, o]) => <path key={w} transform={`translate(0 5) ${d.transform}`} d={own} fill="none" stroke="#0f2a3d" strokeOpacity={o} strokeWidth={w} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}</g>
-          <path transform={d.transform} d={own} fillRule="evenodd" fill={t.area} fillOpacity={0.16} stroke="#fff" strokeWidth={5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          <path transform={d.transform} d={own} fill="none" stroke={t.dot} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path transform={d.transform} d={own} fillRule="evenodd" fill={t.area} fillOpacity={0.16} />
+          <path transform={d.transform} d={own} fill="none" stroke={t.dot} strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </g>}
         {c && <g transform={`translate(${d.X(0) + c.x} ${d.Y(0) + c.y})`}><g key={chosen.b.id} className="map-grow" data-picked="">
           <circle cy={4} r={R + 4} fill="#0f2a3d" opacity={0.1} /><circle cy={2} r={R + 3} fill="#0f2a3d" opacity={0.14} />
@@ -181,8 +181,8 @@ export const MapViewTab: React.FC<{ roster: Roster; loads: BranchLoad[] | null; 
       <svg ref={svg} width={d.w} height={d.h} className="absolute inset-0">
         {(layers.zones || edit) && (
           <g transform={d.transform}>
-            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = TINT[statusOf.get(a.branch) || 'none']; return <path key={a.id} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} fillOpacity={style === 'plain' ? 0.4 : 0.26} stroke="#fff" strokeWidth={1.4} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
-            {zones.map((n) => <path key={n.i} d={n.d} fill="none" stroke={C.lead} strokeWidth={1.8} strokeOpacity={0.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+            {zones.map((n) => <g key={n.i}>{n.inner.map((a) => { const t = TINT[statusOf.get(a.branch) || 'none']; return <path key={a.id} data-status={statusOf.get(a.branch) || 'none'} d={a.d} fillRule="evenodd" fill={t.area} fillOpacity={style === 'plain' ? 0.4 : 0.26} stroke={C.line} strokeWidth={1.3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />; })}</g>)}
+            {zones.map((n) => <path key={n.i} d={n.d} fill="none" stroke={C.lead} strokeWidth={2.4} strokeOpacity={0.85} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
             {sel && <path d={pathOf(sel)} fillRule="evenodd" data-map-own="" className="cursor-move" style={{ touchAction: 'none' }} fill="#2f7fb5" fillOpacity={0.16} stroke="#1c5f8d" strokeWidth={3} vectorEffect="non-scaling-stroke"
               onPointerDown={(e) => grab(e, d, sel.rings.flat(), null)} onPointerMove={(e) => pull(e, d)} onPointerUp={drop} onPointerCancel={drop} />}
           </g>
