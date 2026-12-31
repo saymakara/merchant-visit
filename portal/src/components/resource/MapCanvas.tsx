@@ -4,7 +4,7 @@ import { Minus, Plus, Scan } from 'lucide-react';
 import { ORIGIN, SMALL_FROM, YK, drawNames, drawStreets, loadSmallStreets, loadStreets, metersPerPixel, placeNames, type MapName, type MapView, type StreetData } from '../../utils/streetMap';
 
 export interface MapHandle { go: (x: number, y: number, k?: number) => void; /** moves the map only when the place is outside the view */ show: (x: number, y: number) => void; /** moves the map down by so many pixels */ down: (px: number) => void; /** glides to a region, or to the whole city */ fit: (r: Region | null) => void }
-export interface MapDraw { view: MapView; /** the zoom the names are placed for: it follows in steps, so they do not change place while the map is zoomed */ calm: number; w: number; h: number; X: (x: number) => number; Y: (y: number) => number; /** px on the screen -> map units */ at: (px: number, py: number) => [number, number]; /** for shapes in map units */ transform: string }
+export interface MapDraw { view: MapView; w: number; h: number; X: (x: number) => number; Y: (y: number) => number; /** px on the screen -> map units */ at: (px: number, py: number) => [number, number]; /** for shapes in map units */ transform: string }
 
 export interface Region { x0: number; y0: number; x1: number; y1: number }
 const K_MIN = 0.007, K_MAX = 1.5, CITY: Region = { x0: 2100, y0: 2600, x1: 33750, y1: 31100 };     // the whole of Phnom Penh
@@ -176,8 +176,8 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   };
   const draw = useMemo((): MapDraw | null => {
     if (!v || !size) return null; const { w, h } = size, ky = v.k * YK;
-    return { view: v, calm: calmView?.k ?? v.k, w, h, X: (x) => (x - v.x) * v.k + w / 2, Y: (y) => h / 2 - (y - v.y) * ky, at: (px, py) => [v.x + (px - w / 2) / v.k, v.y - (py - h / 2) / ky], transform: `matrix(${v.k} 0 0 ${-ky} ${w / 2 - v.x * v.k} ${h / 2 + v.y * ky})` };
-  }, [v, size, calmView]);
+    return { view: v, w, h, X: (x) => (x - v.x) * v.k + w / 2, Y: (y) => h / 2 - (y - v.y) * ky, at: (px, py) => [v.x + (px - w / 2) / v.k, v.y - (py - h / 2) / ky], transform: `matrix(${v.k} 0 0 ${-ky} ${w / 2 - v.x * v.k} ${h / 2 + v.y * ky})` };
+  }, [v, size]);
   const bar = useMemo(() => { if (!v) return null; const m = metersPerPixel(v.k), want = 90 * m, p = 10 ** Math.floor(Math.log10(want)), n = [5, 2, 1].map((x) => x * p).find((x) => x <= want) || p; return { px: n / m, text: n >= 1000 ? `${n / 1000} km` : `${n} m` }; }, [v]);
   const b = 'w-10 h-10 grid place-items-center text-slate-600 hover:bg-slate-50 cursor-pointer';
   return (
