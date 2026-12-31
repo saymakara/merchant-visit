@@ -46,6 +46,7 @@ import {
 } from './PillMotion';
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
+import { KycSwitchCard } from './KycSwitchCard';
 import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -660,6 +661,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   return (
     <div className="space-y-5" aria-label="Management KPI and KPI Point Settings">
       {/* ───────────── 1. Booth Event, Standby VIP & Per-Submission Rules ───────────── */}
+      {isAdmin && <KycSwitchCard toast={toast} />}
       {isAdmin && <KpiEventSettingsCard toast={toast} />}
 
       {/* ───────────── 2. KPI Target Points, Work Days & Holiday Settings ───────────── */}
