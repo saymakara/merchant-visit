@@ -58,7 +58,7 @@ import {
   Briefcase,
   BarChart3,
   MapPinned,
-  UsersRound,
+  FolderKanban, UsersRound,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { prefetchTabChunk } from '../app/appSetup';
@@ -159,6 +159,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               { id: 'performance_report', label: 'Performance Report', icon: BarChart3 },
               { id: 'khqr_refreshment', label: 'KHQR Refreshment Plan', icon: MapPinned, count: teamReqs || undefined },
               { id: 'resource_management', label: 'Resource Management', icon: UsersRound },   // (27 Dec 2026)
+              { id: 'project', label: 'Project', icon: FolderKanban },   // (31 Dec 2026)
             ]
           : []),
         {

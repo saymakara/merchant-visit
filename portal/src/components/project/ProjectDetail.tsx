@@ -1,0 +1,99 @@
+/** (31 Dec 2026) One project: figures, progress by branch and staff, and its merchants. */
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, Pencil, Play, Share2, Upload } from 'lucide-react';
+import { removeProject, setProjectState, type ProjectPage, type TaskFilter } from '../../services/projectService';
+import { workLabel } from '../../utils/projectFile';
+import { rangeLong } from '../../utils/reportPeriods';
+import { branchLabel, daysBetween, restDay } from '../../utils/resourcePlan';
+import { SortTh, useSort } from '../../utils/sort';
+import { stampPP } from '../../utils/time';
+import { btnLight, btnPrimary, btnRow } from '../MaterialsUi';
+import { Empty, Figure, Seg, card, field, td, th } from '../resource/rmUi';
+import { MerchantList } from './MerchantList';
+import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
+
+type View = 'branches' | 'staff' | 'merchants';
+const n = (x: number) => x.toLocaleString('en-US');
+export const percent = (done: number, total: number) => (total ? (done >= total ? 100 : Math.min(99, Math.round((done / total) * 100))) : 0);
+export const StateTag: React.FC<{ s: string }> = ({ s }) => <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${s === 'ACTIVE' ? 'bg-[#e5f5f0] text-[#14705a]' : s === 'DRAFT' ? 'bg-[#e8f2f9] text-[#23618b]' : 'bg-slate-100 text-slate-600'}`}>{s === 'ACTIVE' ? 'In progress' : s === 'DRAFT' ? 'Not started' : 'Closed'}</span>;
+export const Bar: React.FC<{ done: number; total: number }> = ({ done, total }) => <span className="block h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden><i className="block h-full rounded-full bg-[#2f7fb5]" style={{ width: `${done ? Math.max(2, percent(done, total)) : 0}%` }} /></span>;
+const NONE: TaskFilter = { q: '', branch: '', staff: '', status: '' };
+
+export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack: () => void; onChanged: (text: string) => void; onRemoved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onBack, onChanged, onRemoved, triggerToast }) => {
+  const p = page.project, [view, setView] = useState<View>('branches'), [filter, setFilter] = useState<TaskFilter>(NONE), [lead, setLead] = useState(''), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
+  const show = (f: Partial<TaskFilter>) => { setFilter({ ...NONE, ...f }); setView('merchants'); };
+  const done = (text: string) => { setDlg(''); onChanged(text); };
+  const left = p.total - p.done, first = page.today > p.start ? page.today : p.start, days = daysBetween(first, p.end).filter((d) => !restDay(d)).length;
+  const leads = useMemo(() => [...new Set(page.branches.map((b) => b.lead).filter(Boolean))].sort(), [page]), names = useMemo(() => new Map([...page.all_branches, ...page.branches].map((b) => [b.id, b.name])), [page]);
+  const leadOf = useMemo(() => new Map(page.branches.map((b) => [b.id, b.lead])), [page]);
+  const bs = useMemo(() => page.branches.filter((b) => !lead || b.lead === lead), [page, lead]), ss = useMemo(() => page.staff.filter((s) => !lead || leadOf.get(s.branch_id || '') === lead), [page, lead, leadOf]);
+  const b = useSort(bs, { name: (x) => x.name, lead: (x) => x.lead, total: (x) => x.total, done: (x) => x.done, left: (x) => x.total - x.done, pct: (x) => x.done / x.total });
+  const s = useSort(ss, { name: (x) => x.name, branch: (x) => names.get(x.branch_id || '') || '', total: (x) => x.total, done: (x) => x.done, left: (x) => x.total - x.done, pct: (x) => x.done / x.total, last: (x) => x.last || '' });
+  const num = (v: number) => <td className={`${td} text-center font-figure`}>{n(v)}</td>;
+  const progress = (x: { done: number; total: number }) => <td className={`${td} min-w-40`}><span className="flex items-center gap-3"><span className="flex-1"><Bar done={x.done} total={x.total} /></span><span className="font-figure w-10 text-right">{percent(x.done, x.total)}%</span></span></td>;
+  const editable = page.can_edit && p.state !== 'CLOSED';
+  return (
+    <div className="flex flex-col gap-4">
+      <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4`} aria-label="Project">
+        <button type="button" onClick={onBack} className="self-start inline-flex items-center gap-1.5 text-sm text-[#23618b] hover:underline cursor-pointer"><ArrowLeft className="w-4 h-4" aria-hidden />All projects</button>
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="min-w-0 flex-1 basis-72">
+            <h2 className="text-xl font-semibold flex flex-wrap items-center gap-2.5">{p.name}<StateTag s={p.state} /></h2>
+            <p className="mt-1 text-sm text-slate-600">{workLabel(p.work)}, {rangeLong(p.start, p.end)}</p>
+            {p.note && <p className="mt-2 text-sm text-slate-700 whitespace-pre-line max-w-3xl">{p.note}</p>}
+          </div>
+          {page.can_edit && (
+            <div className="flex flex-wrap gap-2">
+              {editable && <button type="button" className={btnLight} onClick={() => setDlg('edit')}><Pencil className="w-3.5 h-3.5" aria-hidden />Edit</button>}
+              {editable && <button type="button" className={p.total ? btnLight : btnPrimary} onClick={() => setDlg('upload')}><Upload className="w-3.5 h-3.5" aria-hidden />Upload Excel</button>}
+              {editable && p.no_staff > 0 && <button type="button" className={btnPrimary} onClick={() => setDlg('share')}><Share2 className="w-3.5 h-3.5" aria-hidden />Share to staff</button>}
+              {p.state === 'DRAFT' && p.total > 0 && <button type="button" className={p.no_staff ? btnLight : btnPrimary} onClick={() => setDlg('start')}><Play className="w-3.5 h-3.5" aria-hidden />Start</button>}
+              {p.state === 'ACTIVE' && <button type="button" className={btnLight} onClick={() => setDlg('close')}>Close project</button>}
+              {p.state === 'CLOSED' && <button type="button" className={btnLight} onClick={() => setDlg('open')}>Open again</button>}
+              <button type="button" className={btnLight} onClick={() => setDlg('remove')}>Delete</button>
+            </div>
+          )}
+        </div>
+        {p.total > 0 && <div className="flex items-center gap-4"><span className="flex-1"><Bar done={p.done} total={p.total} /></span><span className="font-figure text-sm font-semibold">{percent(p.done, p.total)}%</span></div>}
+      </section>
+      {!p.total ? <section className={`${card} !rounded-2xl`}><Empty title="No merchants yet" text={editable ? 'Upload the Excel list. The branch of each merchant is found for you.' : 'The merchants are not uploaded yet.'} /></section> : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Figure value={n(p.done)} text="Done" sub={`of ${n(p.total)}${p.late ? `, ${n(p.late)} after the deadline` : ''}`} tone="#1f9a7c" onClick={() => show({ status: 'DONE' })} />
+            <Figure value={n(left)} text="Not done" sub={p.state === 'CLOSED' ? 'When the project was closed' : !left ? 'All done' : days ? `About ${n(Math.ceil(left / days))} each working day, ${days} left` : 'The deadline has passed'} tone="#2f7fb5" onClick={() => show({ status: 'OPEN' })} />
+            <Figure value={n(p.no_branch)} text="Needs a branch" sub={p.no_branch ? 'Choose the branch' : 'Every merchant has one'} tone={p.no_branch ? '#d9982b' : '#cbd5e1'} onClick={() => show({ status: 'NOBRANCH' })} />
+            <Figure value={n(p.no_staff)} text="No staff member" sub={p.staff ? `${n(p.staff)} staff have merchants` : 'Not shared yet'} tone={p.no_staff ? '#d9982b' : '#cbd5e1'} onClick={() => show({ status: 'NOSTAFF' })} />
+          </div>
+          <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Progress">
+            <div className="p-4 pb-0 flex flex-wrap items-center gap-3">
+              <Seg id="pjview" name="View" items={[{ id: 'branches', label: 'Branches' }, { id: 'staff', label: 'Staff' }, { id: 'merchants', label: 'Merchants' }]} value={view} onChange={setView} />
+              {view !== 'merchants' && leads.length > 0 && <select className={`${field} !w-auto max-w-full`} aria-label="Zone-Lead" value={lead} onChange={(e) => setLead(e.target.value)}><option value="">All Zone-Leads</option>{leads.map((l) => <option key={l} value={l}>{l}</option>)}</select>}
+            </div>
+            {view === 'branches' && (
+              <div className="overflow-x-auto mt-4"><table className="w-full text-left" aria-label="Progress by branch">
+                <thead><tr><SortTh k="name" sort={b.sort} onSort={b.toggle} className={th}>Branch</SortTh><SortTh k="lead" sort={b.sort} onSort={b.toggle} className={th} align="center">Zone-Lead</SortTh><SortTh k="total" sort={b.sort} onSort={b.toggle} className={th} align="center">Merchants</SortTh><SortTh k="done" sort={b.sort} onSort={b.toggle} className={th} align="center">Done</SortTh><SortTh k="left" sort={b.sort} onSort={b.toggle} className={th} align="center">Not done</SortTh><SortTh k="pct" sort={b.sort} onSort={b.toggle} className={th}>Progress</SortTh><th className={`${th} text-center`}>Action</th></tr></thead>
+                <tbody>{b.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}>{branchLabel(x.name, x.id)}{x.no_staff > 0 && <span className="block text-xs text-[#8a5c0c]">{n(x.no_staff)} without a staff member</span>}</td><td className={`${td} text-center`}>{x.lead}</td>{num(x.total)}{num(x.done)}{num(x.total - x.done)}{progress(x)}<td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ branch: x.id })}>View</button></td></tr>)}</tbody>
+              </table>{!bs.length && <Empty title="No branch yet" text="Choose the branch of the merchants first." />}</div>
+            )}
+            {view === 'staff' && (
+              <div className="overflow-x-auto mt-4"><table className="w-full text-left" aria-label="Progress by staff">
+                <thead><tr><SortTh k="name" sort={s.sort} onSort={s.toggle} className={th}>Staff</SortTh><SortTh k="branch" sort={s.sort} onSort={s.toggle} className={th} align="center">Branch</SortTh><SortTh k="total" sort={s.sort} onSort={s.toggle} className={th} align="center">Merchants</SortTh><SortTh k="done" sort={s.sort} onSort={s.toggle} className={th} align="center">Done</SortTh><SortTh k="left" sort={s.sort} onSort={s.toggle} className={th} align="center">Not done</SortTh><SortTh k="pct" sort={s.sort} onSort={s.toggle} className={th}>Progress</SortTh><SortTh k="last" sort={s.sort} onSort={s.toggle} className={th} align="center">Last done</SortTh><th className={`${th} text-center`}>Action</th></tr></thead>
+                <tbody>{s.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}><span className="block">{x.name}</span><span className="block text-xs text-slate-500">{x.id}</span></td><td className={`${td} text-center`}>{x.branch_id ? branchLabel(names.get(x.branch_id) || x.branch_id, x.branch_id) : ''}</td>{num(x.total)}{num(x.done)}{num(x.total - x.done)}{progress(x)}<td className={`${td} text-center font-figure`}>{x.last ? stampPP(new Date(x.last)) : ''}</td><td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ staff: x.id })}>View</button></td></tr>)}</tbody>
+              </table>{!ss.length && <Empty title="Not shared yet" text={editable ? 'Use “Share to staff” above.' : 'No staff member has a merchant.'} />}</div>
+            )}
+            {view === 'merchants' && <MerchantList key={`${p.id}`} page={page} filter={filter} setFilter={setFilter} again={again} onSaved={onChanged} triggerToast={triggerToast} />}
+          </section>
+          <p className="text-xs text-slate-500">A merchant is done when staff submit {p.work === 'ANY' ? 'any work' : workLabel(p.work)} for the same MID in the Merchant Visit app, from the start date on.</p>
+        </>
+      )}
+      {dlg === 'edit' && <ProjectForm project={p} today={page.today} onClose={() => setDlg('')} onSaved={() => done('Project saved')} />}
+      {dlg === 'upload' && <UploadDialog project={p} onClose={() => setDlg('')} onSaved={done} />}
+      {dlg === 'share' && <ShareDialog page={page} onClose={() => setDlg('')} onSaved={done} />}
+      {dlg === 'start' && <ConfirmDialog title="Start project" action="Start" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project started'); }}
+        text={`${n(p.total)} merchants. From now on, submitted work since ${rangeLong(p.start, p.start)} is counted.${p.no_branch ? ` ${n(p.no_branch)} still need a branch.` : ''}${p.no_staff ? ` ${n(p.no_staff)} have no staff member.` : ''} The kind of work and the start date cannot change after this.`} />}
+      {dlg === 'close' && <ConfirmDialog title="Close project" action="Close project" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'CLOSED'); done('Project closed'); }} text={`${n(left)} merchants are not done. The figures stay as they are now. You can open the project again.`} />}
+      {dlg === 'open' && <ConfirmDialog title="Open again" action="Open again" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project opened again'); }} text="Submitted work is counted again, also the work submitted while the project was closed." />}
+      {dlg === 'remove' && <ConfirmDialog title="Delete project" action="Delete project" onClose={() => setDlg('')} run={async () => { await removeProject(p.id); onRemoved('Project deleted'); }} text={`“${p.name}” and its ${n(p.total)} merchants are taken off this page. The work that staff submitted stays.`} />}
+    </div>
+  );
+};

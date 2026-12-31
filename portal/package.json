@@ -11,7 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "check": "tsc --noEmit && node tests/static_guards.cjs && tsx tests/unit/kpi_pack.test.ts && tsx tests/unit/freshness.test.ts && tsx tests/unit/kpi_booth.test.ts && tsx tests/unit/live_connection.test.ts && tsx tests/unit/sim_outlet.test.ts && tsx tests/unit/bo_task_import.test.ts && tsx tests/unit/resource_plan.test.ts && tsx tests/unit/resource_map.test.ts"
+    "check": "tsc --noEmit && node tests/static_guards.cjs && tsx tests/unit/kpi_pack.test.ts && tsx tests/unit/freshness.test.ts && tsx tests/unit/kpi_booth.test.ts && tsx tests/unit/live_connection.test.ts && tsx tests/unit/sim_outlet.test.ts && tsx tests/unit/bo_task_import.test.ts && tsx tests/unit/resource_plan.test.ts && tsx tests/unit/resource_map.test.ts && tsx tests/unit/project_file.test.ts"
   },
   "dependencies": {
     "@fontsource/battambang": "^5.3.0",

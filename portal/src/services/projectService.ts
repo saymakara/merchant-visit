@@ -1,0 +1,63 @@
+/** (31 Dec 2026, SQL 103) Project page: a list of merchants for one purpose, shared to the branches and their staff. */
+import { supabase } from '../lib/supabase';
+
+export type ProjectState = 'DRAFT' | 'ACTIVE' | 'CLOSED';
+export interface Project {
+  id: number; name: string; work: string; start: string; end: string; note: string; state: ProjectState; by: string; at: string; synced_at: string | null;
+  total: number; done: number; /** done after the deadline */ late: number; no_branch: number; no_staff: number; staff: number;
+}
+export interface ProjectBranch { id: string; name: string; total: number; done: number; no_staff: number; lead: string }
+export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; last: string | null }
+export interface ProjectPage {
+  can_edit: boolean; today: string; project: Project; /** how the branches were found */ from: Partial<Record<'FILE' | 'MID' | 'MAP' | 'PLACE' | 'HAND' | 'NONE', number>>;
+  branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; field_staff: Array<{ id: string; name: string; branch_id: string }>;
+}
+export interface ProjectTask {
+  id: number; row: number | null; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; extra: Record<string, string>;
+  branch_id: string | null; branch: string; from: string | null; staff_id: string | null; staff: string; done_at: string | null; done_by: string;
+}
+export type TaskStatus = '' | 'OPEN' | 'DONE' | 'NOBRANCH' | 'NOSTAFF';
+export interface TaskFilter { q: string; branch: string; staff: string; status: TaskStatus }
+export interface MerchantRow { row: number; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; branch: string; extra: Record<string, string> }
+export interface ProjectInput { id?: number; name: string; work: string; start: string; end: string; note: string }
+
+async function call<T>(fn: string, p: object): Promise<T> {
+  if (!supabase) throw new Error('The portal is not connected to the database.');
+  const { data, error } = await supabase.rpc(fn, { p });
+  if (error) throw new Error(error.code === 'PGRST202' || error.code === '42883' ? 'The database part of Project is not installed yet (SQL 103).' : String(error.message || error).replace(/^INPUT:\s*/, ''));
+  return data as T;
+}
+export const fetchProjects = () => call<{ can_edit: boolean; today: string; projects: Project[] }>('pj_list', {});
+export const fetchProject = (id: number) => call<ProjectPage>('pj_page', { id });
+export const fetchTasks = (id: number, f: TaskFilter, from: number, size: number) => call<{ total: number; rows: ProjectTask[] }>('pj_tasks', { id, ...f, from, size });
+export const saveProject = (x: ProjectInput) => call<{ id: number }>('pj_save', x);
+export const setProjectState = (id: number, state: 'ACTIVE' | 'CLOSED') => call<{ id: number }>('pj_state', { id, state });
+export const removeProject = (id: number) => call<{ id: number }>('pj_remove', { id });
+export const giveTasks = (id: number, ids: number[], to: { staff_id: string } | { branch_id: string }) => call<{ changed: number }>('pj_set', { id, ids, ...to });
+
+/** In batches of 1,000. A batch sent twice does no harm: a MID that is already in the project stays as it is. */
+export async function uploadMerchants(id: number, rows: MerchantRow[], step: (sent: number) => void): Promise<{ saved: number; had: number }> {
+  const out = { saved: 0, had: 0 };
+  for (let i = 0; i < rows.length; i += 1000) {
+    const r = await call<{ saved: number; had: number }>('pj_upload', { id, rows: rows.slice(i, i + 1000), ...(i + 1000 >= rows.length ? { last: true } : {}) });
+    out.saved += r.saved; out.had += r.had; step(Math.min(rows.length, i + 1000));
+  }
+  return out;
+}
+/** One branch at a time. none: branches without field staff. */
+export async function shareProject(id: number, branchIds: string[], step: (done: number) => void): Promise<{ shared: number; none: string[] }> {
+  const out = { shared: 0, none: [] as string[] };
+  for (const [i, branch_id] of branchIds.entries()) {
+    const r = await call<{ shared: number; none: string[] }>('pj_share', { id, branch_id });
+    out.shared += r.shared; out.none.push(...r.none); step(i + 1);
+  }
+  return out;
+}
+export async function fetchAllTasks(id: number, f: TaskFilter): Promise<ProjectTask[]> {
+  const out: ProjectTask[] = [];
+  for (;;) {
+    const r = await fetchTasks(id, f, out.length, 2500);
+    out.push(...r.rows);
+    if (!r.rows.length || out.length >= r.total) return out;
+  }
+}

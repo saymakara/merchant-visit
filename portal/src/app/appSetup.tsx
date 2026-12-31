@@ -69,6 +69,7 @@ export const MerchantVisitTab = lazyTab(() => import('../components/MerchantVisi
 export const PerformanceReportTab = lazyTab(() => import('../components/PerformanceReportTab').then((m) => ({ default: m.PerformanceReportTab })), ['performance_report']);
 export const KhqrRefreshmentTab = lazyTab(() => import('../components/KhqrRefreshmentTab').then((m) => ({ default: m.KhqrRefreshmentTab })), ['khqr_refreshment']);
 export const ResourceManagementTab = lazyTab(() => import('../components/ResourceManagementTab').then((m) => ({ default: m.ResourceManagementTab })), ['resource_management']);
+export const ProjectTab = lazyTab(() => import('../components/ProjectTab').then((m) => ({ default: m.ProjectTab })), ['project']);
 export const SettingsTab = lazyTab(() => import('../components/SettingsTab').then((m) => ({ default: m.SettingsTab })), ['settings', 'brand_logo']);
 export const SimCardTab = lazyTab(() => import('../components/SimCardTab').then((m) => ({ default: m.SimCardTab })), ['sim_cards']);
 export const RequisitionsTab = lazyTab(() => import('../components/RequisitionsTab').then((m) => ({ default: m.RequisitionsTab })), ['requisitions']);
@@ -132,6 +133,7 @@ export const VALID_TABS = new Set([
   'performance_report',
   'khqr_refreshment',
   'resource_management',
+  'project',
   'inventory',
   'inventory_pos',
   'inventory_sb',
@@ -153,6 +155,7 @@ export const HIDE_STAGE_HEADER_TABS = new Set([
   'performance_report',
   'khqr_refreshment',
   'resource_management',
+  'project',
   'mobile_sync',       // (5 Nov 2026) POS / Sound Box review: own header with the phone app figures, like KHQR
   'mobile_sync_sb',
   'sim_cards',
