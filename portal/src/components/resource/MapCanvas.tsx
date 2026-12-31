@@ -53,6 +53,8 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     return () => clearTimeout(again);
   }, [size, v, streets, districts, data, fonts]);
 
+  const slide = useRef(0), hold = () => cancelAnimationFrame(slide.current);
+  useEffect(() => () => cancelAnimationFrame(slide.current), []);
   const zoomAt = useCallback((f: number, px?: number, py?: number) => {
     const n = now.current; if (!n) return;
     const x = px ?? n.w / 2, y = py ?? n.h / 2, k = Math.min(K_MAX, Math.max(K_MIN, n.v.k * f)), a = 1 / n.v.k - 1 / k;
@@ -61,7 +63,13 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   useImperativeHandle(ref, () => ({
     go: (x, y, k) => { const n = now.current; if (n) put({ x, y, k: k ? Math.max(k, n.v.k) : n.v.k }); },
     show: (x, y) => { const n = now.current; if (n && (Math.abs(x - n.v.x) * n.v.k > n.w / 2 - 20 || Math.abs(y - n.v.y) * n.v.k * YK > n.h / 2 - 20)) put({ ...n.v, x, y }); },
-    down: (px) => { const n = now.current; if (n) put({ ...n.v, y: n.v.y + px / n.v.k / YK }); },
+    down: (px) => {                                               // glides, unless the person asked for less motion or takes the map
+      const n = now.current; if (!n) return; const v = n.v, dy = px / v.k / YK, t0 = performance.now();
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { put({ ...v, y: v.y + dy }); return; }
+      cancelAnimationFrame(slide.current);
+      const step = (t: number) => { const u = Math.min(1, Math.max(0, (t - t0) / 320)); put({ ...v, y: v.y + dy * (1 - (1 - u) ** 3) }); if (u < 1) slide.current = requestAnimationFrame(step); };
+      slide.current = requestAnimationFrame(step);
+    },
   }), [put]);
   useEffect(() => {
     const el = box.current!;
@@ -105,7 +113,7 @@ export const MapCanvas = React.forwardRef<MapHandle, {
   const bar = useMemo(() => { if (!v) return null; const m = metersPerPixel(v.k), want = 90 * m, p = 10 ** Math.floor(Math.log10(want)), n = [5, 2, 1].map((x) => x * p).find((x) => x <= want) || p; return { px: n / m, text: n >= 1000 ? `${n / 1000} km` : `${n} m` }; }, [v]);
   const b = 'w-10 h-10 grid place-items-center text-slate-600 hover:bg-slate-50 cursor-pointer';
   return (
-    <div ref={box} tabIndex={0} role="application" aria-label={label} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click} onKeyDown={key}
+    <div ref={box} tabIndex={0} role="application" aria-label={label} onPointerDownCapture={hold} onWheelCapture={hold} onKeyDownCapture={hold} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click} onKeyDown={key}
       onDoubleClick={(e) => { if ((e.target as Element).closest('[data-map-card],[data-map-own]')) return; const r = box.current!.getBoundingClientRect(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); }}
       className={`relative overflow-hidden select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2f7fb5]/50 ${className}`} style={{ touchAction: 'none', cursor: cursor || 'grab' }}>
       <canvas ref={canvas} className="absolute inset-0 w-full h-full" aria-hidden />
