@@ -1,6 +1,6 @@
 /** (26 Dec 2026) KPI Point Matrix: Category > Sub-Category > Item. The item is the KPI rule itself; its sub-category is the one set by hand, else the standard one of the rule code. */
 const GROUPS: Record<string, string[]> = {
-  Installation: ['POS_INSTALL', 'POS_INTEGRATED', 'SB_INSTALL', 'KHQR_INSTALL'],
+  Installation: ['POS_INSTALL', 'POS_INTEGRATED', 'SB_INSTALL', 'KHQR_INSTALL', 'MV_GIANT_QR_INSTALLATION'],
   Replacement: ['POS_REPLACE', 'POS_BATTERY', 'SB_REPLACE', 'KHQR_REPLACE'],
   'Print & Laminate': ['KHQR_PRINT_LAMINATE', 'KHQR_MATERIAL'],
   'Operational Support': ['POS_MAINT', 'SB_MAINT'],   // and every POS_OP_ / SB_OP_ request type
@@ -118,6 +118,7 @@ const SHORT_RULE_DESC: Record<string, string> = {
   MV_STANDBY_VIP_FULL_DAY: 'Standby VIP (full day)',
   MV_STANDBY_VIP_HALF_DAY: 'Standby VIP (half day)',
   MV_QR_API_INSPECTION: 'QR API inspection (app)',
+  MV_GIANT_QR_INSTALLATION: 'Giant QR installation (app)',
   TL_BRANCHES: 'Daily Zone-Lead check-in',
 };
 
