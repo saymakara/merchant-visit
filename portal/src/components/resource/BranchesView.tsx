@@ -49,7 +49,7 @@ export const LimitsCard: React.FC<{ limits: RmLimits; target: number | null; loa
 
 /** The bar of points per staff a day, with the two limits as thin marks. */
 const LoadBar: React.FC<{ x: BranchLoad; top: number; limits: RmLimits }> = ({ x, top, limits }) => (
-  <span className="flex items-center gap-3 min-w-44">
+  <span className="flex items-center gap-3 md:min-w-44">
     <span className="font-figure w-9 text-right font-semibold">{one(x.load)}</span>
     <span className="relative flex-1 h-2 rounded-full bg-slate-100" aria-hidden>
       {x.load != null && <i className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300" style={{ width: `${Math.min(100, (x.load / top) * 100)}%`, background: STATUS[x.status].bar }} />}
@@ -97,6 +97,10 @@ export const BranchesView: React.FC<{
       <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Branch workload">
         <div className="p-4 flex flex-wrap items-center gap-3">
           <SearchBox value={q} set={setQ} hint="Search branch" className="w-full sm:w-56" />
+          <select className={`${field} !w-full sm:!w-auto`} value={status} onChange={(e) => setStatus(e.target.value as LoadStatus | '')} aria-label="Status">
+            <option value="">All status ({all.length})</option>
+            {(['busy', 'normal', 'free', 'none'] as LoadStatus[]).filter((s) => s !== 'none' || n(s) > 0 || status === s).map((s) => <option key={s} value={s}>{STATUS[s].label} ({n(s)})</option>)}
+          </select>
           <Seg id="period" name="Period" items={PERIODS} value={period} onChange={setPeriod} />
           {period === 'custom' ? (
             <span className="flex flex-wrap items-center gap-2">
