@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, us
 import { Minus, Plus, Scan } from 'lucide-react';
 import { ORIGIN, SMALL_FROM, YK, drawStreets, loadSmallStreets, loadStreets, metersPerPixel, type MapView, type StreetData } from '../../utils/streetMap';
 
-export interface MapHandle { go: (x: number, y: number, k?: number) => void }
+export interface MapHandle { go: (x: number, y: number, k?: number) => void; /** moves the map only when the place is outside the view */ show: (x: number, y: number) => void; /** moves the map down by so many pixels */ down: (px: number) => void }
 export interface MapDraw { view: MapView; w: number; h: number; X: (x: number) => number; Y: (y: number) => number; /** px on the screen -> map units */ at: (px: number, py: number) => [number, number]; /** for shapes in map units */ transform: string }
 
 interface Region { x0: number; y0: number; x1: number; y1: number }
@@ -58,7 +58,11 @@ export const MapCanvas = React.forwardRef<MapHandle, {
     const x = px ?? n.w / 2, y = py ?? n.h / 2, k = Math.min(K_MAX, Math.max(K_MIN, n.v.k * f)), a = 1 / n.v.k - 1 / k;
     put({ k, x: n.v.x + (x - n.w / 2) * a, y: n.v.y - ((y - n.h / 2) * a) / YK });
   }, [put]);
-  useImperativeHandle(ref, () => ({ go: (x, y, k) => { const n = now.current; if (n) put({ x, y, k: k ? Math.max(k, n.v.k) : n.v.k }); } }), [put]);
+  useImperativeHandle(ref, () => ({
+    go: (x, y, k) => { const n = now.current; if (n) put({ x, y, k: k ? Math.max(k, n.v.k) : n.v.k }); },
+    show: (x, y) => { const n = now.current; if (n && (Math.abs(x - n.v.x) * n.v.k > n.w / 2 - 20 || Math.abs(y - n.v.y) * n.v.k * YK > n.h / 2 - 20)) put({ ...n.v, x, y }); },
+    down: (px) => { const n = now.current; if (n) put({ ...n.v, y: n.v.y + px / n.v.k / YK }); },
+  }), [put]);
   useEffect(() => {
     const el = box.current!;
     const wheel = (e: WheelEvent) => { if ((e.target as Element).closest?.('[data-map-card]')) return; e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? 0.008 : 0.0022)), e.clientX - r.left, e.clientY - r.top); };
