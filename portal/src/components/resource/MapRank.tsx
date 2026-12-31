@@ -1,4 +1,4 @@
-/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, light grey to blue to green on the map and ranked beside it. */
+/** (31 Dec 2026) Map, one KPI item: how many each branch did in the month, amber to blue to green on the map and ranked beside it. */
 import React, { useState } from 'react';
 import type { KpiPointRule } from '../../services/kpiService';
 import { isTeamLeadTaskCode } from '../../services/kpiService';
@@ -6,14 +6,16 @@ import { accumulateRawCounts, buildSubCategoryItems, emptyRawCounts, getTaskMetr
 import type { BranchKpi } from './branchKpi';
 import { Seg, muted } from './rmUi';
 
-/** light grey (none) to light blue to light green (the most) */
-const RAMP = [[226, 230, 235], [160, 207, 242], [104, 203, 146]];
+/** amber (few) to light blue to light green (the most), each with its share of the highest. Amber gets pale, then blue starts at once: a mix of the two looks grey, as if there were none. */
+const RAMP: Array<[number, number[]]> = [[0, [244, 180, 80]], [0.44, [251, 226, 172]], [0.45, [184, 218, 246]], [0.68, [150, 208, 230]], [1, [104, 203, 146]]];
+export const NONE_SHADE = '#e2e6eb';
 /** the colour of n, where max is the branch with the most */
 export const shade = (n: number, max: number): string => {
-  const t = Math.min(1, Math.max(0, max ? n / max : 0)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(t));
-  return `rgb(${RAMP[i].map((c, j) => Math.round(c + (RAMP[i + 1][j] - c) * (t - i))).join(',')})`;
+  if (!n) return NONE_SHADE;
+  const t = Math.min(1, Math.max(0, max ? n / max : 0)), i = Math.max(1, RAMP.findIndex(([at]) => t <= at)), [a, from] = RAMP[i - 1], [b, to] = RAMP[i];
+  return `rgb(${from.map((c, j) => Math.round(c + ((to[j] - c) * (t - a)) / (b - a))).join(',')})`;
 };
-export const SHADES = `linear-gradient(90deg,${RAMP.map((c) => `rgb(${c.join(',')})`).join(',')})`;
+export const SHADES = `linear-gradient(90deg,${RAMP.map(([at, c]) => `rgb(${c.join(',')}) ${at * 100}%`).join(',')})`;
 export const num = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
 export interface MapItem { code: string; category: string; label: string; unit: string; count: number }
