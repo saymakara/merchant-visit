@@ -127,7 +127,7 @@ export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onS
       {data && (
         <div className="px-5 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0"><p className="text-sm font-semibold">Post requests to Telegram</p>
-            <p className={`text-sm ${muted}`}>{data.group ? `Group: ${data.group}. The post says Leave only, never the type or the reason.` : 'No group is linked yet. Link it in the Google Sheet: Registration App, Telegram groups, Leave Request group.'}</p></div>
+            <p className={`text-sm ${muted}`}>{data.group ? `Group: ${data.group}. The post shows the type, date and reason, never the photo.` : 'No group is linked yet. Link it in the Google Sheet: Registration App, Telegram groups, Leave Request group.'}</p></div>
           {data.super ? <button type="button" role="switch" aria-checked={!!data.telegram} aria-label="Post requests to Telegram" disabled={busy || (!data.group && !data.telegram)} onClick={() => void run(() => saveLeaveTelegram(!data.telegram), data.telegram ? 'Telegram posts are off' : 'Telegram posts are on')}
             className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7fb5] ${data.telegram ? 'bg-[#2f7fb5]' : 'bg-slate-300'}`}><span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${data.telegram ? 'translate-x-5' : ''}`} /></button>
             : <span className="text-sm text-slate-500">{data.telegram ? 'On' : 'Off'}, Super Admin can change it</span>}
