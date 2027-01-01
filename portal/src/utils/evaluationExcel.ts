@@ -8,13 +8,13 @@ const pct = (n: number) => `${Math.round(n * 10) / 10}%`;
 export function staffEvaluationSheet(page: EvalPage, s: EvalStaff): XSheet {
   const mine = page.minus.filter((m) => m.staff_id === s.id && !m.ended_at), score = scoreOf(s, page, page.minus);
   const rows: XRow[] = [{ s: 1, c: [HEAD] }, { s: 8, c: [`${s.name} (${s.id}), ${s.branch}, ${monthText(page.month)}`] }, { c: [] },
-    { s: 2, w: 8, c: [{ t: 'No.', s: 15 }, 'Items', 'Definition', { t: 'Weight', s: 15 }, { t: 'Minus', s: 15 }, 'Reason', { t: 'Result', s: 15 }, { t: `Scoring ${s.name}`, s: 15 }] }];
+    { s: 2, w: 8, c: [{ t: 'No.', s: 15 }, 'Items', 'Definition', { t: 'Weight', s: 15 }, { t: 'Minus / Add', s: 15 }, 'Reason', { t: 'Result', s: 15 }, { t: `Scoring ${s.name}`, s: 15 }] }];
   const merges: string[] = [];
   EVAL_PARTS.forEach((p) => {
     const items = page.items.filter((i) => i.part === p.n), at = rows.length + 1, got = score.parts[p.n - 1];
     items.forEach((i, k) => {
       const list = mine.filter((m) => m.item === i.code), off = list.reduce((a, m) => a + Number(m.pts), 0);
-      rows.push({ s: 12, w: 8, c: [k ? '' : { n: p.n, s: 20 }, k ? '' : p.note ? `${p.title} ${p.note}` : p.title, i.text, { n: i.weight, s: 20 }, off ? { n: -off, s: 20 } : '',
+      rows.push({ s: 12, w: 8, c: [k ? '' : { n: p.n, s: 20 }, k ? '' : p.note ? `${p.title} ${p.note}` : p.title, i.text, { n: i.weight, s: 20 }, off ? { n: i.add ? off : -off, s: 20 } : '',
         list.map((m) => `${dayText(m.day)}: ${m.reason} (${m.by})`).join('; '), k ? '' : { t: pct((got / p.weight) * 100), s: 18 }, k ? '' : { t: pct(got), s: 18 }] });
     });
     if (items.length > 1) ['A', 'B', 'G', 'H'].forEach((c) => merges.push(`${c}${at}:${c}${at + items.length - 1}`));
@@ -36,8 +36,8 @@ export function evaluationWorkbook(title: string, list: Array<EvalScore & { rank
     { s: 2, w: own.length + 3, c: [c('No.'), 'Staff ID', 'Staff Name', ...own.map((i) => c(`${i.text} (${i.weight})`))] },
     ...list.map((s): XRow => { const m = page.minus.filter((x) => x.staff_id === s.staff.id); return { s: 12, w: own.length + 3, c: [n(s.rank), s.staff.id, s.staff.name, ...own.map((i) => n(itemScore(i, m)))] }; })] });
   const show = new Map(list.map((s) => [s.staff.id, s.staff]));
-  out.push({ name: 'Deductions', freeze: 4, filter: true, filterRow: 4, widths: [12, 10, 26, 28, 76, 9, 60, 24], rows: [...head('Deductions'),
+  out.push({ name: 'Deductions and Compliments', freeze: 4, filter: true, filterRow: 4, widths: [12, 10, 26, 28, 76, 9, 60, 24], rows: [...head('Deductions and compliments'),
     { s: 2, w: 8, c: ['Date', 'Staff ID', 'Staff Name', 'Branch', 'Item', c('Points'), 'Reason', 'Manager'] },
-    ...page.minus.filter((m) => !m.ended_at && show.has(m.staff_id)).map((m): XRow => ({ s: 12, w: 8, c: [`${dayText(m.day)} ${m.day.slice(0, 4)}`, m.staff_id, show.get(m.staff_id)!.name, show.get(m.staff_id)!.branch, page.items.find((i) => i.code === m.item)?.text || m.item, n(-Number(m.pts)), m.reason, m.by] }))] });
+    ...page.minus.filter((m) => !m.ended_at && show.has(m.staff_id)).map((m): XRow => ({ s: 12, w: 8, c: [`${dayText(m.day)} ${m.day.slice(0, 4)}`, m.staff_id, show.get(m.staff_id)!.name, show.get(m.staff_id)!.branch, page.items.find((i) => i.code === m.item)?.text || m.item, n(page.items.find((i) => i.code === m.item)?.add ? Number(m.pts) : -Number(m.pts)), m.reason, m.by] }))] });
   return out;
 }
