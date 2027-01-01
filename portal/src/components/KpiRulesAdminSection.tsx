@@ -217,7 +217,8 @@ const KpiRuleRow = memo(function KpiRuleRow({
   }, [group]);
 
   const isBackOffice = isHoTaskCode(rule.code);
-  const catLabel = ruleLabel(rule);
+  // (1 Jan 2027) a Back Office task shows its product; a general one (no product) stays "Back Office"
+  const catLabel = isBackOffice && rule.category !== 'Other' ? rule.category : ruleLabel(rule);
   const catStyle = MATRIX_STYLES[catLabel] || CAT_COLORS.Other;
   const CatIcon = catStyle.Icon;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
@@ -234,7 +235,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
       <td className="py-2 px-3 align-middle whitespace-nowrap">
         <span
           className={`inline-flex items-center gap-1.5 text-[13px] px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${catStyle.badge}`}
-          title={isBackOffice ? 'Recorded in the portal: My Daily KPI' : undefined}
+          title={isBackOffice ? 'Back Office task, recorded in the portal: My Daily KPI' : undefined}
         >
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
@@ -475,7 +476,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       rules
         .filter((r) => {
           if (!findWords.length) return true;
-          const text = [ruleLabel(r), kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.description, r.code].join(' ').toLowerCase();
+          const text = [ruleLabel(r), isHoTaskCode(r.code) ? r.category : '', kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.description, r.code].join(' ').toLowerCase();
           return findWords.every((w) => text.includes(w));
         })
         .filter((r) =>
@@ -487,7 +488,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
   const [initialSort] = useState<SortState | null>(loadSavedMatrixSort);
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
-    category: ruleLabel,
+    category: (r) => (isHoTaskCode(r.code) ? `${ruleLabel(r)} ${r.category}` : ruleLabel(r)),
     group: kpiSubCategory,
     subCategory: (r) => r.subCategory,
     itemId: (r) => r.itemId || '',
@@ -1061,7 +1062,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap`} role="tablist" aria-label="KPI category filter">
+            <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap max-sm:!rounded-2xl`} role="tablist" aria-label="KPI category filter">
               {MATRIX_TABS.map((c) => {
                 const active = catFilter === c;
                 const label = c === 'ALL' ? 'All categories' : c;

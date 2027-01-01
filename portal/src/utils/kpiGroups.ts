@@ -40,6 +40,10 @@ const catRank = (r: { code: string; category: string }): number => {
   return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
 };
 
+/** (1 Jan 2027) Back Office tasks are listed by their product: POS Terminal, Sound Box, KHQR, Credit Card, then general ones. */
+const productRank = (r: { code: string; category: string }): number =>
+  /^MV_HO_/.test(r.code) ? CATEGORY_ORDER.indexOf(r.category) : 0;
+
 /** A task added by hand has no fixed place: its name decides, else "Others". */
 const guess = (name: string): string =>
   /return|terminat/i.test(name) ? 'Return & Terminate'
@@ -72,6 +76,7 @@ type SortableRule = GroupedRule & { category: string; sortOrder: number };
 export function compareKpiRules(a: SortableRule, b: SortableRule): number {
   const ga = kpiSubCategory(a), gb = kpiSubCategory(b);
   return (catRank(a) - catRank(b))
+    || (productRank(a) - productRank(b))
     || (rank(ga) - rank(gb))
     || ga.localeCompare(gb)
     || (a.sortOrder - b.sortOrder)
