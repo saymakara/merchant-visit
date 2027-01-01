@@ -285,7 +285,7 @@ function Records({ item, list, may, close, change, remove }: { item: EvalItem; l
           <li key={m.id} className="border-t border-slate-100 py-3">
             <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span><span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span></div>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"><span className="grow">{dayText(m.day)}, {m.by}</span>
-              {may && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
+              {may && !m.auto && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
           </li>
         ))}
       </ul>

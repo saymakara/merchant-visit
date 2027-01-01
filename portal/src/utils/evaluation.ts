@@ -1,10 +1,11 @@
 /** (1 Jan 2027) Staff Performance Evaluation 2027 (SQL 120): the score of one staff member for one month.
  *  KPI achievement x 70, no maximum, plus 30 for parts 2 to 4. Every item starts at its full points and deductions take points off;
  *  only the compliments item starts at 0 and a manager adds points (SQL 121). So everyone starts with 26.
+ *  Late once in the month, or more than 1.5 days of Annual and Sick Leave: the item goes to 0 by itself (SQL 125, `auto`).
  *  No item goes below 0; an operational mistake (* and **) comes off part 3, which does not go below 0. */
 export interface EvalItem { code: string; part: number; text: string; weight: number; /** starts at 0, points are added */ add?: boolean }
 export interface EvalStaff { id: string; name: string; branch: string; /** SQL 122 */ branch_code?: string | null; zone_lead: string | null; pts: number }
-export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; at: string; ended_by: string | null; ended_at: string | null }
+export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; /** SQL 125: not there for points taken off from the leave records */ at?: string; /** from the leave records, not by a manager */ auto?: boolean; ended_by: string | null; ended_at: string | null }
 export interface EvalLeave { id?: number; time?: string | null; note?: string | null; /** a manager decided: points off, or no deduction */ checked?: boolean; staff_id: string; kind: string; from: string; to: string }
 export interface EvalPage { can: boolean; me: string | null; month: string; target: number; now: string; open: boolean; items: EvalItem[]; staff: EvalStaff[]; minus: EvalMinus[]; leave: EvalLeave[] }
 
@@ -88,7 +89,7 @@ export function evalMonths(today: string): string[] {
   for (let m = '2027-01'; m <= today.slice(0, 7);) { out.unshift(m); const y = Number(m.slice(0, 4)), n = Number(m.slice(5)); m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; }
   return out;
 }
-/** What the leave records say about an item (to look at only: the score does not change by itself). */
+/** What the leave records say about an item (to look at; SQL 125 takes the points off). */
 export function leaveHint(code: string, list: EvalLeave[]): string {
   const say = (kind: string, name: string) => {
     const l = list.filter((x) => x.kind === kind);
