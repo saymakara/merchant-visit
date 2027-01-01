@@ -199,13 +199,13 @@ export const krpOutcomeLabel = (k: string) => KRP_OUTCOMES.find((o) => o.k === k
 export const krpCoverage = (c: KrpCounts, estimate: number | null | undefined) =>
   estimate && estimate > 0 ? (c.replaced + c.new + c.good) / estimate : null;
 
-export const fetchKrpData = () => call<KrpData>('krp_data');
+const fetchKrpData = () => call<KrpData>('krp_data');
 export const saveKrpMarket = (m: Partial<KrpMarket>) => call<KrpMarket>('krp_market_save', { p: m });
 export const removeKrpMarket = (id: number) => call<{ id: number; removed: boolean }>('krp_market_remove', { p: { id } });   // SQL 59
 export const saveKrpSchedule = (s: { id?: number; market_id: number; start_date: string; end_date: string; staff_ids: string[]; note?: string }) =>
   call<KrpScheduleLine>('krp_schedule_save', { p: s });
 export const removeKrpSchedule = (id: number) => call<{ id: number; removed: boolean }>('krp_schedule_remove', { p: { id } });
-export const fetchKrpReport = (from?: string, to?: string) => call<KrpReport>('krp_report', { p: { from: from || '', to: to || '' } });
+const fetchKrpReport = (from?: string, to?: string) => call<KrpReport>('krp_report', { p: { from: from || '', to: to || '' } });
 export const fetchKrpLog = (args: { from?: string; to?: string; market_id?: number }) =>
   call<KrpLogRow[]>('krp_log', { p: { from: args.from || '', to: args.to || '', market_id: args.market_id || '' } });
 
@@ -250,7 +250,7 @@ export const boothOwnerLabel = (b: { owner: string; owner_other: string | null }
 /** KHQR (New + Replaced) against the booth's target: 0..1+, or null without a target. */
 export const boothProgress = (b: { qr_new: number; qr_rep: number; target_khqr: number | null }) =>
   b.target_khqr && b.target_khqr > 0 ? (b.qr_new + b.qr_rep) / b.target_khqr : null;
-export const fetchBoothPlan = (from?: string, to?: string) => call<BoothPlan>('booth_plan', { p: { from: from || '', to: to || '' } });
+const fetchBoothPlan = (from?: string, to?: string) => call<BoothPlan>('booth_plan', { p: { from: from || '', to: to || '' } });
 
 /** (26 Dec 2026, SQL 63) the whole KHQR Refreshment Plan page in one call; quick as in fetchPerfPage. */
 export interface KrpPage { age: number; data: KrpData; report: KrpReport; booths: BoothPlan | null; booth_error: string }

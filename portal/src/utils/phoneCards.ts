@@ -10,7 +10,7 @@ const text = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 const TITLE = [/^(sim number|request id|action type)$/i, /^(merchant name|market|booth name|staff name|staff|branch name|branch|name)$/i, /merchant|market|booth|outlet/i, /name/i, /serial|sim|item|mid|unit/i];
 
 /** What a column is: 'no' (number / tick box), 'act' (buttons), 'more' (the arrow that opens the row), 'title' (the card's heading), 'sm' (a short figure), '' (a normal field). */
-export function columnRoles(labels: string[], sample: string[][]): string[] {
+function columnRoles(labels: string[], sample: string[][]): string[] {
   const roles: string[] = labels.map((l, i) => {
     if (/^(no\.?|#)$/i.test(l) || (i === 0 && !l)) return 'no';
     if (/(^|[^a-z])(actions?|decision)$/i.test(l)) return 'act';

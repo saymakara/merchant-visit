@@ -1280,4 +1280,3 @@ const BoothModal: React.FC<{
   );
 };
 
-export default KhqrRefreshmentTab;

@@ -18,7 +18,7 @@ export const KPI_LEVELS: KpiRating[] = ['Outstanding', 'Meet Target', 'Near/Belo
 const nextMonth = (month: string) => addDaysYmd(`${month}-01`, 32).slice(0, 7);
 
 /** The part of the month's work days that is over: 1 for a finished month. */
-export function monthPace(month: string, targets: KpiDashboardData['targets'], today = todayPP()): number {
+function monthPace(month: string, targets: KpiDashboardData['targets'], today = todayPP()): number {
   const last = addDaysYmd(`${nextMonth(month)}-01`, -1);
   if (last <= today) return 1;
   let total = 0, over = 0;
@@ -31,7 +31,7 @@ export function monthPace(month: string, targets: KpiDashboardData['targets'], t
   return Math.min(1, Math.max(0.01, Math.max(1, Math.min(total, over)) / total));
 }
 
-export function branchKpi(data: KpiDashboardData, list: MvStaff[], teamLeads: Set<string>, pace: number): Map<string, BranchKpi> {
+function branchKpi(data: KpiDashboardData, list: MvStaff[], teamLeads: Set<string>, pace: number): Map<string, BranchKpi> {
   const management = getManagementExemptSet(), support = getHoSupportSet(), special = getSpecialShiftSet();
   const rules = new Map<string, KpiPointRule>(data.rules.map((r) => [r.code, r]));
   type Member = { id: string; name: string; branch: string };

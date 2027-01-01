@@ -681,4 +681,3 @@ function addDay(d: string): string {
   return new Date(t + 86400000).toISOString().slice(0, 10);
 }
 
-export default PerformanceReportTab;
