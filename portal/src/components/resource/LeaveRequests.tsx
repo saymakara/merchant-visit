@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
-  decideLeaveRequest, deleteLeaveRequest, fetchLeavePhoto, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
+  addLeaveApprovers, decideLeaveRequest, deleteLeaveRequest, fetchLeavePhoto, fetchLeaveRequests, saveLeaveApprover, saveLeaveTelegram,
   type ApproverItem, type ApproverScope, type LeaveApprover, type LeaveRequest, type LeaveRequestPage, type RequestStatus, type RmBranch,
 } from '../../services/resourceService';
 import { OP_HALL, branchShort, compareBranchCode, leaveLabel } from '../../utils/resourcePlan';
@@ -96,10 +96,22 @@ export const LeaveRequests: React.FC<{ again: number; onSaved: (text: string) =>
 
 const SCOPES: Array<{ id: ApproverScope; label: string }> = [{ id: 'ZONE', label: 'Zone' }, { id: 'BRANCH', label: 'Branch' }, { id: 'STAFF', label: 'Staff' }];
 const keyOf = (i: ApproverItem) => `${i.scope}|${i.target}`;
+/** Stands for "the Zone-Lead of each zone that is ticked". */
+const OWN = 'OWN';
+const PickList: React.FC<{ name: string; empty: boolean; children: React.ReactNode }> = ({ name, empty, children }) => (
+  <ul aria-label={name} className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-64 overflow-y-auto font-normal">{children}{empty && <li className="px-3.5 py-6 text-center text-sm text-slate-500">Nothing found</li>}</ul>
+);
+const Pick: React.FC<{ name: string; sub: string; on: boolean; flip: () => void }> = ({ name, sub, on, flip }) => (
+  <li><label className="flex items-center gap-3 px-3.5 py-2.5 text-sm cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-[#2f7fb5]" checked={on} onChange={flip} />
+    <span className="min-w-0"><span className="block text-slate-800">{name}</span><span className="block text-xs text-slate-500">{sub}</span></span></label></li>
+);
+const Chosen: React.FC<{ list: Array<{ key: string; text: string; off: () => void }> }> = ({ list }) => list.length ? (
+  <div className="flex flex-wrap gap-1.5">{list.map((x) => <button key={x.key} type="button" aria-label={`Take off ${x.text}`} onClick={x.off} className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f2f9] text-[#23618b] px-3 py-1.5 text-xs font-medium cursor-pointer hover:bg-[#dcebf6] focus-visible:outline-2 focus-visible:outline-[#2f7fb5]">{x.text}<X className="w-3.5 h-3.5" aria-hidden /></button>)}</div>
+) : null;
 
 export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onSaved: (text: string) => void }> = ({ again, branches, onSaved }) => {
   const { data, setData, error } = useRequests(again);
-  const [edit, setEdit] = useState<{ id: string; items: ApproverItem[]; old: boolean } | null>(null), [scope, setScope] = useState<ApproverScope>('ZONE'), [q, setQ] = useState(''), [busy, setBusy] = useState(false), [fail, setFail] = useState('');
+  const [edit, setEdit] = useState<{ id: string; who: string[]; items: ApproverItem[] } | null>(null), [wq, setWq] = useState(''), [scope, setScope] = useState<ApproverScope>('ZONE'), [q, setQ] = useState(''), [busy, setBusy] = useState(false), [fail, setFail] = useState('');
   const options = useMemo(() => ({
     ZONE: (data?.zones || []).map((z) => ({ id: z.id, name: z.name, sub: 'Zone-Lead' })),
     BRANCH: branches.filter((b) => b.id !== OP_HALL).sort((a, b) => compareBranchCode(a, b)).map((b) => ({ id: b.id, name: branchShort(b.name), sub: b.id })),
@@ -107,27 +119,35 @@ export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onS
   }), [data, branches]);
   if (data === null || (data === undefined && !error)) return null;
   const nameOf = (i: ApproverItem) => { const o = options[i.scope].find((x) => x.id === i.target)?.name || i.target; return i.scope === 'ZONE' ? `Zone of ${o}` : o; };
-  const taken = new Map<string, string>();
-  data?.approvers.forEach((a) => { if (a.id !== edit?.id) a.items.forEach((i) => taken.set(keyOf(i), a.name)); });
+  const others = new Map<string, string[]>();   // who already approves for a zone, branch or staff member
+  data?.approvers.forEach((a) => { if (a.id !== edit?.id) a.items.forEach((i) => others.set(keyOf(i), [...(others.get(keyOf(i)) || []), a.name])); });
+  const zoneIds = new Set((data?.zones || []).map((z) => z.id)), staffName = (id: string) => (id === OWN ? 'Zone-Lead of each zone' : data?.staff.find((x) => x.id === id)?.name || data?.approvers.find((x) => x.id === id)?.name || id);
+  const people = [{ id: OWN, name: staffName(OWN), sub: 'Each supervisor approves for the own zone' },
+    ...(data?.staff || []).map((x) => ({ id: x.id, name: x.name, sub: zoneIds.has(x.id) ? `${x.id}, Zone-Lead` : x.id })).sort((a, b) => Number(zoneIds.has(b.id)) - Number(zoneIds.has(a.id)))]
+    .filter((x) => !wq.trim() || `${x.name} ${x.sub}`.toLowerCase().includes(wq.trim().toLowerCase()));
+  /** What a new approver form saves: every chosen approver for everything ticked; the Zone-Leads only for their own zone. Nobody approves for themselves. */
+  const adds = !edit || edit.id ? [] : edit.items.flatMap((i) => [...new Set(edit.who.flatMap((w) => (w !== OWN ? [w] : i.scope === 'ZONE' ? [i.target] : [])))].filter((w) => i.scope !== 'STAFF' || w !== i.target).map((approver_id) => ({ approver_id, ...i })));
+  const idle = edit?.who.find((w) => (w === OWN ? !edit.items.some((i) => i.scope === 'ZONE') : !adds.some((x) => x.approver_id === w)));
+  const flipWho = (id: string) => setEdit((e) => e && { ...e, who: e.who.includes(id) ? e.who.filter((x) => x !== id) : [...e.who, id] });
   const mine = new Set(edit?.items.map(keyOf)), t = q.trim().toLowerCase();
   const shown = options[scope].filter((o) => (scope !== 'STAFF' || o.id !== edit?.id) && (!t || `${o.name} ${o.sub}`.toLowerCase().includes(t)));
   const run = async (job: () => Promise<LeaveRequestPage>, text: string) => { setBusy(true); setFail(''); try { setData(await job()); setEdit(null); onSaved(text); } catch (e: any) { setFail(String(e?.message || e)); } finally { setBusy(false); } };
-  const open = (a?: LeaveApprover) => { setFail(''); setQ(''); setScope(a?.items[0]?.scope || 'ZONE'); setEdit({ id: a?.id || '', items: a?.items || [], old: !!a }); };
+  const open = (a?: LeaveApprover) => { setFail(''); setQ(''); setWq(''); setScope(a?.items[0]?.scope || 'ZONE'); setEdit({ id: a?.id || '', who: a ? [a.id] : [], items: a?.items || [] }); };
   const flip = (i: ApproverItem) => setEdit((e) => e && { ...e, items: mine.has(keyOf(i)) ? e.items.filter((x) => keyOf(x) !== keyOf(i)) : [...e.items, i] });
   return (
     <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Leave approvers">
       <div className="p-5 flex items-start justify-between gap-3">
-        <div><h3 className="text-base font-semibold">Leave approvers</h3><p className={`text-sm ${muted}`}>Choose who approves the requests of each zone, branch or staff member in the app. Admin HQ can always approve.</p></div>
+        <div><h3 className="text-base font-semibold">Leave approvers</h3><p className={`text-sm ${muted}`}>Choose who approves for each zone, branch or staff member. With more than one approver, the first answer counts. Admin HQ can always approve.</p></div>
         {data && <button type="button" className={`${btnPrimary} shrink-0`} onClick={() => open()}><Plus className="w-4 h-4" aria-hidden />Add approver</button>}
       </div>
       {(error || (fail && !edit)) && <div className="px-5 pb-4">{problem(error || fail)}</div>}
       {!!data?.approvers.length && (
         <div className="overflow-x-auto"><table className="w-full text-left">
-          <thead><tr>{['Manager', 'Approves for', 'Staff', 'Action'].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Approver', 'Approves for', 'Staff', 'Action'].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{data.approvers.map((a) => (
             <tr key={a.id}>
               <td className={td}><span className="block">{a.name}</span><span className="block text-xs text-slate-500">{a.id}{a.branch ? `, ${branchShort(a.branch)}` : ''}{a.active ? (a.telegram === false ? ', Telegram not linked' : '') : ', not in the staff list now'}</span></td>
-              <td className={`${td} text-center !whitespace-normal`}>{a.items.slice(0, 6).map(nameOf).join(', ')}{a.items.length > 6 && `, and ${a.items.length - 6} more`}</td>
+              <td className={`${td} text-center !whitespace-normal`}>{a.items.slice(0, 6).map((i) => (i.scope === 'ZONE' && i.target === a.id ? 'Own zone' : nameOf(i))).join(', ')}{a.items.length > 6 && `, and ${a.items.length - 6} more`}</td>
               <td className={`${td} text-center`}>{a.staff}</td>
               <td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Edit ${a.name}`} onClick={() => open(a)}>Edit</button></td>
             </tr>))}</tbody>
@@ -143,21 +163,23 @@ export const LeaveApprovers: React.FC<{ again: number; branches: RmBranch[]; onS
             : <span className="text-sm text-slate-500">{data.telegram ? 'On' : 'Off'}, Super Admin can change it</span>}
         </div>
       )}
-      <MaterialDialog open={!!edit} title={edit?.old ? 'Edit approver' : 'Add approver'} busy={busy} onClose={() => setEdit(null)}
-        footer={<><button type="button" className={btnLight} disabled={busy} onClick={() => setEdit(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || !edit?.id || (!edit.old && !edit.items.length)}
-          onClick={() => edit && void run(() => saveLeaveApprover(edit.id, edit.items), edit.items.length ? 'Approver saved' : 'Approver taken off')}><BusyLabel busy={busy}>{edit?.old && !edit.items.length ? 'Take off approver' : 'Save'}</BusyLabel></button></>}>
+      <MaterialDialog open={!!edit} title={edit?.id ? 'Edit approver' : 'Add approvers'} busy={busy} onClose={() => setEdit(null)}
+        footer={<><button type="button" className={btnLight} disabled={busy} onClick={() => setEdit(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || (!edit?.id && (!adds.length || !!idle))}
+          onClick={() => edit && void (edit.id ? run(() => saveLeaveApprover(edit.id, edit.items), edit.items.length ? 'Approver saved' : 'Approver taken off') : run(() => addLeaveApprovers(adds), 'Approvers saved'))}><BusyLabel busy={busy}>{edit?.id && !edit.items.length ? 'Take off approver' : 'Save'}</BusyLabel></button></>}>
         {edit && <div className="flex flex-col gap-5">
-          <label className={label}>Manager<select className={field} value={edit.id} disabled={edit.old} onChange={(e) => { const v = e.target.value, had = data?.approvers.find((a) => a.id === v); setEdit({ id: v, items: had ? had.items : edit.items.filter((i) => i.scope !== 'STAFF' || i.target !== v), old: !!had }); }}>
-            <option value="">Choose the manager</option>{edit.old && !data?.staff.some((s) => s.id === edit.id) && <option value={edit.id}>{data?.approvers.find((a) => a.id === edit.id)?.name || edit.id}</option>}{data?.staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.id})</option>)}</select></label>
-          <div className={label}><span>Approves for</span>
-            {edit.items.length > 0 && <div className="flex flex-wrap gap-1.5">{edit.items.map((i) => <button key={keyOf(i)} type="button" aria-label={`Take off ${nameOf(i)}`} onClick={() => flip(i)} className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f2f9] text-[#23618b] px-3 py-1.5 text-xs font-medium cursor-pointer">{nameOf(i)}<X className="w-3 h-3" aria-hidden /></button>)}</div>}
-            <Seg id="lrscope" name="Approves for" fill value={scope} onChange={(s) => { setScope(s); setQ(''); }} items={SCOPES} />
-            {scope !== 'ZONE' && <SearchBox value={q} set={setQ} hint={scope === 'STAFF' ? 'Name or staff ID' : 'Branch'} />}
-            <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-80 overflow-y-auto font-normal">{shown.map((o) => { const i = { scope, target: o.id }, other = taken.get(keyOf(i)); return (
-              <li key={o.id}><label className={`flex items-center gap-3 px-3.5 py-2.5 text-sm ${other ? 'opacity-60' : 'cursor-pointer'}`}><input type="checkbox" className="w-4 h-4 accent-[#2f7fb5]" checked={mine.has(keyOf(i))} disabled={!!other} onChange={() => flip(i)} />
-                <span className="min-w-0"><span className="block text-slate-800">{o.name}</span><span className="block text-xs text-slate-500">{other ? `Already with ${other}` : o.sub}</span></span></label></li>); })}
-              {!shown.length && <li className="px-3.5 py-6 text-center text-sm text-slate-500">Nothing found</li>}</ul>
-            <span className="font-normal text-slate-500">A staff member wins over a branch, and a branch over a zone.</span></div>
+          {edit.id ? <div className={label}><span>Approver</span><span className="text-sm font-normal text-slate-800">{staffName(edit.id)} ({edit.id})</span></div> : (
+            <div className={label}><span>Approvers, one or more</span>
+              <Chosen list={edit.who.map((w) => ({ key: w, text: staffName(w), off: () => flipWho(w) }))} />
+              <SearchBox value={wq} set={setWq} hint="Approver name or staff ID" />
+              <PickList name="Approvers" empty={!people.length}>{people.map((x) => <Pick key={x.id} name={x.name} sub={x.sub} on={edit.who.includes(x.id)} flip={() => flipWho(x.id)} />)}</PickList></div>)}
+          <div className={label}><span>Approve for</span>
+            <Chosen list={edit.items.map((i) => ({ key: keyOf(i), text: nameOf(i), off: () => flip(i) }))} />
+            <Seg id="lrscope" name="Approve for" fill value={scope} onChange={(s) => { setScope(s); setQ(''); }} items={SCOPES} />
+            {scope !== 'ZONE' ? <SearchBox value={q} set={setQ} hint={scope === 'STAFF' ? 'Name or staff ID' : 'Branch'} />
+              : <button type="button" className={`${btnRow} self-start`} onClick={() => setEdit((e) => e && { ...e, items: [...e.items.filter((i) => i.scope !== 'ZONE'), ...(options.ZONE.every((o) => mine.has(`ZONE|${o.id}`)) ? [] : options.ZONE.map((o) => ({ scope: 'ZONE' as const, target: o.id })))] })}>{options.ZONE.every((o) => mine.has(`ZONE|${o.id}`)) ? 'Clear zones' : 'Select all zones'}</button>}
+            <PickList name="Approve for" empty={!shown.length}>{shown.map((o) => { const i = { scope, target: o.id }, has = others.get(keyOf(i)); return <Pick key={o.id} name={scope === 'ZONE' ? `Zone of ${o.name}` : o.name} sub={has ? `Approver now: ${has.join(', ')}` : scope === 'ZONE' ? 'No approver yet' : o.sub} on={mine.has(keyOf(i))} flip={() => flip(i)} />; })}</PickList>
+            <span className="font-normal text-slate-500">A staff member wins over a branch, and a branch over a zone. Nobody approves their own request.</span>
+            {!!idle && edit.items.length > 0 && <span className="font-normal text-[#8a5c0c]">{idle === OWN ? 'Zone-Lead of each zone: please tick the zones.' : `${staffName(idle)} cannot approve for themselves. Please tick someone else too.`}</span>}</div>
           {fail && problem(fail)}
         </div>}
       </MaterialDialog>
