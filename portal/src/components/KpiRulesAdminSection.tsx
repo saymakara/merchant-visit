@@ -71,13 +71,12 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
 /** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
 const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
 const ruleLabel = matrixCategory;
-/** The category shown in the matrix: a Back Office task shows its product, or Booth / System Request / Staff Data when it has none. */
+/** The category shown in the matrix: a Back Office task shows its product, or Booth / System Request / Other when it has none. */
 const shownCategory = (r: KpiPointRule): string => (!isHoTaskCode(r.code) ? ruleLabel(r) : backOfficeLabel(r));
 /** (1 Jan 2027) Styles of the categories that are names of the matrix only. */
 const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> = {
   ...CAT_COLORS,
   'Back Office': CAT_COLORS.Other,
-  'Staff Data': CAT_COLORS.Other,
   'System Request': { ...CAT_COLORS.Other, Icon: Settings2 },
   'Zone-Lead': TEAM_LEAD_STYLE,
   'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
