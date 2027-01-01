@@ -160,6 +160,9 @@ const SHORT_RULE_DESC: Record<string, string> = {
   TL_BRANCHES: 'Daily Zone-Lead check-in',
 };
 
+/** The matrix shows a fixed text for this task, whatever its description says. */
+export const hasFixedRuleText = (code: string): boolean => code in SHORT_RULE_DESC;
+
 export function shortRuleDescription(rule: { code: string; subCategory: string; description?: string }): string {
   const mapped = SHORT_RULE_DESC[rule.code];
   if (mapped) return mapped;

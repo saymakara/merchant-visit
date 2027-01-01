@@ -51,6 +51,7 @@ import {
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
 import { KycSwitchCard } from './KycSwitchCard';
+import { KpiRuleEditDialog, type KpiRuleEdit } from './kpi/KpiRuleEditDialog';
 import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -124,6 +125,7 @@ interface KpiRuleRowProps {
   onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextGroup?: string) => Promise<void>;
   onSaveItemId: (r: KpiPointRule, id: string) => Promise<boolean>;
   onRequestDelete: (r: KpiPointRule) => void;
+  onRequestEdit: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
   /** Added by "Sync from Merchant Visit" in this session: highlighted until the points are set. */
@@ -203,6 +205,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
   onSaveRule,
   onSaveItemId,
   onRequestDelete,
+  onRequestEdit,
   savingCode,
   deletingCode,
   isNew,
@@ -371,6 +374,17 @@ const KpiRuleRow = memo(function KpiRuleRow({
             <button
               type="button"
               disabled={busy}
+              onClick={() => onRequestEdit(rule)}
+              data-kpi-edit-rule={rule.code}
+              aria-label={`Edit ${rule.subCategory}`}
+              title={`Edit ${rule.subCategory}`}
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] hover:bg-[#d5eae6] hover:border-[#9fd0c7] hover:text-[#144741] disabled:opacity-50 cursor-pointer transition"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={busy}
               onClick={() => onRequestDelete(rule)}
               data-kpi-delete-rule={rule.code}
               aria-label={`Delete ${rule.subCategory}`}
@@ -400,6 +414,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KpiPointRule | null>(null);
+  const [editTarget, setEditTarget] = useState<KpiPointRule | null>(null);
   // (22 Nov 2026) Sync from Merchant Visit: the preview, the "also bring back deleted" choice, and the tasks just added
   const [syncPreview, setSyncPreview] = useState<KpiSyncResult | null>(null);
   const [syncBusy, setSyncBusy] = useState<'' | 'check' | 'apply'>('');
@@ -552,6 +567,24 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       toast(`Saved ${saved.subCategory}: ${saved.points} pts (${saved.active ? 'Active' : 'Inactive'})`);
     } catch (e) {
       toast(`Could not save KPI rule: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSavingCode(null);
+    }
+  };
+
+  /** Everything in the Edit window; the Item ID has its own save, as it changes no points. */
+  const saveEdit = async (r: KpiPointRule, { itemId, ...edit }: KpiRuleEdit): Promise<boolean> => {
+    setSavingCode(r.code);
+    try {
+      const same = edit.itemGroup === undefined && edit.category === r.category && edit.subCategory === r.subCategory && edit.description === r.description
+        && edit.points === r.points && edit.unit === r.unit && edit.active === r.active;
+      if (!same) onRuleSaved(await saveKpiRuleOnServer({ code: r.code, sortOrder: r.sortOrder, ...edit }));
+      if (itemId !== (r.itemId || '')) onRuleSaved(await saveKpiItemId(r.code, itemId));
+      toast(`Saved ${edit.subCategory}`);
+      return true;
+    } catch (e) {
+      toast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
     } finally {
       setSavingCode(null);
     }
@@ -1314,6 +1347,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   onSaveRule={saveRule}
                   onSaveItemId={saveItemId}
                   onRequestDelete={setDeleteTarget}
+                  onRequestEdit={setEditTarget}
                   savingCode={savingCode}
                   deletingCode={deletingCode}
                   isNew={newlySynced.has(r.code)}
@@ -1416,6 +1450,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         document.body
         )
       )}
+
+      {editTarget && <KpiRuleEditDialog key={editTarget.code} rule={editTarget} onSave={saveEdit} onClose={() => setEditTarget(null)} />}
 
       {deleteTarget && (
         createPortal(
