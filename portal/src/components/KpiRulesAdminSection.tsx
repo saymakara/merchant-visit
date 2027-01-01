@@ -1,4 +1,4 @@
-import React, { memo, useState, useEffect, useMemo } from 'react';
+import React, { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh, type SortState } from '../utils/sort';
 import { compareKpiRules, kpiSubCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
@@ -111,48 +111,69 @@ interface KpiRuleRowProps {
   isNew?: boolean;
 }
 
-/** Free Item ID: saved on Enter or when leaving the field; Enter goes on to the next row. */
+/** Free Item ID, edited like the Sub-Category: click the text, type, Enter saves and opens the next row (leaving the field saves too). */
 function ItemIdField({ rule, onSave }: { rule: KpiPointRule; onSave: (r: KpiPointRule, id: string) => Promise<boolean> }) {
   const saved = rule.itemId || '';
   const [draft, setDraft] = useState(saved);
-  const [state, setState] = useState<'' | 'busy' | 'done'>('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cancelled = useRef(false);
   useEffect(() => { setDraft(saved); }, [saved]);
-  useEffect(() => {
-    if (state !== 'done') return;
-    const t = setTimeout(() => setState(''), 1500);
-    return () => clearTimeout(t);
-  }, [state]);
+
   const commit = async () => {
+    setEditing(false);
+    if (cancelled.current) return;
     const next = draft.trim().replace(/\s+/g, ' ');
     setDraft(next);
-    if (next === saved || state === 'busy') return;
-    setState('busy');
-    setState((await onSave(rule, next)) ? 'done' : '');
+    if (next === saved) return;
+    setBusy(true);
+    await onSave(rule, next);   // not saved: the text stays, marked, to try again
+    setBusy(false);
   };
-  return (
-    <div className="inline-flex items-center gap-1.5">
+
+  if (editing) {
+    return (
       <input
-        data-item-id={rule.code}
+        autoFocus
         aria-label={`Item ID for ${rule.subCategory}`}
-        placeholder="Type ID"
         maxLength={40}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(saved);
+          if (e.key === 'Escape') {
+            cancelled.current = true;
+            setDraft(saved);
+            setEditing(false);
+          }
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          const next = e.currentTarget.closest('tr')?.nextElementSibling?.querySelector<HTMLInputElement>('[data-item-id]');
-          if (next) next.focus();   // leaving the field saves it
+          const next = e.currentTarget.closest('tr')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-item-id]');
+          if (next) next.click();   // the next field takes the focus, which saves this one
           else e.currentTarget.blur();
         }}
-        className="w-32 h-8 px-2 text-[13px] text-slate-900 placeholder:text-slate-400 rounded-lg border border-slate-200 bg-white focus:ring-1 focus:ring-[#002F4A] outline-none"
+        className="h-8 w-32 -ml-2 px-2 text-[13px] text-slate-900 rounded-lg border border-[#002F4A]/50 bg-white ring-2 ring-[#002F4A]/10 outline-none"
       />
-      <span className="w-3.5 shrink-0" role="status" aria-label={state === 'busy' ? 'Saving' : state === 'done' ? 'Saved' : undefined}>
-        {state === 'busy' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" /> : state === 'done' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : null}
-      </span>
-    </div>
+    );
+  }
+  const unsaved = !busy && draft !== saved;
+  return (
+    <button
+      type="button"
+      data-item-id={rule.code}
+      disabled={busy}
+      onClick={() => { cancelled.current = false; setEditing(true); }}
+      aria-label={`Edit Item ID for ${rule.subCategory}: ${draft || 'empty'}`}
+      title={unsaved ? 'Not saved yet, click to try again' : `${draft || 'No Item ID'} — click to edit`}
+      className={`group/sub h-8 -ml-2 px-2 min-w-20 rounded-lg text-left whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+        unsaved ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'text-slate-700 hover:bg-slate-100/90 hover:text-slate-900'
+      }`}
+    >
+      <span className={draft ? '' : 'text-slate-400'}>{draft || '–'}</span>
+      {busy
+        ? <Loader2 className="w-3 h-3 shrink-0 animate-spin text-slate-400" aria-label="Saving" />
+        : <Pencil className="w-3 h-3 shrink-0 text-slate-400 opacity-0 group-hover/row:opacity-55 group-hover/sub:opacity-100 group-hover/sub:text-[#002F4A] transition-opacity" aria-hidden />}
+    </button>
   );
 }
 
@@ -260,13 +281,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
         )}
       </td>
       <td className="py-2 px-3 align-middle whitespace-nowrap">
+        {isAdmin ? <ItemIdField rule={rule} onSave={onSaveItemId} /> : <span className="text-slate-700">{rule.itemId || '–'}</span>}
+      </td>
+      <td className="py-2 px-3 align-middle whitespace-nowrap">
         <div className="inline-flex items-center gap-1.5 max-w-[360px] text-slate-900" title={`${rule.subCategory} (${rule.code})`}>
           <span className="truncate">{rule.subCategory}</span>
           {isNew && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
-      </td>
-      <td className="py-2 px-3 align-middle whitespace-nowrap">
-        {isAdmin ? <ItemIdField rule={rule} onSave={onSaveItemId} /> : <span className="text-slate-700">{rule.itemId || '–'}</span>}
       </td>
       <td className="py-2 px-3 align-middle text-slate-600 whitespace-nowrap" title={rule.description || undefined}>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -1202,8 +1223,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <th className="py-2.5 px-3 text-right w-11">No.</th>
                 <SortTh k="category" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Category</SortTh>
                 <SortTh k="group" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Sub-Category</SortTh>
-                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Items</SortTh>
                 <SortTh k="itemId" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Item ID</SortTh>
+                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Items</SortTh>
                 <SortTh k="description" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Verification &amp; Source Rule</SortTh>
                 <SortTh k="unit" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Unit</SortTh>
                 <SortTh k="points" sort={ruleSort} onSort={toggleRuleSort} align="right" className="py-2.5 px-3 text-right whitespace-nowrap">
