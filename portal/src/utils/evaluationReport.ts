@@ -115,9 +115,9 @@ function report(pages: EvalPage[], prev: EvalPage | null, today: string, detail:
   const long = (...x: Array<[string, number]>) => (x.some(([a, w]) => a.length > w) ? 31 : 17);
   // the staff list: a part is one column, or its items
   const parts = EVAL_PARTS.map((x) => ({ ...x, items: detail.includes(x.n) ? page.items.filter((i) => i.part === x.n) : [] })), wide = parts.some((x) => x.items.length);
-  const info = [c('Rank'), c('Staff ID'), l('Staff Name'), c('Branch Code'), l('Branch Name'), l('Zone-Lead'), ...(year ? [c('Months')] : []), c(year ? 'Year Target' : 'Month Target'), c('Actual Performance'), c('Percentage')];
+  const info = [c('Rank'), l('Staff Name'), c('Staff ID'), l('Branch Name'), c('Branch Code'), l('Zone-Lead'), ...(year ? [c('Months')] : []), c(year ? 'Year Target' : 'Monthly Target'), c('Actual Performance'), c('KPI Percentage')];
   const cells = parts.flatMap((x): XCell[] => (x.items.length ? x.items.map((i) => c(`${i.text} (${i.weight})`)) : [c(`${x.title} (${x.weight})`)]));
-  const widths = [7, 10, 26, 9, 26, 22, ...(year ? [9] : []), 11, 13, 13, ...parts.flatMap((x, k) => (x.items.length ? x.items.map(() => 17) : [[16, 18, 18, 22][k]])), 10];
+  const widths = [7, 26, 10, 26, 9, 22, ...(year ? [9] : []), 11, 13, 13, ...parts.flatMap((x, k) => (x.items.length ? x.items.map(() => 17) : [[16, 18, 18, 22][k]])), 10];
   const heads: XRow[] = [{ s: 24, h: wide ? 92 : 48, c: [...info, ...cells, c('Total')] }], listMerges: string[] = [];
   if (wide) {   // one row above, with the name of every part shown in detail
     const over: XCell[] = info.map(() => t(' ', 25));
@@ -125,12 +125,11 @@ function report(pages: EvalPage[], prev: EvalPage | null, today: string, detail:
     heads.unshift({ s: 24, h: 20, c: [...over, t(' ', 25)] });
   }
   const headRow = 3 + heads.length;
-  const staff: XRow[] = f.list.map(({ staff: s, kpi: pct, parts: got, total }, i) => {
-    // a year: the target and the points of the months this person was there, and the average of an item
-    const mine = pages.flatMap((x) => { const a = x.staff.find((y) => y.id === s.id); return a ? [{ target: x.target, pts: Number(a.pts), own: x.minus.filter((m) => m.staff_id === s.id) }] : []; });
-    const sum = (k: 'target' | 'pts') => mine.reduce((a, x) => a + x[k], 0);
+  const staff: XRow[] = f.list.map(({ staff: s, target, pts, kpi: pct, parts: got, total }, i) => {
+    // the months this person was there: an item is their average
+    const mine = pages.filter((x) => x.staff.some((y) => y.id === s.id)).map((x) => x.minus.filter((m) => m.staff_id === s.id));
     return { h: long([s.name, 26], [s.branch, 26], [s.zone_lead || '', 22]),
-      c: [v(i + 1), t(s.id, 26), t(s.name), t(branchCode(s.branch_code) || '—', 26), t(s.branch), t(s.zone_lead?.trim() || '—'), ...(year ? [v(mine.length)] : []), v(sum('target'), 37), v(sum('pts'), 38), v(pct, 28), ...parts.flatMap((x, k): XCell[] => (x.items.length ? x.items.map((it) => v(mean(mine.map((m) => itemScore(it, m.own))), 30)) : [v(got[k], 30)])), v(total, 29)] };
+      c: [v(i + 1), t(s.name), t(s.id, 26), t(s.branch), t(branchCode(s.branch_code) || '—', 26), t(s.zone_lead?.trim() || '—'), ...(year ? [v(mine.length)] : []), v(target, 37), v(pts, 38), v(pct, 28), ...parts.flatMap((x, k): XCell[] => (x.items.length ? x.items.map((it) => v(mean(mine.map((m) => itemScore(it, m))), 30)) : [v(got[k], 30)])), v(total, 29)] };
   });
 
   return [

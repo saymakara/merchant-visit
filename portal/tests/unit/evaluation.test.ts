@@ -51,14 +51,14 @@ ok(rt.includes('decreased from 96% in January to 93.1%') && !rt.includes('not fi
 const jan = JSON.stringify(monthlyReport(P('2027-01', [S('1', 1900)], [], '2027-01'), null, '2027-01-02'));
 ok(jan.includes('average total score is 96%') && jan.includes('Previous month') && jan.includes('not finished: figures up to 2 Jan 2027') && jan.includes('No deductions were recorded.') && !/NaN|undefined|Infinity/.test(jan + rt), 'report: January has no month before, a running month says so');
 ok(!/NaN|undefined|Infinity/.test(JSON.stringify(monthlyReport(P('2027-01', []), null, '2027-02-02'))), 'report: a month without staff');
-const det = monthlyReport(feb, null, '2027-03-02', [2, 4])[1], cols = det.rows[4].c.length, first = det.rows.find((i) => JSON.stringify(i.c[1] || '').includes('"1"'))!;
+const det = monthlyReport(feb, null, '2027-03-02', [2, 4])[1], cols = det.rows[4].c.length, first = det.rows.find((i) => JSON.stringify(i.c[2] || '').includes('"1"'))!;
 ok(det.rows.length === 9 && det.filterRow === 5 && det.merges!.join() === 'K4:O4,Q4:T4' && cols === 21 && det.widths!.length === cols && det.rows[3].c.length === cols && first.c.length === cols, 'report: parts 2 and 4 item by item, part 3 as one column', [det.merges, cols]);
 ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(10, 16).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,10', 'report: points of every item, no reasons', first.c);
 ok(mean([99.6, 99.7]) === 99.7 && mean([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) === 0.4 && mean([]) === 0, 'average: an exact half rounds up');
 // Annual Report: 3 finished months, staff 2 joined in February, April is still running
 const yr = [P('2027-01', [{ ...S('1', 1900), branch_code: '101' }], [], '2027-04'), P('2027-02', [S('1', 2850), S('2', 950)], [M('1', 'UNIFORM', 2)], '2027-04'), P('2027-03', [{ ...S('1', 950), branch_code: '105' }, S('2', 1900)], [], '2027-04'), P('2027-04', [S('1', 9999)], [], '2027-04')];
 const an = annualReport(yr, '2027-04-05', [4]), at = JSON.stringify(an), yRow = an[1].rows[5].c.map((i) => (i as { n?: number; t?: string }).n ?? (i as { t: string }).t);
-ok(yRow.join() === '1,1,Staff 1,105,Sample,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
+ok(yRow.join() === '1,Staff 1,1,Sample,105,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
 ok(an[1].rows.length === 7 && at.includes('average of 3 finished months, January to March') && at.includes('February had the highest') === false && at.includes('Annual Staff Performance Evaluation Report') && at.includes('Staff of the Year from the top 10') && !/NaN|undefined|Infinity|Previous month/.test(at), 'annual: the running month does not count');
 const a1 = JSON.stringify(annualReport([P('2027-01', [S('1', 1900)], [], '2027-01')], '2027-01-02'));
 ok(a1.includes('2027, January 2027, not finished: figures up to 2 Jan 2027') && !/NaN|undefined/.test(a1 + JSON.stringify(annualReport([P('2027-01', [])], '2027-02-02'))), 'annual: in January the running month');
