@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronRight, FileSpreadsheet, Minus, Plus, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileSpreadsheet, FileText, Minus, Plus, X } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
 import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
+import { monthlyReport } from '../utils/evaluationReport';
 import { downloadXlsx } from '../utils/xlsx';
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
@@ -49,12 +50,24 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
     ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
+  const [making, setMaking] = useState(false);
   const title = view === 'month' ? monthText(month) : `Staff of the Year ${month.slice(0, 4)}`;
 
   const download = () => {
     const name = one ? `Staff_Evaluation_${one.id}_${month}.xlsx` : `Staff_Evaluation_${view === 'month' ? month : month.slice(0, 4)}.xlsx`;
     downloadXlsx(name, one && page ? [staffEvaluationSheet(page, one)] : evaluationWorkbook(title, rows, page));
     toast('Excel downloaded: ' + name);
+  };
+
+  /** For management and HR: all staff of the month, compared with the month before (January 2027 has none). */
+  const report = async () => {
+    if (!page) return;
+    setMaking(true); setErr('');
+    try {
+      const before = months[months.indexOf(page.month) + 1], prev = before ? await fetchEvaluation(before) : null;
+      const name = `Monthly_Evaluation_Report_${page.month}.xlsx`;
+      downloadXlsx(name, monthlyReport(page, prev, todayPP())); toast('Report downloaded: ' + name);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setMaking(false); }
   };
 
   return (
@@ -72,6 +85,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         </>)}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
+          {page && !one && <button type="button" onClick={() => void report()} disabled={making || !page.staff.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />{making ? 'Preparing…' : 'Monthly Report'}</button>}
           {page && page.can && page.open && !one && (<>
             <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
             <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>

@@ -1,6 +1,8 @@
 // (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
 import { evalMonths, leaveHint, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
 import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
+import { monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
+import { buildXlsx } from '../../src/utils/xlsx';
 
 let bad = 0;
 const ok = (c: boolean, t: string, got?: unknown) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + t + (c ? '' : ' ' + JSON.stringify(got))); };
@@ -35,5 +37,21 @@ ok(toCheck(q).map((l) => l.id).join() === '2,1', 'To Check: late and early only,
 ok(!toCheck({ ...q, can: false }).length && !toCheck({ ...q, open: false }).length, 'To Check: empty for a viewer and for a closed month');
 ok(pointsLeft(q.items[12], '1', [M('1', 'UNIFORM', 1.5)]) === 0.5 && pointsLeft(q.items[8], '1', [M('1', 'MISTAKE', 5)]) === Infinity && pointsLeft(q.items[2], '1', []) === 4 && pointsLeft(q.items[2], '1', [M('1', 'COMPLIMENT', 3)]) === 1, 'points left');
 ok(lastDay('2027-01', '2027-02-03') === '2027-01-31' && lastDay('2027-02', '2027-02-03') === '2027-02-03', 'last day');
+ok(T(2175.5).kpi === 114.5 && T(2175.5).parts[0] === 80.2, '114.5% x 70 = 80.15 rounds up to 80.2', T(2175.5));
+// Monthly Report
+const Z = (id: string, pts: number, zone_lead: string | null) => ({ ...S(id, pts), zone_lead });
+const feb = P('2027-02', [Z('1', 1995, 'Lead A'), Z('2', 1900, 'Lead B'), Z('3', 570, ' '), Z('4', 2850, 'Lead A')], [M('1', 'COMPLAINT', 2), M('2', 'UNIFORM', 1), M('1', 'UNIFORM', 1), M('4', 'COMPLIMENT', 3), M('3', 'UNIFORM', 2, true), M('9', 'UNIFORM', 2)], '2027-03');
+const fg = reportFigures(feb);
+ok(fg.list.map((i) => i.total).join() === '134,96.5,95,47' && fg.total === 93.1 && fg.down === 3 && fg.praise === 1, 'report: totals; removed records and other people do not count', fg);
+ok(fg.groups.map((g) => g.n).join() === '1,2,0,1' && fg.zones.map((z) => `${z.name} ${z.n} ${z.total}`).join() === 'Lead A 2 115.3,Lead B 1 95,No Zone-Lead 1 47', 'report: score groups and zones, who has no Zone-Lead comes last', [fg.groups, fg.zones]);
+ok(fg.items[0].text === 'UNIFORM' && fg.items[0].n === 2 && fg.items[0].pts === 2, 'report: most common deduction first', fg.items);
+const rp = monthlyReport(feb, P('2027-01', [S('1', 1900)], [], '2027-03'), '2027-03-02'), rt = JSON.stringify(rp);
+ok(rp.map((i) => i.name).join() === 'Summary,Staff Results,Deductions and Compliments' && rp[1].rows.length === 8 && rp[2].rows.length === 8, 'report: sheets and rows', rp.map((i) => i.rows.length));
+ok(rt.includes('decreased from 96% in January to 93.1%') && !rt.includes('not finished'), 'report: compared with the month before');
+const jan = JSON.stringify(monthlyReport(P('2027-01', [S('1', 1900)], [], '2027-01'), null, '2027-01-02'));
+ok(jan.includes('average total score is 96%') && jan.includes('Previous month') && jan.includes('not finished: figures up to 2 Jan 2027') && jan.includes('No deductions were recorded.') && !/NaN|undefined|Infinity/.test(jan + rt), 'report: January has no month before, a running month says so');
+ok(!/NaN|undefined|Infinity/.test(JSON.stringify(monthlyReport(P('2027-01', []), null, '2027-02-02'))), 'report: a month without staff');
+const file = new TextDecoder().decode(buildXlsx(rp));
+ok(file.includes('_xlnm.Print_Titles') && file.includes('<rowBreaks') && !new TextDecoder().decode(buildXlsx([staffEvaluationSheet(feb, feb.staff[0])])).includes('Print_Titles'), 'report: print settings only where asked');
 console.log(bad ? `evaluation: ${bad} FAILED` : 'evaluation: ok');
 if (bad) process.exit(1);
