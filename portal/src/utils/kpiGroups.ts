@@ -46,17 +46,17 @@ const catRank = (r: { code: string; category: string }): number => {
   return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
 };
 
-/** (1 Jan 2027) Back Office tasks stored as "Other" with a name of their own in the matrix; the rest of them show "Staff Data". */
+/** (1 Jan 2027) Back Office tasks stored as "Other" with a name of their own in the matrix; the rest of them show "Other". */
 const GENERAL_LABEL: Record<string, string> = {
   MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT: 'Booth',
   MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT: 'System Request',
 };
-/** The name shown for a Back Office task: its product, else Booth, System Request or Staff Data. */
+/** The name shown for a Back Office task: its product, else Booth, System Request or Other. */
 export const backOfficeLabel = (r: { code: string; category: string }): string =>
-  r.category === 'Other' ? GENERAL_LABEL[r.code] || 'Staff Data' : r.category;
+  r.category === 'Other' ? GENERAL_LABEL[r.code] || 'Other' : r.category;
 
 /** (1 Jan 2027) Back Office tasks are listed by that name. */
-const BACK_OFFICE_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth', 'System Request', 'Staff Data'];
+const BACK_OFFICE_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth', 'System Request', 'Other'];
 const productRank = (r: { code: string; category: string }): number =>
   /^MV_HO_/.test(r.code) ? BACK_OFFICE_ORDER.indexOf(backOfficeLabel(r)) : 0;
 
