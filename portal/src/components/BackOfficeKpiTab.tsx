@@ -1131,13 +1131,13 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       const v = qtys[t.code] || 0;
                       const unit = taskPts(t.code, day);
                       return (
-                        <tr key={t.code} className={v ? 'bg-[#f3f8fc]' : 'hover:bg-slate-50/60'} data-bo-task={t.code}>
+                        <tr key={t.code} className={v ? 'bg-[#f5faf9]' : 'hover:bg-slate-50/60'} data-bo-task={t.code}>
                           <td className="py-1.5 px-3 text-center text-xs font-medium text-slate-400 tabular-nums whitespace-nowrap">{rowNum}</td>
                           <td className="py-1.5 px-2.5 text-[13px] font-medium text-slate-900 leading-snug">{t.name}</td>
                           <td className="py-1.5 px-3 text-right whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11.5px] font-medium tabular-nums ${
-                                v ? 'bg-[#e3eff8] text-[#1e5b88]' : 'text-slate-600'
+                                v ? 'bg-[#eaf4f2] text-[#1d5c55]' : 'text-slate-600'
                               }`}
                               data-bo-task-pts
                             >
@@ -1189,7 +1189,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   )}
                 </div>
                 <button type="button" onClick={() => void saveDaily()} disabled={!canSave} data-bo-save
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold bg-[#002F4A] text-white hover:bg-[#0F5078] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed">
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold border bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da] hover:bg-[#d5eae6] hover:text-[#144741] hover:border-[#9fd0c7] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}Save daily tasks
                 </button>
               </div>
