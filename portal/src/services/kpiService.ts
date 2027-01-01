@@ -1358,20 +1358,3 @@ export async function saveKycSwitch(on: boolean): Promise<KycSwitch> {
   if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
   return kycSwitch(data);
 }
-
-// ───────────── (1 Jan 2027) Management Allowance: extra KPI points for one hard POS Terminal / Sound Box job (SQL 109) ─────────────
-interface AllowBase { rec: string; unit_no: number; done_at: string; device: string; merchant: string | null; task: string; reason: string | null }
-export interface AllowWork extends AllowBase { serial: string | null; pts: number | null; open: boolean }
-export interface AllowGiven extends AllowBase { id: number; pts: number; reason: string; by_name: string; at: string; ended_by: string | null; ended_at: string | null; staff_id: string; staff_name: string; branch: string | null; counts: boolean }
-export interface AllowPage { can: boolean; max: number; open_from: string; me: string | null; given: AllowGiven[]; work: AllowWork[] | null }
-export async function fetchAllowances(from: string, to: string, staffId: string): Promise<AllowPage> {
-  const { data, error } = await supabase.rpc('kpi_allow_page', { p: { from, to, staff_id: staffId } });
-  if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
-  return data as AllowPage;
-}
-/** pts 0 removes the allowance */
-export async function saveAllowance(rec: string, unitNo: number, pts: number, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('kpi_allow_save', { p: { rec, unit_no: unitNo, pts, reason } });
-  if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
-  summaryCache.clear();
-}
