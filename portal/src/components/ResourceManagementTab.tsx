@@ -184,10 +184,7 @@ export const ResourceManagementTab: React.FC<{ role: UserRole; triggerToast?: (m
           {tab === 'branches' && <BranchesView loads={loads} error={workErr} limits={page.limits} target={page.target} canEdit={page.can_edit} period={period} setPeriod={setPeriod} from={w.from} to={w.to} maxDate={today} setRange={setWorkCustomRange} stale={work?.key !== workKey} onSaveLimits={onSaveLimits} triggerToast={triggerToast} />}
           {tab === 'calendar' && <div className={stale ? 'opacity-60' : ''}><CalendarView roster={roster} month={theMonth} setMonth={setMonth} canEdit={page.can_edit} onRecord={setDraft} onDay={(d) => { setDayRaw(d); setTab('today'); }} /></div>}
           {tab === 'records' && (
-            <>
-              {page.can_edit && <LeaveRequests again={again} onSaved={saved} />}
-              <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast} />
-            </>
+              <LeaveRecords roster={roster} period={recPeriod} setPeriod={setRecPeriod} from={rec.from} to={rec.to} setRange={setCustomRange} stale={stale} onRecord={setDraft} onSaved={saved} triggerToast={triggerToast}>{page.can_edit && <LeaveRequests again={again} onSaved={saved} />}</LeaveRecords>
           )}
           {tab === 'setup' && (
             <>
