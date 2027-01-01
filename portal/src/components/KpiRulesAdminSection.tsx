@@ -396,6 +396,11 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [newBo, setNewBo] = useState(false);
 
   const existingCodes = useMemo(() => new Set(rules.map((r) => r.code)), [rules]);
+  // (1 Jan 2027, SQL 111) the day from which the points of this list count; earlier months keep the points of then
+  const pointsFrom = useMemo(() => {
+    const d = rules.flatMap((r) => (r.history || []).map((h) => h.until)).sort().pop();
+    return d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  }, [rules]);
 
   // Real calendar weekdays & official Cambodian holidays for the current Phnom Penh month
   const currentCalendar = useMemo(() => {
@@ -1035,6 +1040,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             <h3 className="text-[13.5px] font-semibold text-slate-900">KPI Point Matrix</h3>
             <span className="text-[12px] text-slate-500 font-medium">
               · {isAdmin ? 'admin editable point weights' : 'official scoring guide'}
+              {pointsFrom ? ` · points count from ${pointsFrom}, earlier months keep their old points` : ''}
             </span>
           </div>
 

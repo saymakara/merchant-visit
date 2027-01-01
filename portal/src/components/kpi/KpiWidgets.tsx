@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState, useTransition } from 'react';
 import { Sun, CheckSquare, Diamond, X, ArrowUpDown, ArrowUp, ArrowDown, ShieldCheck } from 'lucide-react';
 
 import { KpiPointRule, KpiRawCounts, rulePts } from '../../services/kpiService';
+import { pastPts } from '../../utils/kpiPoints';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS } from '../../utils/animationRules';
 import { PillMotion, CAPSULE_TRACK_CLS, CAPSULE_PILL_CLS, CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_COUNT_ACTIVE_CLS, CAPSULE_COUNT_INACTIVE_CLS } from '../PillMotion';
 import { SPRING, KpiRating, KpiViewCategory, fmtPts, fmtInt, KpiMetricMode } from './kpiShared';
@@ -591,11 +592,12 @@ export const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<str
     { code: 'CC_PRIMARY', label: 'CC Primary', n: raw.ccPrimary, pts: raw.ccPrimary * rulePts(ruleMap, 'CC_PRIMARY') },
     { code: 'CC_SUPP', label: 'CC Supp.', n: raw.ccSupp, pts: raw.ccSupp * rulePts(ruleMap, 'CC_SUPP') },
   ].filter((c) => ruleMap.size === 0 || ruleMap.has(c.code));
+  cells.forEach((c) => { c.pts += pastPts(raw, c.code); });              // (1 Jan 2027) days before a change of points
   for (const [code, n] of Object.entries(raw.extra || {})) {
     if (!n || code === 'POS_MAINT' || code === 'SB_MAINTENANCE' || (ruleMap.size > 0 && !ruleMap.has(code))) continue;
     const rule = ruleMap.get(code);
     const label = rule?.subCategory || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' ');
-    const pts = n * (rulePts(ruleMap, code) || (rule?.points ?? 1));
+    const pts = n * (rulePts(ruleMap, code) || (rule?.points ?? 1)) + pastPts(raw, code);
     cells.push({ code, label, n, pts });
   }
   if (!isTasks) {

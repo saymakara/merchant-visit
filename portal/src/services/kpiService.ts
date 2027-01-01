@@ -100,6 +100,8 @@ export interface KpiPointRule {
   itemId?: string;
   description: string;
   points: number;
+  /** (1 Jan 2027, SQL 111) the points of earlier days: `points` for every day before `until` */
+  history?: { until: string; points: number }[];
   unit: string;
   active: boolean;
   isSystem: boolean;
@@ -166,10 +168,17 @@ export interface KpiRawCounts {
   /** (4 Nov 2026) tasks of the rules added for the Merchant Visit app (POS_MAINT, POS_INACTIVE, POS_RETURN, MV_<activity>):
    *  { rule code: count }. The server counts only active rules. */
   extra?: Record<string, number>;
+  /** (1 Jan 2027, SQL 111) days before a change of the KPI points: { rule code: points to add (or take away) } so those days keep
+   *  the points valid then. count x the rule's points + this = the points of the task. */
+  pastPts?: Record<string, number>;
 }
 
 /** Adds the "extra" counts of `src` into `target` (branch and grand totals). */
 export function addExtraCounts(target: KpiRawCounts, src: KpiRawCounts): void {
+  if (src.pastPts) {
+    const p = target.pastPts || (target.pastPts = {});
+    for (const [k, n] of Object.entries(src.pastPts)) p[k] = Math.round(((p[k] || 0) + (Number(n) || 0)) * 100) / 100;
+  }
   if (!src.extra) return;
   const t = target.extra || (target.extra = {});
   for (const [k, n] of Object.entries(src.extra)) t[k] = (t[k] || 0) + (Number(n) || 0);
@@ -809,6 +818,7 @@ function mapRule(r: any): KpiPointRule {
     itemId: String(r.item_id || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
+    history: Array.isArray(r.points_history) ? r.points_history.map((h: { until?: string; points?: number }) => ({ until: String(h.until || ''), points: Number(h.points) || 0 })) : [],
     unit: String(r.unit || 'per task'),
     active: r.active !== false,
     isSystem: !!r.is_system,
@@ -865,6 +875,7 @@ function mapRawCounts(r: any): KpiRawCounts {
     extra: r.extra && typeof r.extra === 'object'
       ? Object.fromEntries(Object.entries(r.extra).map(([k, v]) => [k, Number(v) || 0]))
       : {},
+    ...(r.pd && typeof r.pd === 'object' ? { pastPts: Object.fromEntries(Object.entries(r.pd).map(([k, v]) => [k, Number(v) || 0])) } : {}),
   };
 }
 

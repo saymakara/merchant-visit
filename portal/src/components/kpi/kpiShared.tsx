@@ -3,6 +3,7 @@ import React from 'react';
 import { Layers, Cpu, Volume2, QrCode, CreditCard, ClipboardList, Tent, Briefcase, UserCheck } from 'lucide-react';
 
 import { KpiCategory, KpiPeriod, ppYmdOf, KpiPointRule, KpiRawCounts, computeKpiPoints, isBoothEventCode, isTeamLeadTaskCode, addExtraCounts, rulePts, KpiTimeBucketRaw } from '../../services/kpiService';
+import { pastPts } from '../../utils/kpiPoints';
 import { isHoTaskCode } from '../../services/hoSupportService';
 import { todayPP, addDaysYmd } from '../../utils/time';
 
@@ -280,6 +281,12 @@ export function resolveTaskRuleCategory(code: string, ruleMap: Map<string, KpiPo
   return 'Other';
 }
 
+/** (1 Jan 2027) points of one task; a period with days before a change of points shows the average per task */
+function taskPoints(r: KpiRawCounts, code: string, count: number, unitPts: number): { count: number; unitPts: number; points: number } {
+  const past = pastPts(r, code), points = Math.round((count * unitPts + past) * 100) / 100;
+  return { count, unitPts: past && count ? Math.round((points / count) * 100) / 100 : unitPts, points };
+}
+
 export function getTaskMetric(
   r: KpiRawCounts,
   code: string,
@@ -289,15 +296,14 @@ export function getTaskMetric(
   const stat = STATIC_SUBCATEGORY_MAP.get(code);
   if (stat) {
     const count = stat.getCount(r);
-    const unitPts = rulePts(ruleMap, code);
-    return { count, unitPts, points: Math.round(count * unitPts * 100) / 100 };
+    return taskPoints(r, code, count, rulePts(ruleMap, code));
   }
   const count = Number(r.extra?.[code]) || 0;
   const rule = ruleMap.get(code);
   const unitPts = isBoothEventCode(code)
     ? (rule && (rule.active || rule.points > 0) ? rule.points : 0)
     : (rulePts(ruleMap, code) || (rule?.points ?? 1));
-  return { count, unitPts, points: Math.round(count * unitPts * 100) / 100 };
+  return taskPoints(r, code, count, unitPts);
 }
 
 export function buildSubCategoryItems(
@@ -318,9 +324,7 @@ export function buildSubCategoryItems(
         code,
         category: resolveTaskRuleCategory(code, ruleMap),
         label: rule.subCategory || stat?.defaultLabel || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' '),
-        count,
-        unitPts,
-        points: count * unitPts,
+        ...taskPoints(r, code, count, unitPts),
         unit: stat?.unit || rule.unit || 'visits',
       });
     });
@@ -332,9 +336,7 @@ export function buildSubCategoryItems(
         code: def.code,
         category: def.category,
         label: def.defaultLabel,
-        count,
-        unitPts,
-        points: count * unitPts,
+        ...taskPoints(r, def.code, count, unitPts),
         unit: def.unit,
       });
     }

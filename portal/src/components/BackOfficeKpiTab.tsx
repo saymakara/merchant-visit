@@ -27,6 +27,7 @@ import { MeasuredChart } from './MeasuredChart';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
 import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
+import { rulePtsOn } from '../utils/kpiPoints';
 
 const normId = (v: string) => String(v || '').trim().toLowerCase();
 const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 0);
@@ -254,9 +255,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     (kpi?.rules || []).forEach((r) => m.set(r.code, r));
     return m;
   }, [kpi]);
-  const taskPts = useCallback((code: string) => {
+  const taskPts = useCallback((code: string, on?: string) => {          // (1 Jan 2027) on = the day of the entry: older days keep their points
     const r = ruleMap.get(code);
-    if (r) return r.active ? r.points : 0;
+    if (r) return r.active ? (on ? rulePtsOn(r, on) : r.points) : 0;
     return tasks.find((t) => t.code === code)?.points || 0;
   }, [ruleMap, tasks]);
   const myKey = normId(me?.staffId || '');
@@ -382,7 +383,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
   // ── daily entry ──
   const formQty = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0), 0), [activeTasks, qtys]);
-  const formPts = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0) * taskPts(t.code), 0), [activeTasks, qtys, taskPts]);
+  const formPts = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0) * taskPts(t.code, day), 0), [activeTasks, qtys, taskPts, day]);
   const alreadyThatDay = useMemo(() => entries.filter((e) => e.staffId === staffId && e.day === day), [entries, staffId, day]);
   const setQty = (code: string, v: number) => setQtys((m) => ({ ...m, [code]: Math.max(0, Math.min(MAX_QTY, Math.round(Number.isFinite(v) ? v : 0))) }));
   const dayOk = !!day && day <= today && day >= addDaysYmd(today, -backDays);
@@ -399,7 +400,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
         await addHoEntry({ staffId, code: t.code, date: day, qty: qtys[t.code], note: trimmedNote }, { silentSync: true });
         done.push(t.code);
         if (selfMode && staffId === me?.staffId) {
-          const add = { day, pts: (qtys[t.code] || 0) * taskPts(t.code), tasks: qtys[t.code] || 0, at: Date.now() };
+          const add = { day, pts: (qtys[t.code] || 0) * taskPts(t.code, day), tasks: qtys[t.code] || 0, at: Date.now() };
           setPendingAdj((l) => [...l, add]);
         }
       } catch (err) {
@@ -429,7 +430,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   }, [entries, range, q, today, me]);
   useEffect(() => { setShown(ROWS_STEP); }, [range, q]);
   const filteredQty = useMemo(() => filtered.reduce((s, e) => s + e.qty, 0), [filtered]);
-  const filteredPts = useMemo(() => filtered.reduce((s, e) => s + e.qty * taskPts(e.code), 0), [filtered, taskPts]);
+  const filteredPts = useMemo(() => filtered.reduce((s, e) => s + e.qty * taskPts(e.code, e.day), 0), [filtered, taskPts]);
 
   const remove = async (e: HoEntry) => {
     if (!window.confirm(`Delete ${e.task} × ${e.qty} of ${e.staffName} (${fmtDay(e.day)})?\n\nIt is removed from KPI Performance.`)) return;
@@ -437,7 +438,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     try {
       await deleteHoEntry(e.batch);
       setEntries((list) => list.filter((x) => x.batch !== e.batch));
-      setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code), tasks: -e.qty, at: Date.now() }]);
+      setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code, e.day), tasks: -e.qty, at: Date.now() }]);
       void loadKpi(true);
       triggerToast('Entry deleted. Your points are updated; KPI Performance follows within a minute or two.');
     } catch (x) {
@@ -449,7 +450,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
   const exportCsv = () => {
     downloadCsv(`back-office-kpi-${today}`, ['Date', 'Staff ID', 'Staff', 'Task', 'Qty', 'Points', 'Note', 'Recorded by'],
-      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code)), e.note, e.recordedBy]));
+      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code, e.day)), e.note, e.recordedBy]));
   };
 
   // My recorded tasks: full width under the entry card, taller list
@@ -501,7 +502,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   {e.note && <div className="text-[11px] text-slate-400 truncate max-w-[640px]" title={e.note}>{e.note}</div>}
                 </td>
                 <td className="py-2 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">{e.qty}</td>
-                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code))}</td>
+                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code, e.day))}</td>
                 <td className="py-2 pl-1 text-right">
                   <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch || !canDelete(e)} aria-label={`Delete ${e.task} of ${e.staffName}`}
                     title={canDelete(e) ? 'Delete' : `Older than ${backDays} days: locked`}
@@ -1128,7 +1129,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       </tr>
                     ) : visibleTasks.map(({ t, num: rowNum }) => {
                       const v = qtys[t.code] || 0;
-                      const unit = taskPts(t.code);
+                      const unit = taskPts(t.code, day);
                       return (
                         <tr key={t.code} className={v ? 'bg-[#f3f8fc]' : 'hover:bg-slate-50/60'} data-bo-task={t.code}>
                           <td className="py-1.5 px-3 text-center text-xs font-medium text-slate-400 tabular-nums whitespace-nowrap">{rowNum}</td>

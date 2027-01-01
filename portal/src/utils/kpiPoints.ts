@@ -34,6 +34,13 @@ export function rulePts(map: Map<string, KpiPointRule>, code: string): number {
   return r && r.active ? r.points : 0;
 }
 
+/** (1 Jan 2027) the rule's points on a day (yyyy-mm-dd): a day before a change keeps the points valid then. */
+export const rulePtsOn = (r: KpiPointRule, day: string): number =>
+  (r.history || []).filter((h) => day < h.until).sort((a, b) => a.until.localeCompare(b.until))[0]?.points ?? r.points;
+
+/** (1 Jan 2027) what the days before a change of points add to (or take from) one task: see KpiRawCounts.pastPts */
+export const pastPts = (c: KpiRawCounts, code: string): number => Number(c.pastPts?.[code]) || 0;
+
 /** Tasks of a rule family in `extra`, e.g. every POS Operational Support request type ('POS_OP_'). */
 export const sumExtra = (extra: Record<string, number> | undefined, prefix: string): number =>
   Object.entries(extra || {}).reduce((n, [code, v]) => (code.startsWith(prefix) ? n + (Number(v) || 0) : n), 0);
@@ -136,6 +143,19 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
       xKhqrTasks += n;
       if (rule && rule.points > 0) xKhqrPoints += n * rule.points;
     }
+  }
+
+  // (1 Jan 2027) days before a change of the KPI points keep their own points
+  for (const [code, raw] of Object.entries(c.pastPts || {})) {
+    const d = Number(raw) || 0, cat = ruleMap.get(code)?.category;
+    if (!d) continue;
+    if (isBoothEventCode(code)) { boothPoints += d; if (!opts?.splitBooth) mvPoints += d; }
+    else if (cat === 'POS Terminal') posPoints += d;
+    else if (cat === 'Sound Box') sbPoints += d;
+    else if (cat === 'KHQR') khqrPoints += d;
+    else if (cat === 'Credit Card') ccPoints += d;
+    else if (cat === 'Merchant Visit') mvPoints += d;
+    else { xOtherPoints += d; if (isTeamLeadTaskCode(code)) tlPoints += d; }
   }
 
   // (22 Nov 2026) Booth Event / Standby VIP adjustment (points only, counted with Merchant Visit);
