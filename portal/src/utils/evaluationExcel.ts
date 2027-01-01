@@ -1,6 +1,6 @@
 import { branchCode } from './resourcePlan';
 import type { XRow, XSheet } from './xlsx';
-import { EVAL_PARTS, dayText, itemScore, monthText, scoreOf, type EvalPage, type EvalScore, type EvalStaff } from './evaluation';
+import { EVAL_PARTS, dayText, itemScore, monthText, scoreOf, yearMonths, type EvalPage, type EvalScore, type EvalStaff } from './evaluation';
 
 const HEAD = 'Merchant Support Department | Staff Performance Evaluation-2027';
 const pct = (n: number) => `${Math.round(n * 10) / 10}%`;
@@ -23,6 +23,17 @@ export function staffEvaluationSheet(page: EvalPage, s: EvalStaff): XSheet {
   rows.push({ s: 5, w: 8, c: ['', 'Total', '', { t: '100', s: 19 }, '', '', '', { t: pct(score.total), s: 19 }] });
   return { name: 'Staff Evaluation', rows, widths: [6, 52, 84, 9, 13, 50, 10, 24], merges, freeze: 4, fit: true };
 }
+
+/** Annually: the total of every month and the average. */
+export function annualSheet(y: string, note: string, list: Array<EvalScore & { rank: number }>): XSheet {
+  const c = (t: string) => ({ t, s: 15 }), months = yearMonths(y), w = months.length + 7;
+  return { name: 'Annual Results', freeze: 4, filter: true, filterRow: 4, fit: true, widths: [6, 26, 10, 28, 12, 20, ...months.map(() => 9), 11],
+    rows: [{ s: 1, c: [HEAD] }, { s: 8, c: [`Total score (%) of every month, ${y}. ${note}`] }, { c: [] },
+      { s: 2, w, c: [c('No.'), 'Staff Name', 'Staff ID', 'Branch Name', c('Branch Code'), 'Zone-Lead', ...months.map(([, m]) => c(m)), c('Average')] },
+      ...list.map((s): XRow => ({ s: 12, w, c: [{ n: s.rank, s: 20 }, s.staff.name, s.staff.id, s.staff.branch, { t: branchCode(s.staff.branch_code) || '—', s: 18 }, s.staff.zone_lead || '—',
+        ...months.map(([m]) => { const v = s.byMonth?.[m]; return v == null ? c2 : { n: v, s: 30 }; }), { n: s.total, s: 29 }] }))] };
+}
+const c2 = { t: '—', s: 18 };
 
 /** The list, the score of every item, and the deductions. */
 export function evaluationWorkbook(title: string, list: Array<EvalScore & { rank: number }>, page: EvalPage | null): XSheet[] {

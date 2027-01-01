@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronRight, FileSpreadsheet, FileText, Minus, Plus, X } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
-import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
-import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
+import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearMonths, yearScores, type EvalItem, type EvalMinus, type EvalPage, type EvalScore } from '../utils/evaluation';
+import { annualSheet, evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
 import { annualReport, monthlyReport } from '../utils/evaluationReport';
 import { downloadXlsx } from '../utils/xlsx';
 import { branchCode } from '../utils/resourcePlan';
@@ -21,7 +21,9 @@ const press = (on: boolean) => `${quiet} ${on ? 'border-[#1e5b88] bg-[#f3f8fb]' 
 const signed = (n: number) => (n < 0 ? `−${num(-n)}` : num(n));
 /** Staff of the Year: how many people are listed */
 const BEST = 10;
-const PART_W = ['@min-[1560px]:w-[128px] @min-[1850px]:w-[150px]', '@min-[1560px]:w-auto', '@min-[1560px]:w-auto', '@min-[1560px]:w-[210px] @min-[1850px]:w-[230px]'];
+const PART_W = ['@min-[1560px]:w-[128px] @min-[1850px]:w-[150px] @min-[2050px]:w-auto', '@min-[1560px]:w-auto', '@min-[1560px]:w-auto', '@min-[1560px]:w-[210px] @min-[1850px]:w-[230px] @min-[2050px]:w-auto'];
+/** the part names stay on two rows, however wide the screen is */
+const PART_TEXT = ['max-w-[130px]', 'max-w-[170px]', 'max-w-[170px]', 'max-w-[215px]'];
 const amber = 'font-semibold text-amber-700';
 
 interface Props { branch: string; zoneLead: string; staff: string; sameBranch: (a: string, b: string) => boolean; toast: (m: string) => void }
@@ -57,9 +59,12 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const [making, setMaking] = useState(false), [choose, setChoose] = useState(false);
   const title = view === 'month' ? monthText(month) : view === 'year' ? `Year ${month.slice(0, 4)}` : `Staff of the Year ${month.slice(0, 4)}, top ${BEST}`;
 
+  /** what the average of a year counts */
+  const yearNote = !year || !pages.length ? '' : finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.${pages.some((p) => p.month === p.now) ? ` ${monthText(pages[0].now)} is still running and is not in the average yet.` : ''}` : `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.`;
+
   const download = () => {
     const name = one ? `Staff_Evaluation_${one.id}_${month}.xlsx` : `${view === 'best' ? 'Staff_of_the_Year' : 'Staff_Evaluation'}_${year ? month.slice(0, 4) : month}.xlsx`;
-    downloadXlsx(name, one && page ? [staffEvaluationSheet(page, one)] : evaluationWorkbook(title, rows, page));
+    downloadXlsx(name, one && page ? [staffEvaluationSheet(page, one)] : view === 'year' ? [annualSheet(month.slice(0, 4), yearNote, rows)] : evaluationWorkbook(title, rows, page));
     toast('Excel downloaded: ' + name);
   };
 
@@ -109,10 +114,11 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
           {facts.map(([label, value]) => <div key={label} className="flex flex-col-reverse sm:border-l sm:border-slate-200 sm:pl-4 sm:first:border-l-0 sm:first:pl-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-semibold tabular-nums text-[#002F4A]">{value}</dd></div>)}
         </dl>}
         <div className={`@container overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
+          {view === 'year' ? <YearTable year={month.slice(0, 4)} now={pages[0].now} finished={finished} rows={rows.slice(pg.start, pg.drawEnd)} /> : (
           <table className="w-full md:min-w-[940px] @min-[1560px]:table-fixed @min-[1850px]:[&_td]:!px-3 @min-[1850px]:[&_th]:!px-3 md:[&_td]:!px-1.5 md:[&_th]:!px-1.5 text-left">
             <thead><tr><th className={`${th} text-center md:w-9 @min-[1560px]:w-11 @min-[1850px]:w-14`}>No.</th><th className={`${th} @min-[1560px]:w-[170px] @min-[1850px]:w-[200px]`}>Staff Name</th><th className={`${th} text-center md:w-[54px] @min-[1560px]:w-[72px] @min-[1850px]:w-[90px]`}>Staff ID</th><th className={`${th} @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</th><th className={`${th} text-center md:!whitespace-nowrap md:w-[78px] @min-[1560px]:w-[90px] @min-[1850px]:w-[110px]`}>Branch Code</th>
               {[view === 'month' ? 'Monthly Target' : 'Year Target', 'Actual Performance', 'KPI Percentage'].map((x) => <th key={x} className={`${th} text-center md:w-[84px] @min-[1560px]:w-[92px] @min-[1850px]:w-[120px]`}>{x}</th>)}
-              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[84px] ${PART_W[p.n - 1]}`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
+              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[84px] ${PART_W[p.n - 1]}`}><span className={`inline-block ${PART_TEXT[p.n - 1]}`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></span></th>)}
               <th className={`${th} text-center md:w-[74px] @min-[1560px]:w-[90px] @min-[1850px]:w-[110px]`}>Total</th>{view === 'month' && <th className={`${th} md:w-7 @min-[1560px]:w-10`}><span className="sr-only">Action</span></th>}</tr></thead>
             <tbody>
               {rows.slice(pg.start, pg.drawEnd).map((s) => (
@@ -129,9 +135,10 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
               {!rows.length && <tr><td colSpan={14} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
             </tbody>
           </table>
+          )}
         </div>
-        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{year && finished ? `${view === 'best' ? `The ${BEST} highest scores. ` : ''}Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
-          : month === pages[0].now || year ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
+        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{year ? `${view === 'best' ? `The ${BEST} highest averages. ` : ''}${yearNote}`
+          : month === pages[0].now ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
         <Pager pg={pg} label="staff" />
       </>)}
       {page && one && <OneStaff key={one.id + page.month} page={page} id={one.id} reload={() => load(true)} toast={toast} />}
@@ -262,6 +269,29 @@ function Records({ item, list, may, close, change, remove }: { item: EvalItem; l
     </SmallWindow>
   );
 }
+/** Annually: the total of every month from January to December, and the average. The running month is grey: it still changes. */
+function YearTable({ year, now, finished, rows }: { year: string; now: string; finished: number; rows: Array<EvalScore & { rank: number }> }) {
+  const months = yearMonths(year), n = 'text-center tabular-nums';
+  return (
+    <table className="w-full md:min-w-[940px] @min-[1560px]:table-fixed md:[&_td]:!px-1 md:[&_th]:!px-1 md:[&_:is(td,th):nth-child(2)]:!pl-3 @min-[1560px]:[&_:is(td,th)]:!px-2 text-left">
+      <thead><tr><th className={`${th} text-center md:w-9 @min-[1560px]:w-12`}>No.</th><th className={`${th} @min-[1560px]:w-[190px]`}>Staff Name</th><th className={`${th} text-center md:w-[52px] @min-[1560px]:w-[80px]`}>Staff ID</th>
+        <th className={`${th} @min-[1560px]:w-[220px]`}>Branch Name</th><th className={`${th} text-center md:!whitespace-nowrap md:w-[78px] @min-[1560px]:w-[100px]`}>Branch Code</th>
+        {months.map(([m, name]) => <th key={m} className={`${th} text-center`}>{name}</th>)}<th className={`${th} text-center md:w-[70px] @min-[1560px]:w-[110px]`}>Average</th></tr></thead>
+      <tbody>
+        {rows.map((s) => (
+          <tr key={s.staff.id} className="border-t border-slate-100 hover:bg-slate-50">
+            <td className={`${td} ${n} text-slate-500`}>{s.rank}</td><td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td><td className={`${td} ${n} text-slate-700`}>{s.staff.id}</td>
+            <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} ${n} text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td>
+            {months.map(([m]) => { const v = s.byMonth?.[m]; return <td key={m} className={`${td} md:!text-[13px] ${n} ${v == null ? 'text-slate-300' : m === now && finished ? 'text-slate-400' : 'text-slate-700'}`}>{v == null ? '—' : `${num(v)}%`}</td>; })}
+            <td className={`${td} ${n}`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span></td>
+          </tr>
+        ))}
+        {!rows.length && <tr><td colSpan={18} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+      </tbody>
+    </table>
+  );
+}
+
 /** Report: one month or the year, and the parts of the 30 points to show item by item. */
 function ReportChoice({ month, start, busy, close, go }: { month: string; start: 'month' | 'year'; busy: boolean; close: () => void; go: (detail: number[], year: boolean) => void }) {
   const [on, setOn] = useState<number[]>([]), [kind, setKind] = useState(start);
