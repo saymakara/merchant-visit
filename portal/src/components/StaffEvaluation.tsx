@@ -105,22 +105,24 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
           {facts.map(([label, value]) => <div key={label} className="flex flex-col-reverse sm:border-l sm:border-slate-200 sm:pl-4 sm:first:border-l-0 sm:first:pl-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-semibold tabular-nums text-[#002F4A]">{value}</dd></div>)}
         </dl>}
         <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
-          <table className="w-full md:min-w-[900px] text-left">
-            <thead><tr><th className={`${th} text-center md:w-14`}>No.</th><th className={`${th} text-center md:w-20`}>Staff ID</th><th className={th}>Staff Name</th><th className={`${th} text-center md:w-20`}>Branch Code</th><th className={th}>Branch Name</th>
-              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[104px] 2xl:w-[170px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
-              <th className={`${th} text-center md:w-28`}>Total</th>{view === 'month' && <th className={`${th} md:w-12`}><span className="sr-only">Action</span></th>}</tr></thead>
+          <table className="w-full md:min-w-[940px] md:max-2xl:[&_td]:!px-1.5 md:max-2xl:[&_th]:!px-1.5 text-left">
+            <thead><tr><th className={`${th} text-center md:w-9 2xl:w-14`}>No.</th><th className={th}>Staff Name</th><th className={`${th} text-center md:w-[54px] 2xl:w-20`}>Staff ID</th><th className={th}>Branch Name</th><th className={`${th} text-center md:w-[54px] 2xl:w-20`}>Branch Code</th>
+              {[view === 'month' ? 'Monthly Target' : 'Year Target', 'Actual Performance', 'KPI Percentage'].map((x) => <th key={x} className={`${th} text-center md:w-[84px] 2xl:w-[130px]`}>{x}</th>)}
+              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[86px] 2xl:w-[150px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
+              <th className={`${th} text-center md:w-[78px] 2xl:w-28`}>Total</th>{view === 'month' && <th className={`${th} md:w-8 2xl:w-12`}><span className="sr-only">Action</span></th>}</tr></thead>
             <tbody>
               {rows.slice(pg.start, pg.drawEnd).map((s) => (
                 <tr key={s.staff.id} onClick={view === 'month' ? () => setWho(s.staff.id) : undefined} className={`border-t border-slate-100 ${view === 'month' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.rank}</td>
-                  <td className={`${td} text-center tabular-nums text-slate-700`}>{s.staff.id}</td><td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td>
-                  <td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td><td className={`${td} text-slate-700`}>{s.staff.branch}</td>
-                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : 'text-slate-700'}`}>{num(v)}{!i && <div className="text-xs text-slate-500">KPI {num(s.kpi)}%</div>}</td>)}
+                  <td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{s.staff.id}</td>
+                  <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td>
+                  {[num(s.target), num(s.pts), `${num(s.kpi)}%`].map((v, i) => <td key={i} className={`${td} text-center tabular-nums text-slate-700`}>{v}</td>)}
+                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : 'text-slate-700'}`}>{num(v)}</td>)}
                   <td className={`${td} text-center tabular-nums`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span>{!!s.count && <div className="text-xs text-slate-500">{s.count} {s.count === 1 ? 'deduction' : 'deductions'}</div>}</td>
                   {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={(e) => { e.stopPropagation(); setWho(s.staff.id); }} className="inline-flex items-center gap-1 rounded-md p-1 text-sm font-semibold text-[#1e5b88] cursor-pointer"><span className="md:sr-only">Open</span><ChevronRight className="w-4 h-4" aria-hidden /></button></td>}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={11} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+              {!rows.length && <tr><td colSpan={14} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
             </tbody>
           </table>
         </div>

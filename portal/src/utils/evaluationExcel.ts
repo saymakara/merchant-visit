@@ -28,17 +28,17 @@ export function staffEvaluationSheet(page: EvalPage, s: EvalStaff): XSheet {
 export function evaluationWorkbook(title: string, list: Array<EvalScore & { rank: number }>, page: EvalPage | null): XSheet[] {
   const year = !page, c = (t: string) => ({ t, s: 15 }), n = (v: number) => ({ n: v, s: 20 }), d = (v: number) => ({ n: v, s: 30 });   // d: one decimal, so 99.5 does not read as 100
   const head = (w: string): XRow[] => [{ s: 1, c: [HEAD] }, { s: 8, c: [`${w}, ${title}`] }, { c: [] }];
-  const sum: XRow[] = [...head('Results'), { s: 2, w: year ? 14 : 13, c: [c('No.'), 'Staff ID', 'Staff Name', c('Branch Code'), 'Branch Name', 'Zone-Lead', c('KPI achievement %'), ...EVAL_PARTS.map((p) => c(`${p.title} (${p.weight})`)), c('Total %'), c('Deductions'), ...(year ? [c('Months')] : [])] },
-    ...list.map((s): XRow => ({ s: 12, w: year ? 14 : 13, c: [n(s.rank), s.staff.id, s.staff.name, { t: branchCode(s.staff.branch_code) || '—', s: 18 }, s.staff.branch, s.staff.zone_lead || '—', d(s.kpi), ...s.parts.map(d), d(s.total), n(s.count), ...(year ? [n(s.months || 0)] : [])] }))];
-  const out: XSheet[] = [{ name: 'Results', rows: sum, widths: [6, 10, 26, 12, 28, 20, 18, 32, 42, 46, 56, 10, 12, 9], freeze: 4, filter: true, filterRow: 4 }];
+  const sum: XRow[] = [...head('Results'), { s: 2, w: year ? 16 : 15, c: [c('No.'), 'Staff Name', 'Staff ID', 'Branch Name', c('Branch Code'), 'Zone-Lead', c(year ? 'Year Target' : 'Monthly Target'), c('Actual Performance'), c('KPI Percentage'), ...EVAL_PARTS.map((p) => c(`${p.title} (${p.weight})`)), c('Total %'), c('Deductions'), ...(year ? [c('Months')] : [])] },
+    ...list.map((s): XRow => ({ s: 12, w: year ? 16 : 15, c: [n(s.rank), s.staff.name, s.staff.id, s.staff.branch, { t: branchCode(s.staff.branch_code) || '—', s: 18 }, s.staff.zone_lead || '—', n(s.target), d(s.pts), d(s.kpi), ...s.parts.map(d), d(s.total), n(s.count), ...(year ? [n(s.months || 0)] : [])] }))];
+  const out: XSheet[] = [{ name: 'Results', rows: sum, widths: [6, 26, 10, 28, 12, 20, 15, 18, 15, 32, 42, 46, 56, 10, 12, 9], freeze: 4, filter: true, filterRow: 4 }];
   if (!page) return out;
   const own = page.items.filter((i) => i.part > 1);
-  out.push({ name: 'By Item', freeze: 4, filter: true, filterRow: 4, widths: [6, 10, 26, ...own.map(() => 30)], rows: [...head('Score of every item'),
-    { s: 2, w: own.length + 3, c: [c('No.'), 'Staff ID', 'Staff Name', ...own.map((i) => c(`${i.text} (${i.weight})`))] },
-    ...list.map((s): XRow => { const m = page.minus.filter((x) => x.staff_id === s.staff.id); return { s: 12, w: own.length + 3, c: [n(s.rank), s.staff.id, s.staff.name, ...own.map((i) => d(itemScore(i, m)))] }; })] });
+  out.push({ name: 'By Item', freeze: 4, filter: true, filterRow: 4, widths: [6, 26, 10, ...own.map(() => 30)], rows: [...head('Score of every item'),
+    { s: 2, w: own.length + 3, c: [c('No.'), 'Staff Name', 'Staff ID', ...own.map((i) => c(`${i.text} (${i.weight})`))] },
+    ...list.map((s): XRow => { const m = page.minus.filter((x) => x.staff_id === s.staff.id); return { s: 12, w: own.length + 3, c: [n(s.rank), s.staff.name, s.staff.id, ...own.map((i) => d(itemScore(i, m)))] }; })] });
   const show = new Map(list.map((s) => [s.staff.id, s.staff]));
-  out.push({ name: 'Deductions and Compliments', freeze: 4, filter: true, filterRow: 4, widths: [12, 10, 26, 28, 76, 9, 60, 24], rows: [...head('Deductions and compliments'),
-    { s: 2, w: 8, c: ['Date', 'Staff ID', 'Staff Name', 'Branch', 'Item', c('Points'), 'Reason', 'Manager'] },
-    ...page.minus.filter((m) => !m.ended_at && show.has(m.staff_id)).map((m): XRow => ({ s: 12, w: 8, c: [`${dayText(m.day)} ${m.day.slice(0, 4)}`, m.staff_id, show.get(m.staff_id)!.name, show.get(m.staff_id)!.branch, page.items.find((i) => i.code === m.item)?.text || m.item, d(page.items.find((i) => i.code === m.item)?.add ? Number(m.pts) : -Number(m.pts)), m.reason, m.by] }))] });
+  out.push({ name: 'Deductions and Compliments', freeze: 4, filter: true, filterRow: 4, widths: [12, 26, 10, 28, 76, 9, 60, 24], rows: [...head('Deductions and compliments'),
+    { s: 2, w: 8, c: ['Date', 'Staff Name', 'Staff ID', 'Branch', 'Item', c('Points'), 'Reason', 'Manager'] },
+    ...page.minus.filter((m) => !m.ended_at && show.has(m.staff_id)).map((m): XRow => ({ s: 12, w: 8, c: [`${dayText(m.day)} ${m.day.slice(0, 4)}`, show.get(m.staff_id)!.name, m.staff_id, show.get(m.staff_id)!.branch, page.items.find((i) => i.code === m.item)?.text || m.item, d(page.items.find((i) => i.code === m.item)?.add ? Number(m.pts) : -Number(m.pts)), m.reason, m.by] }))] });
   return out;
 }
