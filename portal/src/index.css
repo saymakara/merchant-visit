@@ -1851,8 +1851,11 @@ main:has(> .select-bar:not(:empty)) { display: flex; flex-direction: column; }
 .map-pop { animation: mapPop 0.36s cubic-bezier(0.25, 1.2, 0.4, 1) both; }
 /* clip, not hidden: a hidden frame can still be scrolled by the browser, which moves the map away from its markers */
 .map-frame { overflow: hidden; overflow: clip; }
-.map-word { transition: opacity 0.2s ease-out; }
-.map-word[data-off] { opacity: 0; pointer-events: none; }
+/* the place of a marker is its transform: with the soft movement of the buttons (110 ms) it would trail behind the map during a zoom */
+.map-frame g[role="button"] { transition: none !important; }
+/* fill and stroke, never opacity: a fading opacity gives each name its own picture layer, and the circles above it then lag behind the map during a zoom */
+.map-word { transition: fill-opacity 0.2s ease-out, stroke-opacity 0.2s ease-out; }
+.map-word[data-off] { fill-opacity: 0; stroke-opacity: 0; pointer-events: none; }
 @keyframes mapFade { from { opacity: 0; } }
 @keyframes mapGrow { from { transform: scale(0.55); } }
 @keyframes mapPop { from { opacity: 0; transform: scale(0.82); } }
