@@ -1,7 +1,7 @@
 /** (27 Dec 2026) Small shared pieces of Resource Management. */
 import React, { useMemo, useState } from 'react';
 import { Check, Minus, Plus, Search, X } from 'lucide-react';
-import type { LeaveKind, RmLine, RmStaff } from '../../services/resourceService';
+import type { LeaveKind, RmStaff } from '../../services/resourceService';
 import { branchCode, branchShort, type LoadStatus, type Roster } from '../../utils/resourcePlan';
 import { CAPSULE_BTN_ACTIVE_CLS, CAPSULE_BTN_INACTIVE_CLS, CAPSULE_PILL_CLS, CAPSULE_TRACK_CLS, PillMotion } from '../PillMotion';
 
@@ -22,7 +22,6 @@ export const TONE = { branch: '#2f7fb5', booth: '#c98a1b', standby: '#b5657f', p
 const SOFT = { branch: 'bg-[#e8f2f9] text-[#23618b]', booth: 'bg-[#fbf2e0] text-[#8a5c0c]', standby: 'bg-[#f8eaef] text-[#8f3f5b]', pos_mobile: 'bg-[#e4f4f8] text-[#1f6f84]', other_duty: 'bg-[#f3ede6] text-[#6d5438]', market: 'bg-[#e5f5f0] text-[#14705a]', leave: 'bg-[#efedf9] text-[#5a4fa3]', late: 'bg-slate-100 text-slate-600' } as const;
 export type Tone = keyof typeof TONE;
 export const kindTone = (k: LeaveKind): Tone => (k === 'ANNUAL' || k === 'SICK' ? 'leave' : 'late');
-export const lineTone = (l: RmLine): Tone => l.kind;
 export const Tag: React.FC<{ tone: Tone; children: React.ReactNode }> = ({ tone, children }) => (
   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${SOFT[tone]}`}>{children}</span>
 );

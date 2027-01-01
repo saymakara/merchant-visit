@@ -11,7 +11,7 @@ import { readXlsxRows } from '../../utils/xlsxRead';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
 import { Seg, field, label } from '../resource/rmUi';
 
-export const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{children}</p>;
+const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{children}</p>;
 const n = (x: number) => x.toLocaleString('en-US');
 export const merchants = (x: number) => `${n(x)} ${x === 1 ? 'merchant' : 'merchants'}`;
 

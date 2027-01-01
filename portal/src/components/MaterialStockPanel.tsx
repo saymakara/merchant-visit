@@ -2084,7 +2084,7 @@ export const StockInDialog: React.FC<{
   );
 };
 
-export const AdjustDialog: React.FC<{
+const AdjustDialog: React.FC<{
   open: boolean;
   codes: MaterialCode[];
   branches: Branch[];
