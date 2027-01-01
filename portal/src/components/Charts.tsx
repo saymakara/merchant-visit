@@ -810,6 +810,17 @@ export interface CrossChannelDayPoint {
   isWeekend?: boolean;
   holidayName?: string | null;
   dayOfWeek?: string;
+  /** (with `look`) marks today's date, and the lines of the hover card */
+  isToday?: boolean;
+  lines?: { text: string; color: string }[];
+}
+
+/** (1 Jan 2027) The same graph for other data (Leave records): its own names and colours for the slots pos, sb, khqr, mv, cc, and the number on every point. */
+export interface VelocityLook {
+  all: string;
+  series: ReadonlyArray<{ key: Exclude<VelocityChannelKey, 'ALL'>; label: string; color: string }>;
+  unit: (n: number) => string;
+  empty: string;
 }
 
 const VELOCITY_CALENDAR_COLORS = {
@@ -827,6 +838,7 @@ interface CrossChannelVelocityChartProps {
   height?: number;
   theme?: ThemeMode;
   ariaLabel?: string;
+  look?: VelocityLook;
 }
 
 export const CHANNEL_COLORS = {
@@ -892,6 +904,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
   height = 250,
   theme = 'light',
   ariaLabel,
+  look,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(0);
@@ -937,18 +950,18 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
   const primarySeriesMeta = useMemo(() => {
     if (focusChannel === 'ALL') {
       return {
-        label: 'All 5 Channels',
+        label: look?.all ?? 'All 5 Channels',
         color: theme === 'dark' ? '#38bdf8' : CHANNEL_COLORS.khqr,
         getVal: (d: CrossChannelDayPoint) => d.pos + d.sb + d.khqr + d.mv + d.cc,
       };
     }
-    const found = CHANNEL_SERIES.find((s) => s.key === focusChannel)!;
+    const found = (look?.series ?? CHANNEL_SERIES).find((s) => s.key === focusChannel)!;
     return {
       label: found.label,
       color: found.color,
       getVal: (d: CrossChannelDayPoint) => d[focusChannel],
     };
-  }, [focusChannel, theme]);
+  }, [focusChannel, theme, look]);
 
   const dataKey = useMemo(() => JSON.stringify([items, focusChannel]), [items, focusChannel]);
   const hasData = useMemo(
@@ -1192,6 +1205,12 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
         const displayLabel = getCleanDateLabel(item.label);
         const tw = ctx.measureText(displayLabel).width;
         const lx = Math.min(width - padRight - tw, Math.max(padLeft, cx - tw / 2));
+        if (item.isToday) {
+          ctx.fillStyle = CHANNEL_COLORS.khqr;
+          roundRectPath(ctx, lx - 4, height - 19, tw + 8, 16, 5);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+        }
         ctx.fillText(displayLabel, lx, height - 7);
       }
     });
@@ -1275,6 +1294,16 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
         ctx.restore();
       }
     });
+
+    // (look) the number on every point; the highest has its own pill below
+    if (look) {
+      ctx.font = `700 11px ${chartFont}`;
+      ctx.fillStyle = isLight ? '#002f49' : '#f8fafc';
+      primaryPts.forEach((pt, idx) => {
+        const w = ctx.measureText(fmt(pt.val)).width;
+        if (pt.val > 0 && (idx !== peakIdx || hover !== null) && w + 2 <= groupW) ctx.fillText(fmt(pt.val), pt.x - w / 2, pt.y - 10);
+      });
+    }
 
     // Peak callout pill cleanly anchored above peak node when idle
     let peakBox: { bx: number; by: number; bw: number; bh: number } | null = null;
@@ -1366,7 +1395,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataKey, height, theme, containerWidth, hover, primarySeriesMeta]);
+  }, [dataKey, height, theme, containerWidth, hover, primarySeriesMeta, look]);
 
   const isLight = theme === 'light';
   const hoverItem = hover && items[hover.idx] ? items[hover.idx] : null;
@@ -1431,7 +1460,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
               {hoverItem.fullLabel || hoverItem.label}
             </span>
             <span className={`font-figure font-bold text-sm ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              {fmt(hoverHeadlineVal)} tasks
+              {fmt(hoverHeadlineVal)} {look ? look.unit(hoverHeadlineVal) : 'tasks'}
             </span>
           </div>
           {(hoverItem.holidayName || hoverItem.isWeekend) && (
@@ -1467,6 +1496,16 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
               </span>
             </div>
           )}
+          {look ? (
+            <div className="space-y-0.5">
+              {(hoverItem.lines ?? []).map((l, i) => (
+                <div key={i} className="flex items-center gap-1.5 text-slate-600">
+                  {l.color && <span className="w-2 h-2 rounded-full" style={{ background: l.color }} />}
+                  {l.text}
+                </div>
+              ))}
+            </div>
+          ) : (<>
           <div className="space-y-0.5">
             {CHANNEL_SERIES.map((s) =>
               hoverItem[s.key] > 0 ? (
@@ -1498,12 +1537,13 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
               </span>
             )}
           </div>
+          </>)}
         </div>
       )}
       {!hasData && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
           <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/90 text-slate-500 border border-slate-200/80">
-            No activity recorded for this period
+            {look?.empty ?? 'No activity recorded for this period'}
           </span>
         </div>
       )}
