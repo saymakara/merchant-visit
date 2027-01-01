@@ -1080,8 +1080,10 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap max-sm:!rounded-2xl`} role="tablist" aria-label="KPI category filter">
+          {/* (1 Jan 2027) one row when it fits (1090 px): the search box takes the space left, the button names show when there is room */}
+          <div className="@container w-full">
+          <div className="flex flex-wrap @[1090px]:flex-nowrap items-center gap-2">
+            <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] @max-[1090px]:flex-wrap @max-[1090px]:!rounded-2xl`} role="tablist" aria-label="KPI category filter">
               {MATRIX_TABS.map((c) => {
                 const active = catFilter === c;
                 const label = c === 'ALL' ? 'All categories' : c;
@@ -1092,7 +1094,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setCatFilter(c)}
-                    className={`relative px-2.5 py-1 rounded-full cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`relative px-2.5 @[1090px]:px-2 @[1400px]:px-2.5 py-1 shrink-0 rounded-full cursor-pointer transition-colors whitespace-nowrap ${
                       active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                     }`}
                   >
@@ -1109,7 +1111,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 );
               })}
             </div>
-            <label className="inline-flex items-center gap-2 h-[34px] w-full sm:w-52 px-3 rounded-full border border-slate-200 bg-white shadow-2xs cursor-text transition focus-within:border-[#9cc3e6]">
+            <label className="inline-flex items-center gap-2 h-[34px] w-full sm:w-52 @[1090px]:w-auto @[1090px]:flex-1 @[1090px]:min-w-[130px] @[1090px]:max-w-60 @[1090px]:ml-auto px-3 rounded-full border border-slate-200 bg-white shadow-2xs cursor-text transition focus-within:border-[#9cc3e6]">
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
               <input
                 value={find}
@@ -1127,8 +1129,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
               )}
             </label>
             {isAdmin && (
-              <button type="button" onClick={exportMatrix} disabled={!sortedRules.length} data-kpi-excel title="Download the tasks shown here as Excel" className="btn btn-secondary text-xs py-1.5 px-3 cursor-pointer disabled:opacity-60">
-                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden /> Excel
+              <button type="button" onClick={exportMatrix} disabled={!sortedRules.length} data-kpi-excel aria-label="Excel" title="Download the tasks shown here as Excel" className="btn btn-secondary text-xs py-1.5 px-3 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-60">
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden /> <span className="@[1090px]:hidden @[1240px]:inline">Excel</span>
               </button>
             )}
             {isAdmin && (
@@ -1137,21 +1139,25 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 onClick={handleSyncCheck}
                 disabled={Boolean(syncBusy)}
                 data-kpi-sync
+                aria-label="Sync from Merchant Visit"
                 title="Find every Merchant Visit app task (visits, POS Terminal and Sound Box forms) that has no KPI task yet and add it"
-                className="btn btn-secondary text-xs py-1.5 px-3 cursor-pointer disabled:opacity-60"
+                className="btn btn-secondary text-xs py-1.5 px-3 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncBusy === 'check' ? 'animate-spin' : ''}`} /> Sync from Merchant Visit
+                <RefreshCw className={`w-3.5 h-3.5 ${syncBusy === 'check' ? 'animate-spin' : ''}`} /> <span className="@[1090px]:hidden @[1240px]:inline">Sync</span>
               </button>
             )}
             {isAdmin && (
               <button
                 type="button"
+                aria-label="Add KPI Task"
+                title="Add KPI Task"
                 onClick={() => setShowAdd((s) => !s)}
-                className="btn btn-primary text-xs py-1.5 px-3 cursor-pointer"
+                className="btn btn-primary text-xs py-1.5 px-3 shrink-0 whitespace-nowrap cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> Add KPI Task
+                <Plus className="w-3.5 h-3.5" /> <span className="@[1090px]:hidden @[1240px]:inline">Add Task</span>
               </button>
             )}
+          </div>
           </div>
         </div>
 
