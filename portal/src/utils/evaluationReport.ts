@@ -99,22 +99,22 @@ export function monthlyReport(page: EvalPage, prev: EvalPage | null, today: stri
   sign(8, ['Name and position:', '', '', 'Name and position:', '', '', '', 'Name and position:']); sign(8, ['Date:', '', '', 'Date:', '', '', '', 'Date:']);
 
   const long = (...x: Array<[string, number]>) => (x.some(([a, w]) => a.length > w) ? 31 : 17);
-  // the staff list: a part is one column, or its items and then its points
+  // the staff list: a part is one column, or its items
   const parts = EVAL_PARTS.map((x) => ({ ...x, items: detail.includes(x.n) ? page.items.filter((i) => i.part === x.n) : [] })), wide = parts.some((x) => x.items.length);
   const info = [c('Rank'), c('Staff ID'), l('Staff Name'), l('Branch'), l('Zone-Lead'), c('Month Target'), c('Actual Performance'), c('Percentage')];
-  const cells = parts.flatMap((x): XCell[] => (x.items.length ? [...x.items.map((i) => c(`${i.text} (${i.weight})`)), c(`Points (${x.weight})`)] : [c(`${x.title} (${x.weight})`)]));
-  const widths = [7, 10, 26, 26, 22, 11, 13, 13, ...parts.flatMap((x, k) => (x.items.length ? [...x.items.map(() => 17), 10] : [[16, 18, 18, 22][k]])), 10];
+  const cells = parts.flatMap((x): XCell[] => (x.items.length ? x.items.map((i) => c(`${i.text} (${i.weight})`)) : [c(`${x.title} (${x.weight})`)]));
+  const widths = [7, 10, 26, 26, 22, 11, 13, 13, ...parts.flatMap((x, k) => (x.items.length ? x.items.map(() => 17) : [[16, 18, 18, 22][k]])), 10];
   const heads: XRow[] = [{ s: 24, h: wide ? 92 : 48, c: [...info, ...cells, c('Total')] }], listMerges: string[] = [];
   if (wide) {   // one row above, with the name of every part shown in detail
     const over: XCell[] = info.map(() => t(' ', 25));
-    parts.forEach((x) => { const from = over.length; over.push(c(x.items.length ? `${x.title} (${x.weight})` : ' '), ...x.items.map(() => t(' ', 25))); if (x.items.length) listMerges.push(`${colName(from)}4:${colName(over.length - 1)}4`); });
+    parts.forEach((x) => { const from = over.length; over.push(c(x.items.length ? `${x.title} (${x.weight})` : ' '), ...x.items.slice(1).map(() => t(' ', 25))); if (x.items.length) listMerges.push(`${colName(from)}4:${colName(over.length - 1)}4`); });
     heads.unshift({ s: 24, h: 20, c: [...over, t(' ', 25)] });
   }
   const headRow = 3 + heads.length;
   const staff: XRow[] = f.list.map(({ staff: s, kpi: pct, parts: got, total }, i) => {
     const own = page.minus.filter((m) => m.staff_id === s.id);
     return { h: long([s.name, 26], [s.branch, 26], [s.zone_lead || '', 22]),
-      c: [v(i + 1), t(s.id, 26), t(s.name), t(s.branch), t(s.zone_lead?.trim() || '—'), v(page.target, 37), v(Number(s.pts), 38), v(pct, 28), ...parts.flatMap((x, k): XCell[] => [...x.items.map((it) => v(itemScore(it, own), 30)), v(got[k], x.items.length ? 39 : 30)]), v(total, 29)] };
+      c: [v(i + 1), t(s.id, 26), t(s.name), t(s.branch), t(s.zone_lead?.trim() || '—'), v(page.target, 37), v(Number(s.pts), 38), v(pct, 28), ...parts.flatMap((x, k): XCell[] => (x.items.length ? x.items.map((it) => v(itemScore(it, own), 30)) : [v(got[k], 30)])), v(total, 29)] };
   });
 
   return [
