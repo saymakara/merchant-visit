@@ -29,7 +29,7 @@ import {
   KpiPointRule,
   KpiTargets,
   KpiCategory,
-  saveKpiRuleOnServer,
+  saveKpiItemId, saveKpiRuleOnServer,
   deleteKpiRuleOnServer,
   saveKpiTargetsOnServer,
   syncKpiFromMerchantVisitApp,
@@ -103,6 +103,7 @@ interface KpiRuleRowProps {
   index: number;
   isAdmin: boolean;
   onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextGroup?: string) => Promise<void>;
+  onSaveItemId: (r: KpiPointRule, id: string) => Promise<boolean>;
   onRequestDelete: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
@@ -110,11 +111,57 @@ interface KpiRuleRowProps {
   isNew?: boolean;
 }
 
+/** Free Item ID: saved on Enter or when leaving the field; Enter goes on to the next row. */
+function ItemIdField({ rule, onSave }: { rule: KpiPointRule; onSave: (r: KpiPointRule, id: string) => Promise<boolean> }) {
+  const saved = rule.itemId || '';
+  const [draft, setDraft] = useState(saved);
+  const [state, setState] = useState<'' | 'busy' | 'done'>('');
+  useEffect(() => { setDraft(saved); }, [saved]);
+  useEffect(() => {
+    if (state !== 'done') return;
+    const t = setTimeout(() => setState(''), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const commit = async () => {
+    const next = draft.trim().replace(/\s+/g, ' ');
+    setDraft(next);
+    if (next === saved || state === 'busy') return;
+    setState('busy');
+    setState((await onSave(rule, next)) ? 'done' : '');
+  };
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <input
+        data-item-id={rule.code}
+        aria-label={`Item ID for ${rule.subCategory}`}
+        placeholder="Type ID"
+        maxLength={40}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setDraft(saved);
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const next = e.currentTarget.closest('tr')?.nextElementSibling?.querySelector<HTMLInputElement>('[data-item-id]');
+          if (next) next.focus();   // leaving the field saves it
+          else e.currentTarget.blur();
+        }}
+        className="w-32 h-8 px-2 text-[13px] text-slate-900 placeholder:text-slate-400 rounded-lg border border-slate-200 bg-white focus:ring-1 focus:ring-[#002F4A] outline-none"
+      />
+      <span className="w-3.5 shrink-0" role="status" aria-label={state === 'busy' ? 'Saving' : state === 'done' ? 'Saved' : undefined}>
+        {state === 'busy' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" /> : state === 'done' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : null}
+      </span>
+    </div>
+  );
+}
+
 const KpiRuleRow = memo(function KpiRuleRow({
   rule,
   index,
   isAdmin,
   onSaveRule,
+  onSaveItemId,
   onRequestDelete,
   savingCode,
   deletingCode,
@@ -217,6 +264,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <span className="truncate">{rule.subCategory}</span>
           {isNew && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
+      </td>
+      <td className="py-2 px-3 align-middle whitespace-nowrap">
+        {isAdmin ? <ItemIdField rule={rule} onSave={onSaveItemId} /> : <span className="text-slate-700">{rule.itemId || '–'}</span>}
       </td>
       <td className="py-2 px-3 align-middle text-slate-600 whitespace-nowrap" title={rule.description || undefined}>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -398,6 +448,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     category: ruleLabel,
     group: kpiSubCategory,
     subCategory: (r) => r.subCategory,
+    itemId: (r) => r.itemId || '',
     description: shortRuleDescription,
     unit: (r) => r.unit,
     points: (r) => r.points,
@@ -441,6 +492,16 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       toast(`Could not save KPI rule: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setSavingCode(null);
+    }
+  };
+
+  const saveItemId = async (r: KpiPointRule, id: string): Promise<boolean> => {
+    try {
+      onRuleSaved(await saveKpiItemId(r.code, id));
+      return true;
+    } catch (e) {
+      toast(`Could not save the Item ID of ${r.subCategory}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
     }
   };
 
@@ -1135,13 +1196,14 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           {subCategories.map((g) => <option key={g} value={g} />)}
         </datalist>
         <div className="overflow-x-auto overflow-y-hidden min-h-[380px] transition-all">
-          <table className="w-full text-left border-collapse min-w-[960px]">
+          <table className="w-full text-left border-collapse min-w-[1120px]">
             <thead>
               <tr className="glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
                 <th className="py-2.5 px-3 text-right w-11">No.</th>
                 <SortTh k="category" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Category</SortTh>
                 <SortTh k="group" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Sub-Category</SortTh>
                 <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Items</SortTh>
+                <SortTh k="itemId" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Item ID</SortTh>
                 <SortTh k="description" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Verification &amp; Source Rule</SortTh>
                 <SortTh k="unit" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3 whitespace-nowrap">Unit</SortTh>
                 <SortTh k="points" sort={ruleSort} onSort={toggleRuleSort} align="right" className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -1159,6 +1221,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   index={i}
                   isAdmin={isAdmin}
                   onSaveRule={saveRule}
+                  onSaveItemId={saveItemId}
                   onRequestDelete={setDeleteTarget}
                   savingCode={savingCode}
                   deletingCode={deletingCode}

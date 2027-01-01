@@ -96,6 +96,8 @@ export interface KpiPointRule {
   subCategory: string;
   /** The Sub-Category set by hand; empty = the standard one (utils/kpiGroups). */
   itemGroup?: string;
+  /** Free Item ID typed by Admin HQ (SQL 110); display only. */
+  itemId?: string;
   description: string;
   points: number;
   unit: string;
@@ -804,6 +806,7 @@ function mapRule(r: any): KpiPointRule {
     category: (r.category || 'Other') as KpiCategory,
     subCategory: code === 'SB_OP_BATTERY' && rawSub === 'Battery Replacement' ? 'SB Battery Replacement' : rawSub,
     itemGroup: String(r.item_group || ''),
+    itemId: String(r.item_id || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
     unit: String(r.unit || 'per task'),
@@ -1110,6 +1113,16 @@ export async function saveKpiRuleOnServer(rule: {
   const mapped = mapRule(data);
   patchCachedKpiRule(mapped);
   emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
+/** (1 Jan 2027) Saves only the free Item ID: points and KPI figures are not touched. */
+export async function saveKpiItemId(code: string, itemId: string): Promise<KpiPointRule> {
+  const { data, error } = await supabase.rpc('kpi_item_id_save', { p: { code, item_id: itemId } });
+  if (error) throw new Error(error.message);
+  const mapped = mapRule(data);
+  patchCachedKpiRule(mapped);
+  emitPortalSync(['kpicfg'], { broadcast: true, skipInvalidate: true });
   return mapped;
 }
 
