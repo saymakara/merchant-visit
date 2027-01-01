@@ -3646,7 +3646,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ...(tm ? [tm.count, tm.points] : []),
           // each column adds up its request types, which the KPI counts on their own lines
           s.posInstall + (Number(s.extra?.['POS_INTEGRATED']) || 0), s.posReplace, s.posBattery, (Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0) + sumExtra(s.extra, 'POS_OP_'), s.posPoints,
-          s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint + sumExtra(s.extra, 'SB_OP_'), s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
+          s.sbInstall, s.sbReplace, sumExtra(s.extra, 'SB_MAINTENANCE'), s.sbMaint + sumExtra(s.extra, 'SB_OP_'), s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
           s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? '—' : `${s.targetPct}%`, s.rating,
         ];
       })
