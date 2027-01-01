@@ -20,13 +20,23 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Zone-Lead', 'Other', 'Back Office'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Remote Call', 'Booth', 'Standby', 'Zone-Lead', 'Other', 'Back Office'];
 
-const displayCategory = (r: { code: string; category: string }): string =>
-  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Zone-Lead' : r.category;
+/** (1 Jan 2027) Categories of the official KPI list. Only names for the KPI Point Matrix: the stored category stays, as the KPI totals are built on it. */
+const MATRIX_CATEGORY: Record<string, string[]> = {
+  KHQR: ['MV_ADD_DUAL_CCY', 'MV_GIANT_QR_INSTALLATION', 'MV_KEY_MERCHANT_VISIT', 'MV_RETURN_TERMINATE_QR'],
+  'Cross Sale': ['MV_QR_MERCHANT_ONBOARDING', 'MV_ACCOUNT_OPENING', 'MV_REFERRAL_LOAN'],
+  'Remote Call': ['MV_KHQR_FOLLOW_UP_CALL', 'MV_KHQR_CALL_NOT_SUCCESS'],
+  Booth: ['MV_BOOTH_EVENT_FULL_DAY', 'MV_BOOTH_EVENT_HALF_DAY'],
+  Standby: ['MV_STANDBY_VIP_FULL_DAY', 'MV_STANDBY_VIP_HALF_DAY'],
+};
+const MATRIX_BY_CODE = new Map(Object.entries(MATRIX_CATEGORY).flatMap(([cat, codes]) => codes.map((c) => [c, cat] as const)));
+
+export const matrixCategory = (r: { code: string; category: string }): string =>
+  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Zone-Lead' : MATRIX_BY_CODE.get(r.code) || r.category;
 
 const catRank = (r: { code: string; category: string }): number => {
-  const i = CATEGORY_ORDER.indexOf(displayCategory(r));
+  const i = CATEGORY_ORDER.indexOf(matrixCategory(r));
   return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
 };
 
@@ -124,6 +134,7 @@ const SHORT_RULE_DESC: Record<string, string> = {
   MV_QR_API_INSPECTION: 'QR API inspection (app)',
   MV_GIANT_QR_INSTALLATION: 'Giant QR installation (app)',
   MV_KYC: 'KYC done at a KHQR installation (app)',
+  MV_REFERRAL_LOAN: 'Loan referral sent to branch (app)',
   MV_KHQR_FOLLOW_UP_CALL: 'Call or recall answered (app)',
   MV_KHQR_CALL_NOT_SUCCESS: 'Call not answered: counted, no points',
   TL_BRANCHES: 'Daily Zone-Lead check-in',
