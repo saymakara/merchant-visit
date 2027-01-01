@@ -54,26 +54,26 @@ export function EvaluationTicks({ page, staff, start, end, reload, toast }: { pa
   return (
     <>
       <div className="@container overflow-x-auto">
-        <table className="w-full md:min-w-[1180px] @min-[1560px]:table-fixed md:[&_:is(td,th)]:!px-1 md:[&_:is(td,th):first-child]:!pl-4 text-left">
-          <thead><tr><th className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[70px]`}>Staff ID</th><th className={`${th} md:w-[130px] @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[64px]`}>Branch Code</th>
+        <table className="w-full md:min-w-[1180px] @min-[1560px]:table-fixed md:[&_:is(td,th)]:!px-1 md:[&_:is(td,th):nth-child(2)]:!pl-3 text-left">
+          <thead><tr><th className={`${th} text-center md:w-10 @min-[1560px]:w-14`}>No.</th><th className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[70px]`}>Staff ID</th><th className={`${th} md:w-[130px] @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[64px]`}>Branch Code</th>
             {items.map((i) => <th key={i.code} title={`${EVAL_PARTS[i.part - 1].title}: ${i.text}`} className={`${th} text-center`}>{SHORT[i.code] || i.text} <span className="font-normal opacity-80">({i.weight < 0 ? `−${-i.weight}` : i.weight})</span></th>)}
             <th className={`${th} text-center md:w-[60px] @min-[1560px]:w-[80px]`}>Score (30)</th></tr></thead>
           <tbody>
-            {staff.slice(start, end).map((s) => {
+            {staff.slice(start, end).map((s, at) => {
               const parts = scoreOf(s, page, applyTicks(items, own.get(s.id) || [], ticks[s.id] || {}, s.id)).parts, self = s.id === page.me;
               return (
                 <tr key={s.id} className="group border-t border-slate-100 hover:bg-slate-50">
-                  <td className={`${td} font-medium text-slate-900 ${side} bg-white group-hover:bg-slate-50`}>{s.name}{self && <span className="block text-xs font-normal text-slate-500">Your own score</span>}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{s.id}</td>
+                  <td className={`${td} text-center tabular-nums text-slate-500`}>{start + at + 1}</td><td className={`${td} font-medium text-slate-900 ${side} bg-white group-hover:bg-slate-50`}>{s.name}{self && <span className="block text-xs font-normal text-slate-500">Your own score</span>}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{s.id}</td>
                   <td className={`${td} text-slate-700`}>{s.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.branch_code) || '—'}</td>
                   {items.map((i, n) => {
                     const v = now(s.id, i), changed = i.code !== 'NO_MISTAKE' && ticks[s.id]?.[i.code] !== undefined && ticks[s.id][i.code] !== saved(s.id, i);
                     const why = (own.get(s.id) || []).filter((m) => m.item === i.code).map((m) => `${m.reason} (${m.by})`).join('\n');
-                    const look = typeof v === 'number' ? 'border-amber-500 bg-amber-50 text-amber-800' : v ? (i.weight < 0 ? 'border-amber-600 bg-amber-600 text-white' : 'border-[#1e5b88] bg-[#1e5b88] text-white') : i.weight < 0 || i.add ? 'border-slate-300 bg-white' : 'border-amber-500 bg-amber-50';
+                    const look = typeof v === 'number' ? 'border-amber-500 bg-amber-50 text-amber-800' : v ? (i.weight < 0 ? 'border-amber-600 bg-amber-600 text-white' : 'border-[#9fd0c7] bg-[#eaf4f2] text-[#1d5c55]') : i.weight < 0 || i.add ? 'border-slate-300 bg-white' : 'border-amber-500 bg-amber-50';
                     return (
                       <td key={i.code} className={`${td} text-center ${first(i, n)}`}>
                         <button type="button" role="checkbox" aria-checked={typeof v === 'number' ? 'mixed' : v} aria-label={`${s.name}: ${i.text}`} title={why || undefined} disabled={!may || self || busy} onClick={() => click(s.id, i)}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-lg enabled:cursor-pointer enabled:hover:bg-slate-100 disabled:opacity-60">
-                          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border text-[11px] font-semibold tabular-nums ${look} ${changed ? 'ring-2 ring-[#1e5b88]/30 ring-offset-1' : ''}`}>{typeof v === 'number' ? num(v) : v && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}</span></button>
+                          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border text-[11px] font-semibold tabular-nums ${look} ${changed ? 'ring-2 ring-[#1d5c55]/25 ring-offset-1' : ''}`}>{typeof v === 'number' ? num(v) : v && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}</span></button>
                       </td>
                     );
                   })}
@@ -81,7 +81,7 @@ export function EvaluationTicks({ page, staff, start, end, reload, toast }: { pa
                 </tr>
               );
             })}
-            {!staff.length && <tr><td colSpan={items.length + 5} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+            {!staff.length && <tr><td colSpan={items.length + 6} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
           </tbody>
         </table>
       </div>
