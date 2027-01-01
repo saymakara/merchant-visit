@@ -231,13 +231,12 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   );
   const visibleTasks = useMemo(() => {
     const s = taskQ.trim().toLowerCase();
-    const numbered = activeTasks.map((t, idx) => ({ t, num: idx + 1, cat: taskCategoryOf(t.code) }));
-    return numbered.filter(({ t, cat }) => {
+    return activeTasks.filter((t) => {
       if (showEnteredOnly && !(qtys[t.code] > 0)) return false;
-      if (taskCat !== 'ALL' && cat !== taskCat) return false;
+      if (taskCat !== 'ALL' && taskCategoryOf(t.code) !== taskCat) return false;
       if (s && !t.name.toLowerCase().includes(s) && !t.code.toLowerCase().includes(s)) return false;
       return true;
-    });
+    }).map((t, idx) => ({ t, num: idx + 1 }));   // (1 Jan 2027) 1, 2, 3… in the list as shown
   }, [activeTasks, taskQ, taskCat, showEnteredOnly, qtys, taskCategoryOf]);
 
   // HO staff: their own last 7 days (tap a day to record for it)
@@ -747,17 +746,18 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
                   const n = Math.max(1, bars.length);
                   const targetRef = graphMode === 'daily' ? dailyTarget : monthlyTarget;
-                  const maxPts = Math.max(
-                    ...bars.map((b) => b.pts),
-                    targetRef > 0 ? targetRef * 1.15 : 0,
-                    10
-                  );
-                  // (9 Dec 2026) room above the tallest bar, so its number always sits on top of the bar (never inside it)
-                  const yMax = Math.ceil((maxPts * 1.15) / 5) * 5;
+                  // (1 Jan 2027) round steps: 0, 20, 40, 60, 80, 100 for the daily target of 100, more steps only for a taller bar
+                  const maxPts = Math.max(...bars.map((b) => b.pts), targetRef, 10);
+                  const mag = Math.pow(10, Math.floor(Math.log10(maxPts / 8)));
+                  const yStep = Math.max(1, ([1, 2, 5, 10].find((m) => m * mag >= maxPts / 8) || 10) * mag);
+                  const yTop = Math.ceil(maxPts / yStep) * yStep;
+                  // the number on a weekend or holiday bar needs room below the day's label
+                  const yMax = bars.some((b) => (b.isWeekend || b.isHoliday) && b.pts > yTop * 0.93) ? yTop + yStep : yTop;
                   const yFor = (v: number) => padT + plotH - (Math.max(0, v) / yMax) * plotH;
                   const slotW = plotW / n;
                   const barW = Math.max(6, Math.min(graphMode === 'daily' ? 16 : 30, slotW * 0.56));
-                  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(yMax * f));
+                  const ticks = Array.from({ length: Math.round(yMax / yStep) + 1 }, (_, i) => i * yStep);
+                  const targetTagY = yFor(targetRef) - 15 < padT ? yFor(targetRef) + 2 : yFor(targetRef) - 15;   // below the line when it is the top one
 
                   // Merge consecutive weekend days into single soft bands
                   const bands: Array<{ start: number; end: number; kind: 'wknd' | 'hol' }> = [];
@@ -858,7 +858,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                             />
                             <rect
                               x={padL + plotW - 64}
-                              y={yFor(targetRef) - 15}
+                              y={targetTagY}
                               width={62}
                               height={14}
                               rx={4}
@@ -868,7 +868,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                             />
                             <text
                               x={padL + plotW - 33}
-                              y={yFor(targetRef) - 5.5}
+                              y={targetTagY + 9.5}
                               textAnchor="middle"
                               fontSize="9"
                               fontWeight="700"

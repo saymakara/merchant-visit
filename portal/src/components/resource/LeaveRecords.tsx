@@ -1,23 +1,30 @@
 /** (27 Dec 2026) Leave records: the list, the period's figures, Excel in and out. */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Plus, Upload } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, FileSpreadsheet, Plus, TrendingUp, Upload } from 'lucide-react';
 import { importLeave, type LeaveKind, type LeaveRow } from '../../services/resourceService';
 import { LEAVE_COLUMNS, LEAVE_KINDS, branchLabel, branchShort, compareBranchCode, daysBetween, isFullLeave, leaveByPerson, leaveLabel, readLeaveRows, restDay, totalLeaveDays, type LeaveFileRow, type PersonLeave, type Roster } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { dayLong, rangeLong } from '../../utils/reportPeriods';
 import { SortTh, useSort, type SortState } from '../../utils/sort';
 import { stampPP, todayPP } from '../../utils/time';
+import { getCambodiaHoliday, isWeekendDay } from '../../utils/cambodiaHolidays';
+import { buildSmoothSparkPaths } from '../../utils/sparkPath';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { readXlsxRows } from '../../utils/xlsxRead';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
+import { CrossChannelVelocityChart, type CrossChannelDayPoint, type VelocityLook } from '../Charts';
 import { Pager } from '../Pager';
 import type { LeaveDraft } from './LeaveForm';
 import { Empty, SearchBox, Seg, Tag, card, field, kindTone, muted, td, th } from './rmUi';
 
 const BAR_COLOR: Record<LeaveKind, string> = { ANNUAL: '#2f7fb5', SICK: '#8276c9', LATE: '#d9982b', EARLY: '#64748b' };
 const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
-const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
+/** The Dashboard's Daily Volume graph, with the four types in its slots. */
+const SLOT = { ANNUAL: 'pos', SICK: 'sb', LATE: 'khqr', EARLY: 'mv' } as const;
+const LOOK: VelocityLook = { all: 'All records', series: LEAVE_KINDS.map((x) => ({ key: SLOT[x.k], label: x.label, color: BAR_COLOR[x.k] })), unit: () => 'staff', empty: 'No leave or late record in this period' };
+const SHOW_NAMES = 8;
 const fmtTick = (d: string) => SHORT_DATE.format(new Date(`${d}T00:00:00Z`));
 
 export type RecPeriod = 'month' | 'lastmonth' | 'next' | 'custom';
@@ -61,26 +68,30 @@ export const LeaveRecords: React.FC<{
     const lv = isFullLeave({ kind: k.k }), value = lv ? days(k.k) : times(k.k), count = times(k.k);
     return { ...k, lv, value, count, unit: lv ? (value === 1 ? 'day' : 'days') : value === 1 ? 'time' : 'times', color: BAR_COLOR[k.k] };
   }), [inPeriod, from, to]);   // eslint-disable-line react-hooks/exhaustive-deps
-  /** One bar for every day (a week from 46 days on). Everyone with a record on that day counts 1, half days too; leave is not counted on weekends and holidays. */
-  const bars = useMemo(() => {
+  /** One point for every day (a week from 46 days on). Everyone with a record on that day counts 1, half days too; leave is not counted on weekends and holidays. */
+  const line = useMemo(() => {
     const all = daysBetween(from, to), step = all.length > 45 ? 7 : 1;
-    const out = Array.from({ length: Math.ceil(all.length / step) }, (_, i) => ({ days: all.slice(i * step, (i + 1) * step), n: { ANNUAL: 0, SICK: 0, LATE: 0, EARLY: 0 } as Record<LeaveKind, number>, total: 0, who: [] as string[] }));
+    const out = Array.from({ length: Math.ceil(all.length / step) }, (_, i) => ({ days: all.slice(i * step, (i + 1) * step), n: { ANNUAL: 0, SICK: 0, LATE: 0, EARLY: 0 } as Record<LeaveKind, number>, who: [] as Array<{ kind: LeaveKind; name: string }> }));
     const at = new Map(all.map((d, i) => [d, out[Math.floor(i / step)]]));
-    inPeriod.filter((l) => !kind || l.kind === kind).forEach((l) => {
+    inPeriod.forEach((l) => {
       const seen = new Set<unknown>();
       daysBetween(l.start > from ? l.start : from, isFullLeave(l) ? (l.end < to ? l.end : to) : l.start).forEach((d) => {
         const b = at.get(d);
         if (!b || seen.has(b) || (isFullLeave(l) && restDay(d))) return;
-        seen.add(b); b.n[l.kind]++; b.total++; b.who.push(`${leaveLabel(l.kind)}: ${l.staff_name}`);
+        seen.add(b); b.n[l.kind]++; b.who.push({ kind: l.kind, name: l.staff_name });
       });
     });
-    return { weekly: step > 1, list: out, top: Math.max(4, ...out.map((b) => b.total)) };   // a single record does not fill the graph
-  }, [inPeriod, from, to, kind]);
-  const graph = useRef<HTMLDivElement>(null);
-  useEffect(() => {   // a phone shows a part of the month: start at today
-    const box = graph.current, now = box?.querySelector<HTMLElement>('[data-today]');
-    if (box && now) box.scrollLeft = now.offsetLeft - box.clientWidth / 2;
-  }, [from, to]);
+    return { weekly: step > 1, out };
+  }, [inPeriod, from, to]);
+  const points = useMemo(() => line.out.map((b): CrossChannelDayPoint => {
+    const d = b.days[0], who = b.who.filter((x) => !kind || x.kind === kind), more = who.length - SHOW_NAMES;
+    const lines = who.slice(0, SHOW_NAMES).map((x) => ({ text: kind ? x.name : `${x.name}, ${leaveLabel(x.kind)}`, color: BAR_COLOR[x.kind] }));
+    return { label: line.weekly ? fmtTick(d) : d.slice(8), fullLabel: line.weekly ? rangeLong(d, b.days[b.days.length - 1]) : dayLong(d), pos: b.n.ANNUAL, sb: b.n.SICK, khqr: b.n.LATE, mv: b.n.EARLY, cc: 0, activeStaff: 0,
+      lines: more > 0 ? [...lines, { text: `and ${more} more`, color: '' }] : lines,
+      ...(line.weekly ? {} : { isToday: d === page.today, isWeekend: isWeekendDay(d), holidayName: getCambodiaHoliday(d), dayOfWeek: WEEKDAY.format(new Date(`${d}T00:00:00Z`)) }) };
+  }), [line, kind, page.today]);
+  const spoken = useMemo(() => `${kind ? leaveLabel(kind) : 'Leave and late'} by ${line.weekly ? 'week' : 'day'}. ${points.map((x) => [x.fullLabel, kind ? x[SLOT[kind]] : x.pos + x.sb + x.khqr + x.mv] as const).filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join('; ') || 'No record'}.`, [points, kind, line.weekly]);
+  const shown = summary.find((x) => x.k === kind);
 
   const excel = () => {
     const out: XRow[] = [{ s: 1, c: ['Leave Records'] }, { s: 8, c: [rangeLong(from, to)] }, { c: [''] },
@@ -99,41 +110,38 @@ export const LeaveRecords: React.FC<{
     <div className="flex flex-col gap-4">
       <section className={`${card} !rounded-2xl p-5 flex flex-col gap-4 transition-opacity ${stale ? 'opacity-60' : ''}`} aria-label="Leave graph">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="mr-auto">
-            <h3 className="text-base font-semibold">Leave and late by {bars.weekly ? 'week' : 'day'}</h3>
-            <p className={`text-xs ${muted}`}>{rangeLong(from, to)}. On leave today: {awayNow}</p>
+          <div className="mr-auto flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-sky-500/15 text-sky-600"><TrendingUp className="w-3.5 h-3.5" aria-hidden /></span>
+            <div>
+              <h3 className="text-base font-semibold">Leave and late by {line.weekly ? 'week' : 'day'}</h3>
+              <p className={`text-xs ${muted}`}>{rangeLong(from, to)}. On leave today: {awayNow}</p>
+            </div>
           </div>
           {period === 'custom' && <span className="flex flex-wrap items-center gap-2"><input type="date" aria-label="From" className={`${field} !w-auto`} value={from} max={to} onChange={(e) => e.target.value && setRange(e.target.value, to < e.target.value ? e.target.value : to)} /><input type="date" aria-label="To" className={`${field} !w-auto`} value={to} min={from} onChange={(e) => e.target.value && setRange(from, e.target.value)} /></span>}
           <Seg id="recperiod" name="Period" items={PERIODS} value={period} onChange={setPeriod} />
         </div>
-        <div role="group" aria-label="Type" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {[{ k: '' as const, label: 'All records', value: inPeriod.length, unit: 'in total', color: '' }, ...summary].map((x) => (
-            <button key={x.k} type="button" aria-pressed={kind === x.k} onClick={() => setKind(x.k)}
-              className={`max-sm:first:col-span-2 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${kind === x.k ? 'border-[#c3e0da] bg-[#eaf4f2]' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-              <span className="flex items-center gap-2 text-xs text-slate-600">{x.color && <i className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: x.color }} aria-hidden />}{x.label}</span>
-              <span className="text-xs text-slate-500"><b className="font-figure text-lg font-semibold text-[#002f49]">{x.value}</b> {x.unit}</span>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/90 px-2.5 py-0.5 text-slate-800">
+            <i className="w-3.5 border-t-2" style={{ borderColor: shown?.color ?? '#1e6091' }} aria-hidden />{shown?.label ?? 'All records'}
+            <span className="font-figure font-bold text-slate-900">{shown ? `${shown.value} ${shown.unit}` : inPeriod.length}</span>
+          </span>
+          {kind && <button type="button" onClick={() => setKind('')} className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[#004e75] hover:bg-sky-100 cursor-pointer">All types ×</button>}
         </div>
-        <div ref={graph} className="relative overflow-x-auto">
-          <div className="flex min-w-[760px]">
-            {bars.list.map((b) => {
-              const d = b.days[0], rest = bars.weekly ? '' : restDay(d), today = b.days.includes(page.today);
-              const day = bars.weekly ? rangeLong(d, b.days[b.days.length - 1]) : dayLong(d);
-              return (
-                <div key={d} data-today={today || undefined} title={[rest ? `${day}, ${rest}` : day, ...(b.who.length ? b.who : ['No record'])].join('\n')} className={`flex-1 min-w-0 flex flex-col items-center px-0.5 pt-1 pb-1.5 rounded-lg hover:bg-[#eef5fa] ${rest ? 'bg-slate-50' : ''}`}>
-                  <div className="h-44 w-full flex flex-col justify-end items-center border-b border-slate-200">
-                    {b.total > 0 && <span className="mb-1 font-figure text-sm font-semibold text-[#002f49]">{b.total}</span>}
-                    <div className="w-full max-w-7 flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px]" style={{ height: `${(b.total / bars.top) * 84}%` }}>
-                      {LEAVE_KINDS.map((k) => b.n[k.k] > 0 && <span key={k.k} style={{ flex: b.n[k.k], background: BAR_COLOR[k.k] }} />)}
-                    </div>
-                  </div>
-                  <span className={`mt-1.5 rounded-md px-1.5 font-figure text-xs ${today ? 'bg-[#0f5078] font-semibold text-white' : rest ? 'text-slate-400' : 'text-slate-700'}`}>{bars.weekly ? fmtTick(d) : Number(d.slice(8))}</span>
-                  {!bars.weekly && <span className="text-[10px] text-slate-400">{WEEKDAY.format(new Date(`${d}T00:00:00Z`))}</span>}
-                </div>
-              );
-            })}
-          </div>
+        <CrossChannelVelocityChart items={points} focusChannel={kind ? SLOT[kind] : 'ALL'} height={248} ariaLabel={spoken} look={LOOK} />
+        <div role="group" aria-label="Type" className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 lg:grid-cols-4">
+          {summary.map((x) => {
+            const on = kind === x.k, spark = line.out.map((b) => b.n[x.k]), path = buildSmoothSparkPaths(spark.length > 1 ? spark : [spark[0] || 0, spark[0] || 0], 46, 18);
+            return (
+              <button key={x.k} type="button" aria-pressed={on} onClick={() => setKind(on ? '' : x.k)} style={on ? { borderColor: x.color, backgroundColor: `${x.color}12` } : undefined}
+                className={`rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${on ? '' : 'border-slate-200/70 bg-slate-50/75 hover:border-slate-300'} ${kind && !on ? 'opacity-60 hover:opacity-100' : ''}`}>
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"><i className="w-2 h-2 rounded-full shrink-0" style={{ background: x.color }} aria-hidden />{x.label}</span>
+                <span className="mt-1 flex items-end justify-between gap-2 text-xs text-slate-500">
+                  <span><b className="font-figure text-base font-bold text-slate-900">{x.value}</b> {x.unit}</span>
+                  <svg width="46" height="18" viewBox="0 0 46 18" className="shrink-0 overflow-visible" aria-hidden><path d={path.areaPath} fill={x.color} opacity=".12" /><path d={path.linePath} fill="none" stroke={x.color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /><circle cx={path.lastX} cy={path.lastY} r="2" fill={x.color} /></svg>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
       {children}

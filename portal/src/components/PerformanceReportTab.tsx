@@ -57,6 +57,8 @@ const perfCache = new Map<string, { at: number; r: PerfReport }>();
 type PerfLists = { branches: string[]; zoneLeads: string[]; people: PerfPerson[] };
 // (23 Dec 2026) the hours of an open report: read once per report, only when Peak Hour is chosen
 const hoursCache = new WeakMap<PerfReport, PerfHours>();
+/** (1 Jan 2027) Special Shift is not listed (By Branch, By Staff, the drop-downs, Excel); its work stays in the totals and the graph. */
+const listed = (x: { branch?: string | null }) => x.branch !== 'Special Shift';
 const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
 const perfView: { chart: 'day' | 'hour';  periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; staff: string; tab: TabId;
   lists: PerfLists } = { chart: 'day', periodId: 'month', custom: null, branch: '', zoneLead: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], people: [] } };
@@ -131,8 +133,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const apply = (r: PerfReport, at: number) => {
       setData(r); setView({ key, at });
       // (the lists always hold everyone, whatever is chosen)
-      setLists({ branches: uniqueSorted(r.branches || []), zoneLeads: uniqueSorted(r.zone_leads || []),
-        people: [...(r.people || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) });
+      setLists({ branches: uniqueSorted(r.branches || []).filter((b) => listed({ branch: b })), zoneLeads: uniqueSorted(r.zone_leads || []),
+        people: (r.people || []).filter(listed).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) });
     };
     const hit = perfCache.get(key);
     if (!fresh && hit) {
@@ -167,7 +169,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const byBranch = useMemo(() => {
     const m = new Map<string, { branch: string; staff: number; cur: PerfCounts; prev: PerfCounts }>();
-    (data?.staff || []).forEach((s) => {
+    (data?.staff || []).filter(listed).forEach((s) => {
       const k = s.branch || '—';
       const b = m.get(k) || { branch: k, staff: 0, cur: {}, prev: {} };
       if (s.active || perfTotal(s.cur)) b.staff++;
@@ -179,7 +181,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const staffRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (data?.staff || [])
+    return (data?.staff || []).filter(listed)
       .filter((s) => s.active || perfTotal(s.cur) || perfTotal(s.prev))
       .filter((s) => !q || `${s.name} ${s.id} ${s.branch} ${s.zone_lead || ''}`.toLowerCase().includes(q))
       .sort((a, b) => perfTotal(b.cur) - perfTotal(a.cur) || a.name.localeCompare(b.name));
@@ -266,7 +268,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const tc = perfTotal(totals.cur), tp = perfTotal(totals.prev);
     sum.push({ s: 5, w: 5, c: ['Total Activities', { n: tc }, { n: tp }, { n: tc - tp }, { t: changeText(tc, tp).text, s: 5 }] });
     sum.push({ c: [] }, { s: 8, c: ['* Counted inside another line (not added to the total).'] },
-      { s: 8, c: ['Counts Pending, Approved and Rejected entries. Edited copies and deleted entries are excluded.'] });
+      { s: 8, c: ['Counts Pending, Approved and Rejected entries. Edited copies and deleted entries are excluded.'] },
+      ...((data.staff || []).some((s) => !listed(s) && (perfTotal(s.cur) || perfTotal(s.prev))) ? [{ s: 8, c: ['Special Shift is counted in this summary, and not listed by branch or staff.'] }] : []));
     sheets.push({ name: 'Summary', rows: sum, widths: [46, 12, 12, 12, 12], fit: true });
     // By Branch
     const gh = PERF_GROUPS.map((g) => ({ t: g.label, s: 16 }));
@@ -275,7 +278,10 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       const t = perfTotal(b.cur), p = perfTotal(b.prev);
       br.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, b.branch, { n: b.staff }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(b.cur, g.keys) })), { n: t }, { n: p }, { t: changeText(t, p).text, s: 12 }] });
     });
-    br.push({ s: 5, w: 14, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
+    const bc: PerfCounts = {}, bp: PerfCounts = {};
+    byBranch.forEach((b) => { addCounts(bc, b.cur); addCounts(bp, b.prev); });
+    const btc = perfTotal(bc), btp = perfTotal(bp);
+    br.push({ s: 5, w: 14, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(bc, g.keys) })), { n: btc }, { n: btp }, { t: changeText(btc, btp).text, s: 5 }] });
     sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 11, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
     // By Staff
     const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Zone-Lead', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
@@ -481,7 +487,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         {tab === 'product' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
-              <thead><tr><th className={th}>Activity</th><th className={`${th} text-right`}>Current</th><th className={`${th} text-right`}>Previous</th><th className={`${th} text-right`}>Change</th></tr></thead>
+              <thead><tr><th className={th}>Activity</th><th className={`${th} text-center`}>Current</th><th className={`${th} text-center`}>Previous</th><th className={`${th} text-center`}>Change</th></tr></thead>
               <tbody>
                 {PERF_SECTIONS.map((sec) => {
                   const counted = perfSectionKeys(sec);
@@ -489,16 +495,16 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                     <React.Fragment key={sec.title}>
                       <tr className={`${rowLine} ${isLight ? 'bg-[#E3EEF6]/60' : 'bg-white/[0.04]'}`}>
                         <td className={`${td} font-semibold`}>{sec.title}</td>
-                        <td className={`${td} text-right font-semibold tabular-nums`}>{counted.length ? sumKeys(totals.cur, counted).toLocaleString() : '—'}</td>
-                        <td className={`${td} text-right tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
-                        <td className={`${td} text-right`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
+                        <td className={`${td} text-center font-semibold tabular-nums`}>{counted.length ? sumKeys(totals.cur, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-center tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-center`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
                       </tr>
                       {perfSectionLines(sec, totals.cur, totals.prev).map((l) => (
                         <tr key={l.k} className={rowLine}>
                           <td className={`${td} pl-7`}>{l.label}{l.sub && <span className={`ml-1.5 text-[11px] ${muted}`}>(included above)</span>}</td>
-                          <td className={`${td} text-right tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
-                          <td className={`${td} text-right tabular-nums ${muted}`}>{(totals.prev[l.k] || 0).toLocaleString()}</td>
-                          <td className={`${td} text-right`}><Change cur={totals.cur[l.k] || 0} prev={totals.prev[l.k] || 0} /></td>
+                          <td className={`${td} text-center tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-center tabular-nums ${muted}`}>{(totals.prev[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-center`}><Change cur={totals.cur[l.k] || 0} prev={totals.prev[l.k] || 0} /></td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -506,9 +512,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                 })}
                 <tr className={`${rowLine} border-t-2`}>
                   <td className={`${td} font-bold`}>Total Activities</td>
-                  <td className={`${td} text-right font-bold tabular-nums`}>{perfTotal(totals.cur).toLocaleString()}</td>
-                  <td className={`${td} text-right tabular-nums ${muted}`}>{perfTotal(totals.prev).toLocaleString()}</td>
-                  <td className={`${td} text-right`}><Change cur={perfTotal(totals.cur)} prev={perfTotal(totals.prev)} /></td>
+                  <td className={`${td} text-center font-bold tabular-nums`}>{perfTotal(totals.cur).toLocaleString()}</td>
+                  <td className={`${td} text-center tabular-nums ${muted}`}>{perfTotal(totals.prev).toLocaleString()}</td>
+                  <td className={`${td} text-center`}><Change cur={perfTotal(totals.cur)} prev={perfTotal(totals.prev)} /></td>
                 </tr>
               </tbody>
             </table>
@@ -520,19 +526,19 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={`${th} text-center`}>No.</th><th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
-                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
-                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                  <th className={`${th} text-center`}>No.</th><th className={th}>Branch</th><th className={`${th} text-center`}>Staff</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-center`}>{g.label}</th>)}
+                  <th className={`${th} text-center`}>Total</th><th className={`${th} text-center`}>Change</th>
                 </tr></thead>
                 <tbody>
                   {byBranch.slice(branchPg.start, branchPg.drawEnd).map((b, i) => (
                     <tr key={b.branch} className={rowLine}>
                       <td className={`${td} text-center tabular-nums ${muted}`}>{branchPg.start + i + 1}</td>
                       <td className={`${td} font-medium`}>{b.branch}</td>
-                      <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
-                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
-                      <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
+                      <td className={`${td} text-center tabular-nums`}>{b.staff}</td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-center tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-center font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
+                      <td className={`${td} text-center`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
                     </tr>
                   ))}
                   {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
@@ -555,8 +561,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <table className="w-full text-left">
                 <thead><tr>
                   <th className={`${th} text-center`}>No.</th><th className={th}>Staff</th><th className={th}>Branch</th>
-                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
-                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-center`}>{g.label}</th>)}
+                  <th className={`${th} text-center`}>Total</th><th className={`${th} text-center`}>Change</th>
                 </tr></thead>
                 <tbody>
                   {staffRows.slice(staffPg.start, staffPg.drawEnd).map((s, i) => (
@@ -564,9 +570,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       <td className={`${td} text-center tabular-nums ${muted}`}>{staffPg.start + i + 1}</td>
                       <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
                       <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.zone_lead || '—'}</div></td>
-                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
-                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
-                      <td className={`${td} text-right`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-center tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-center font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
+                      <td className={`${td} text-center`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
                     </tr>
                   ))}
                   {!staffRows.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No staff found.'}</td></tr>}
@@ -596,9 +602,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
-                  <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
-                  <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
+                  <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-center`}>Staff</th>
+                  <th className={`${th} text-center`}>KHQR New</th><th className={`${th} text-center`}>KHQR Repl.</th><th className={`${th} text-center`}>Visits</th>
+                  <th className={`${th} text-center`}>Onboarding</th><th className={`${th} text-center`}>Acc. Opening</th><th className={`${th} text-center`}>Total</th>
                 </tr></thead>
                 <tbody>
                   {booths.slice(boothPg.start, boothPg.drawEnd).map((b: PerfBooth) => {
@@ -612,13 +618,13 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                           </td>
                           <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
                           <td className={td}>{dayLong(b.day)}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
-                          <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits + b.onb + b.acc}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.staff}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.qr_new}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.qr_rep}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.visits}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.onb}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.acc}</td>
+                          <td className={`${td} text-center font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits + b.onb + b.acc}</td>
                         </tr>
                         {open && b.members.map((m) => (
                           <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
@@ -626,12 +632,12 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                             <td className={td} />
                             <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
                             <td className={td} />
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits + m.onb + m.acc}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_new}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_rep}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.visits}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.onb}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.acc}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_new + m.qr_rep + m.visits + m.onb + m.acc}</td>
                           </tr>
                         ))}
                       </React.Fragment>
