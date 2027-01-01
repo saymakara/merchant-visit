@@ -11,6 +11,7 @@ import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
 import { AddDeduction, ToCheck } from './EvaluationQuick';
+import { EvaluationTicks } from './EvaluationTicks';
 
 const th = 'px-3 py-2.5 !text-xs font-semibold align-middle !normal-case !tracking-normal !whitespace-normal leading-snug';
 const td = 'px-3 py-2.5 text-sm align-middle';
@@ -32,7 +33,7 @@ interface Props { branch: string; zoneLead: string; staff: string; sameBranch: (
  *  The Zone-Lead, Branch and Staff filters of the page apply; the month is chosen here. */
 export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: Props) {
   const today = todayPP(), months = useMemo(() => evalMonths(today), [today]);
-  const [view, setView] = useState<'month' | 'year' | 'best'>('month'), year = view !== 'month', [month, setMonth] = useState(months[0]);
+  const [view, setView] = useState<'month' | 'tick' | 'year' | 'best'>('month'), year = view === 'year' || view === 'best', [month, setMonth] = useState(months[0]);
   const [pages, setPages] = useState<EvalPage[]>([]), [err, setErr] = useState(''), [loading, setLoading] = useState(true);
   const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'praise' | 'check'>('');
   const seq = useRef(0), want = useMemo(() => (!year ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [year, month, months]);
@@ -51,13 +52,15 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const all = useMemo(() => (!ready ? [] : year ? yearScores(pages) : monthScores(pages[0])), [ready, year, pages]);
   const rows = useMemo(() => all.map((s, i) => ({ ...s, rank: i + 1 })).filter((s) => (!zoneLead || (s.staff.zone_lead || '').toLowerCase() === zoneLead.toLowerCase())
     && (!branch || sameBranch(s.staff.branch, branch)) && (!staff || s.staff.id === staff)).slice(0, view === 'best' ? BEST : undefined), [all, view, zoneLead, branch, staff, sameBranch]);
+  /** Evaluate keeps the order of the names: a row does not move while ticking */
+  const byName = useMemo(() => rows.map((r) => r.staff).sort((a, b) => a.name.localeCompare(b.name)), [rows]);
   const pg = usePager(rows.length, [view, month, zoneLead, branch, staff]);
   const one = page && page.staff.find((s) => s.id === who), finished = pages.filter((p) => p.month < p.now).length;
   const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
     ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
   const [making, setMaking] = useState(false), [choose, setChoose] = useState(false);
-  const title = view === 'month' ? monthText(month) : view === 'year' ? `Year ${month.slice(0, 4)}` : `Staff of the Year ${month.slice(0, 4)}, top ${BEST}`;
+  const title = !year ? monthText(month) : view === 'year' ? `Year ${month.slice(0, 4)}` : `Staff of the Year ${month.slice(0, 4)}, top ${BEST}`;
 
   /** what the average of a year counts */
   const yearNote = !year || !pages.length ? '' : finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.${pages.some((p) => p.month === p.now) ? ` ${monthText(pages[0].now)} is still running and is not in the average yet.` : ''}` : `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.`;
@@ -88,8 +91,8 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
           {year ? <select aria-label="Year" value={month.slice(0, 4)} onChange={(e) => setMonth(months.find((m) => m.slice(0, 4) === e.target.value)!)} className={field}>{[...new Set(months.map((m) => m.slice(0, 4)))].map((y) => <option key={y}>{y}</option>)}</select>
             : <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className={field}>{months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}</select>}
           <div role="group" aria-label="View" className="inline-flex rounded-lg bg-slate-100 p-0.5">
-            {([['month', 'Monthly'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded-md px-3.5 py-1.5 text-sm cursor-pointer ${view === id ? 'bg-white font-semibold text-[#0F5078] shadow-sm' : 'text-slate-600'}`}>{label}</button>
+            {([['month', 'Monthly'], ['tick', 'Evaluate'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setPanel(''); }} className={`rounded-md px-3.5 py-1.5 text-sm cursor-pointer ${view === id ? 'bg-white font-semibold text-[#0F5078] shadow-sm' : 'text-slate-600'}`}>{label}</button>
             ))}
           </div>
         </>)}
@@ -97,7 +100,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
           <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
           {ready && !one && <button type="button" onClick={() => setChoose(true)} disabled={!all.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Report</button>}
           {choose && <ReportChoice month={month} start={year ? 'year' : 'month'} busy={making} close={() => setChoose(false)} go={(d, y) => void report(d, y)} />}
-          {page && page.can && page.open && !one && (<>
+          {page && page.can && page.open && !one && view === 'month' && (<>
             <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
             <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
             <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer">Add deduction</button>
@@ -109,7 +112,11 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
 
       {page && !one && (panel === 'add' || panel === 'praise') && page.can && page.open && <AddDeduction key={page.month + panel} praise={panel === 'praise'} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
       {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
-      {ready && !one && (<>
+      {page && !one && view === 'tick' && (<>
+        <EvaluationTicks key={page.month} page={page} staff={byName} start={pg.start} end={pg.drawEnd} reload={() => load(true)} toast={toast} />
+        <Pager pg={pg} label="staff" />
+      </>)}
+      {ready && !one && view !== 'tick' && (<>
         {!!rows.length && view !== 'best' && <dl className="grid grid-cols-2 gap-y-4 border-t border-slate-200 px-4 py-4 sm:grid-cols-4">
           {facts.map(([label, value]) => <div key={label} className="flex flex-col-reverse sm:border-l sm:border-slate-200 sm:pl-4 sm:first:border-l-0 sm:first:pl-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-semibold tabular-nums text-[#002F4A]">{value}</dd></div>)}
         </dl>}

@@ -27,6 +27,22 @@ export function itemScore(item: EvalItem, minus: EvalMinus[]): number {
   const off = minus.filter((m) => m.item === item.code && !m.ended_at).reduce((a, m) => a + Number(m.pts), 0);
   return item.add ? Math.min(item.weight, off) : item.weight < 0 ? 0 - off : Math.max(0, item.weight - off);
 }
+/** Evaluate: the ticks a manager changed, per staff member and item. */
+export type Ticks = Record<string, Record<string, boolean>>;
+/** One box: ticked, not ticked, or the points left when only a part was taken off or added. A mistake line is ticked when it happened. */
+export function tickState(item: EvalItem, own: EvalMinus[]): boolean | number {
+  const n = itemScore(item, own);
+  return item.weight < 0 ? n !== 0 : n >= item.weight ? true : n > 0 ? n : false;
+}
+/** The records of one staff member as they will be after saving these ticks (to show the score at once). */
+export function applyTicks(items: EvalItem[], own: EvalMinus[], ticks: Record<string, boolean>, id: string): EvalMinus[] {
+  return items.reduce((l, i) => {
+    const on = ticks[i.code];
+    if (on === undefined || on === tickState(i, own)) return l;
+    const rest = l.filter((m) => m.item !== i.code);
+    return on === (!!i.add || i.weight < 0) ? [...rest, { id: 0, staff_id: id, item: i.code, day: '', pts: Math.abs(i.weight), reason: '', by: '', at: '', ended_by: null, ended_at: null }] : rest;
+  }, own);
+}
 export function scoreOf(staff: EvalStaff, page: Pick<EvalPage, 'items' | 'target'>, minus: EvalMinus[]): EvalScore {
   const own = minus.filter((m) => m.staff_id === staff.id && !m.ended_at);
   const part = (n: number) => Math.max(0, page.items.filter((i) => i.part === n).reduce((a, i) => a + itemScore(i, own), 0));

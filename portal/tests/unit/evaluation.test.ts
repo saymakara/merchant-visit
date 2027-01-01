@@ -1,5 +1,5 @@
 // (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
-import { evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
+import { applyTicks, tickState, evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
 import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
 import { annualSheet } from '../../src/utils/evaluationExcel';
 import { annualReport, monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
@@ -61,6 +61,11 @@ const yr = [P('2027-01', [{ ...S('1', 1900), branch_code: '101' }], [], '2027-04
 const an = annualReport(yr, '2027-04-05', [4]), at = JSON.stringify(an), yRow = an[1].rows[5].c.map((i) => (i as { n?: number; t?: string }).n ?? (i as { t: string }).t);
 ok(yRow.join() === '1,Staff 1,1,Sample,105,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
 ok(an[1].rows.length === 7 && at.includes('average of 3 finished months, January to March') && at.includes('February had the highest') === false && at.includes('Annual Staff Performance Evaluation Report') && at.includes('Staff of the Year from the top 10') && !/NaN|undefined|Infinity|Previous month/.test(at), 'annual: the running month does not count');
+{ // Evaluate: the ticks
+  const p0 = P('2027-01', [S('1', 1900)], [M('1', 'LEAVE', 1.5), M('1', 'UNIFORM', 2), M('1', 'MISTAKE', 5)]), it = p0.items, tot = (t: Record<string, boolean>) => scoreOf(p0.staff[0], p0, applyTicks(it, p0.minus, t, '1')).parts.slice(1).join();
+  ok(['REPORTS', 'UNIFORM', 'LEAVE', 'COMPLIMENT', 'MISTAKE', 'MISTAKE_LOSS'].map((c) => tickState(it.find((i) => i.code === c)!, p0.minus)).join() === 'true,false,2.5,false,true,false', 'ticks: saved state');
+  ok(tot({}) === '6,5,6.5' && tot({ UNIFORM: true, LEAVE: true, COMPLIMENT: true, MISTAKE: false }) === '10,10,10' && tot({ LEAVE: false, REPORTS: false, MISTAKE_LOSS: true }) === '5,0,4', 'ticks: the score follows', [tot({}), tot({ LEAVE: false, REPORTS: false, MISTAKE_LOSS: true })]);
+}
 const ys = yearScores([...yr].reverse());
 ok(JSON.stringify(ys.map((i) => [i.staff.id, i.byMonth, i.total])) === JSON.stringify([['1', { '2027-04': 394.4, '2027-03': 61, '2027-02': 129, '2027-01': 96 }, 95.3], ['2', { '2027-03': 96, '2027-02': 61 }, 78.5]]), 'annually: every month, the running month shows but is not in the average', ys.map((i) => [i.byMonth, i.total]));
 const as = annualSheet('2027', '', ys.map((i, k) => ({ ...i, rank: k + 1 }))), ar = as.rows[5].c.map((i) => (i as { n?: number; t?: string })?.n ?? (i as { t?: string })?.t ?? i);
