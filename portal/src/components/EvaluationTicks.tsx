@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { saveTicks } from '../services/evaluationService';
-import { EVAL_PARTS, applyTicks, monthText, num, scoreOf, tickState, type EvalItem, type EvalPage, type EvalStaff, type Ticks } from '../utils/evaluation';
+import { EVAL_PARTS, applyTicks, leaveHint, monthText, num, scoreOf, tickState, type EvalItem, type EvalPage, type EvalStaff, type Ticks } from '../utils/evaluation';
 import { branchCode } from '../utils/resourcePlan';
 
 const th = 'px-1 py-2.5 !text-xs font-semibold align-middle !normal-case !tracking-normal !whitespace-normal leading-snug';
@@ -67,7 +67,7 @@ export function EvaluationTicks({ page, staff, start, end, reload, toast }: { pa
                   <td className={`${td} text-slate-700`}>{s.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.branch_code) || '—'}</td>
                   {items.map((i, n) => {
                     const v = now(s.id, i), changed = i.code !== 'NO_MISTAKE' && ticks[s.id]?.[i.code] !== undefined && ticks[s.id][i.code] !== saved(s.id, i);
-                    const why = (own.get(s.id) || []).filter((m) => m.item === i.code).map((m) => `${m.reason} (${m.by})`).join('\n');
+                    const why = (own.get(s.id) || []).filter((m) => m.item === i.code).map((m) => `${m.reason} (${m.by})`).concat(leaveHint(i.code, page.leave.filter((l) => l.staff_id === s.id)) || []).join('\n');
                     const look = typeof v === 'number' ? 'border-amber-500 bg-amber-50 text-amber-800' : v ? (i.weight < 0 ? 'border-amber-600 bg-amber-600 text-white' : 'border-[#9fd0c7] bg-[#eaf4f2] text-[#1d5c55]') : i.weight < 0 || i.add ? 'border-slate-300 bg-white' : 'border-amber-500 bg-amber-50';
                     return (
                       <td key={i.code} className={`${td} text-center ${first(i, n)}`}>

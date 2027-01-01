@@ -57,10 +57,6 @@ export function pointsLeft(item: EvalItem, staffId: string, minus: EvalMinus[]):
   const now = itemScore(item, minus.filter((m) => m.staff_id === staffId));
   return item.weight < 0 ? Infinity : item.add ? item.weight - now : now;
 }
-/** To Check: late and leave-early records nobody decided about yet, the oldest first. The own record is left out. */
-export const toCheck = (page: EvalPage) => (!page.can || !page.open ? [] : page.leave.filter((l) => l.id && !l.checked && (l.kind === 'LATE' || l.kind === 'EARLY') && l.staff_id !== page.me && page.staff.some((s) => s.id === l.staff_id))
-  .sort((a, b) => a.from.localeCompare(b.from)));
-export const recordText = (l: EvalLeave) => `${l.kind === 'LATE' ? 'Late' : 'Left early'} on ${dayText(l.from)}`;
 /** The last day of the month a deduction can have: today, or the end of the month. */
 export function lastDay(month: string, today: string): string {
   const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
