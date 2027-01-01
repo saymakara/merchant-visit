@@ -471,7 +471,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
           {TABS.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-t-lg border-b-2 -mb-px cursor-pointer ${tab === t.id
-                ? `border-[#002F4A] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
+                ? `border-[#3f9a8a] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
               <t.icon className="w-4 h-4" aria-hidden="true" />{t.label}
             </button>
           ))}
