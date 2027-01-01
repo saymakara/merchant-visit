@@ -305,9 +305,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
         </div>
       </td>
       <td className="py-2 px-3 align-middle text-slate-600 whitespace-nowrap" title={rule.description || undefined}>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap max-w-[250px]">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span>{shortRuleDescription(rule)}</span>
+          <span className="truncate">{shortRuleDescription(rule)}</span>
         </span>
       </td>
       <td className="py-2 px-3 align-middle text-slate-500 whitespace-nowrap">{rule.unit}</td>
