@@ -23,6 +23,7 @@ import {
   X,
   RefreshCw,
   UserCheck,
+  FileSpreadsheet,
   Pencil,
   Search,
   Handshake,
@@ -55,7 +56,8 @@ import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 import { ToggleSwitch } from './ToggleSwitch';
 import { getCambodiaHoliday, getMonthWorkDaysSummary } from '../utils/cambodiaHolidays';
-import { todayPP } from '../utils/time';
+import { stampPP, todayPP } from '../utils/time';
+import { downloadXlsx, type XRow } from '../utils/xlsx';
 
 const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
   'POS Terminal': { hex: '#184e77', badge: 'bg-[#184e77]/10 text-[#184e77] border-[#184e77]/20 font-semibold', bar: 'bg-[#184e77]', dot: 'bg-[#184e77]', Icon: Cpu },
@@ -69,10 +71,13 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
 /** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
 const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
 const ruleLabel = matrixCategory;
+/** The category shown in the matrix: a Back Office task shows its product, or "Staff Data" when it has none. */
+const shownCategory = (r: KpiPointRule): string => (!isHoTaskCode(r.code) ? ruleLabel(r) : r.category === 'Other' ? 'Staff Data' : r.category);
 /** (1 Jan 2027) Styles of the categories that are names of the matrix only. */
 const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> = {
   ...CAT_COLORS,
   'Back Office': CAT_COLORS.Other,
+  'Staff Data': CAT_COLORS.Other,
   'Zone-Lead': TEAM_LEAD_STYLE,
   'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
   'Remote Call': { badge: 'bg-[#4a7ba6]/10 text-[#3d6a91] border-[#4a7ba6]/20', Icon: PhoneCall },
@@ -218,7 +223,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
 
   const isBackOffice = isHoTaskCode(rule.code);
   // (1 Jan 2027) a Back Office task shows its product; a general one (no product) stays "Back Office"
-  const catLabel = isBackOffice && rule.category !== 'Other' ? rule.category : ruleLabel(rule);
+  const catLabel = shownCategory(rule);
   const catStyle = MATRIX_STYLES[catLabel] || CAT_COLORS.Other;
   const CatIcon = catStyle.Icon;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
@@ -476,7 +481,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       rules
         .filter((r) => {
           if (!findWords.length) return true;
-          const text = [ruleLabel(r), isHoTaskCode(r.code) ? r.category : '', kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.description, r.code].join(' ').toLowerCase();
+          const text = [ruleLabel(r), shownCategory(r), kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.description, r.code].join(' ').toLowerCase();
           return findWords.every((w) => text.includes(w));
         })
         .filter((r) =>
@@ -497,6 +502,21 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     points: (r) => r.points,
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   }, initialSort);
+
+  /** (1 Jan 2027) the tasks on the screen as Excel: same category, search and order; points as saved */
+  const exportMatrix = () => {
+    const found = find.replace(/\bABA\b\s*/gi, '').trim(), shown = [catFilter === 'ALL' ? 'All categories' : catFilter, found && `search "${found}"`, `${sortedRules.length} tasks`, pointsFrom && `points count from ${pointsFrom}`, `exported ${stampPP()}`].filter(Boolean).join(', ');
+    // the bank's name is never written in an export
+    const clean = (t?: string) => (t || '').replace(/\bABA\b\s*/gi, '').trim();
+    const mid = (n: number) => ({ n, s: 18 }), midText = (t: string) => ({ t, s: 18 }), headMid = (t: string) => ({ t, s: 15 });
+    downloadXlsx(`KPI_Point_Matrix_${catFilter === 'ALL' ? '' : `${catFilter.replace(/\W+/g, '_')}_`}${todayPP()}.xlsx`, [{
+      name: 'KPI Point Matrix',
+      rows: [{ s: 1, c: ['KPI Point Matrix'] }, { s: 8, c: [shown] }, { c: [''] },
+        { s: 2, c: [headMid('No.'), 'Category', 'Sub-Category', 'Item ID', 'Items', headMid('KPI Point'), 'Unit', 'Verification & Source Rule', 'Task Description', headMid('Status'), 'System Code'] },
+        ...sortedRules.map((r, i): XRow => ({ s: 12, w: 11, c: [mid(i + 1), shownCategory(r), clean(kpiSubCategory(r)), r.itemId || '', clean(r.subCategory), mid(r.points), r.unit, clean(shortRuleDescription(r)), clean(r.description), midText(r.active ? 'Active' : 'Inactive'), r.code] }))],
+      widths: [6, 16, 38, 12, 52, 11, 19, 46, 90, 10, 48], freeze: 4, filter: true, filterRow: 4, fit: true }]);
+    toast('Excel downloaded');
+  };
 
   useEffect(() => {
     try {
@@ -1107,6 +1127,11 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 </button>
               )}
             </label>
+            {isAdmin && (
+              <button type="button" onClick={exportMatrix} disabled={!sortedRules.length} data-kpi-excel title="Download the tasks shown here as Excel" className="btn btn-secondary text-xs py-1.5 px-3 cursor-pointer disabled:opacity-60">
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden /> Excel
+              </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
