@@ -5,7 +5,7 @@
  * · 17 section centred · 18 table centred · 19 total label centred · 20 table number centred.
  * (1 Jan 2027) For a report to print: 21 big title · 22 section heading, underlined · 23 table text, wrapped · 24 header, wrapped
  * · 25 header centred, wrapped · 26 number centred · 27 the same, bold · 28 % with one decimal · 29 the same, bold · 30 one decimal
- * · 31 change · 32 change in points · 33 text, wrapped, no border · 34 bold, no border · 35 muted bold, right · 36 a line to sign on. */
+ * · 31 change · 32 change in points · 33 text, wrapped, no border · 34 bold, no border · 35 muted bold, right · 36 a line to sign on · 37 1,900 · 38 1,900.5. */
 export type XCell = string | number | null | undefined | { n: number; s?: number } | { t: string; s?: number };
 export interface XRow { s?: number; w?: number; /** row height */ h?: number; c: XCell[] }
 /** A4. scale: % · breaks: a new page after these rows · titles: the row repeated on every page */
@@ -21,7 +21,7 @@ const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i -
 const L = 'vertical="center"', W = 'horizontal="left" vertical="center" wrapText="1" indent="1"', C = 'horizontal="center" vertical="center" wrapText="1"';
 const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-  '<numFmts count="4"><numFmt numFmtId="170" formatCode="0.0&quot;%&quot;"/><numFmt numFmtId="171" formatCode="0.0"/><numFmt numFmtId="172" formatCode="+0;-0;0"/><numFmt numFmtId="173" formatCode="+0.0&quot; points&quot;;-0.0&quot; points&quot;;0"/></numFmts>' +
+  '<numFmts count="5"><numFmt numFmtId="174" formatCode="#,##0.0"/><numFmt numFmtId="170" formatCode="0.0&quot;%&quot;"/><numFmt numFmtId="171" formatCode="0.0"/><numFmt numFmtId="172" formatCode="+0;-0;0"/><numFmt numFmtId="173" formatCode="+0.0&quot; points&quot;;-0.0&quot; points&quot;;0"/></numFmts>' +
   '<fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0B3D5C"/><name val="Calibri"/></font>' +
   '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>' +
   '<font><sz val="11"/><color rgb="FF8A96A0"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FF0B3D5C"/><name val="Calibri"/></font>' +
@@ -34,7 +34,7 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<border><left style="thin"><color rgb="FFD5DCE3"/></left><right style="thin"><color rgb="FFD5DCE3"/></right><top style="thin"><color rgb="FF7F8C99"/></top><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border>' +
   '<border><left/><right/><top/><bottom style="medium"><color rgb="FF0B3D5C"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8A96A0"/></bottom><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="37">' +
+  '<cellXfs count="39">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
   '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
@@ -57,7 +57,7 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
   '<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
   [[0, 6, 0, 0, L], [0, 5, 0, 3, L], [0, 0, 0, 1, W], [0, 2, 2, 1, W], [0, 2, 2, 1, C], [1, 0, 0, 1, C], [1, 3, 0, 1, C], [170, 0, 0, 1, C], [170, 3, 0, 1, C], [171, 0, 0, 1, C],
-    [172, 0, 0, 1, C], [173, 0, 0, 1, C], [0, 0, 0, 0, 'vertical="center" wrapText="1"'], [0, 3, 0, 0, L], [0, 7, 0, 0, 'horizontal="right" vertical="center"'], [0, 0, 0, 4, L]]
+    [172, 0, 0, 1, C], [173, 0, 0, 1, C], [0, 0, 0, 0, 'vertical="center" wrapText="1"'], [0, 3, 0, 0, L], [0, 7, 0, 0, 'horizontal="right" vertical="center"'], [0, 0, 0, 4, L], [3, 0, 0, 1, C], [174, 0, 0, 1, C]]
     .map(([nf, font, fill, border, al]) => `<xf numFmtId="${nf}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al}/></xf>`).join('') +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 

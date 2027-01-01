@@ -2,7 +2,7 @@ import type { XCell, XRow, XSheet } from './xlsx';
 import { EVAL_PARTS, dayText, lastDay, monthScores, monthText, num, type EvalPage, type EvalScore } from './evaluation';
 
 /** (1 Jan 2027) Staff Evaluation › Monthly Report: for management and HR, to print on A4. All staff, whatever the filters of the page say.
- *  Summary (2 pages) · Staff Results · Deductions and Compliments. `prev` is the month before; January 2027 has none. */
+ *  Two sheets: Summary (2 pages) · Staff KPI Performance. `prev` is the month before; January 2027 has none. */
 const SUPPORT = 60, W = 9, NONE = 'No Zone-Lead';
 const mean = (l: number[]) => (l.length ? Math.round((l.reduce((a, x) => a + x, 0) / l.length) * 10) / 10 : 0);
 const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -97,18 +97,14 @@ export function monthlyReport(page: EvalPage, prev: EvalPage | null, today: stri
   const line = t('', 36); rows.push({ h: 17, c: [line, line, '', line, line, line, '', line, line] });
   sign(8, ['Name and position:', '', '', 'Name and position:', '', '', '', 'Name and position:']); sign(8, ['Date:', '', '', 'Date:', '', '', '', 'Date:']);
 
-  const list = (name: string, sub: string, heads: XCell[], widths: number[], body: XRow[]): XSheet => ({ name, widths, freeze: 4, filter: true, filterRow: 4, fit: true, print: { titles: 4, footer: 'Confidential' },
-    rows: [{ s: 1, c: ['Staff Performance Evaluation Report'] }, { s: 8, c: [`${sub}, ${when}`] }, { c: [] }, { s: 24, h: 48, c: heads }, ...body] });
-  const name = new Map(f.list.map((s) => [s.staff.id, s.staff])), item = new Map(page.items.map((i) => [i.code, i]));
   const long = (...x: Array<[string, number]>) => (x.some(([a, w]) => a.length > w) ? 31 : 17);
+  const staff: XRow[] = f.list.map(({ staff: s, kpi: pct, parts, total }, i) => ({ h: long([s.name, 26], [s.branch, 26], [s.zone_lead || '', 22]),
+    c: [v(i + 1), t(s.id, 26), t(s.name), t(s.branch), t(s.zone_lead?.trim() || '—'), v(page.target, 37), v(Number(s.pts), 38), v(pct, 28), ...parts.map((x) => v(x, 30)), v(total, 29)] }));
 
   return [
     { name: 'Summary', rows, merges, widths: [7, 25, 20, 11, 11, 7, 25, 20, 11], print: { portrait: true, scale: 64, breaks: [page1], footer: 'Confidential' } },
-    list('Staff Results', 'All staff, ranked by total score', [c('Rank'), c('Staff ID'), l('Staff Name'), l('Branch'), l('Zone-Lead'), c('KPI achievement'), ...EVAL_PARTS.map((x) => c(`${x.title} (${x.weight})`)), c('Total'), c('Deductions')], [7, 10, 26, 26, 22, 14, 16, 18, 18, 22, 10, 13],
-      f.list.map((s, i) => ({ h: long([s.staff.name, 26], [s.staff.branch, 26], [s.staff.zone_lead || '', 22]), c: [v(i + 1), t(s.staff.id, 26), t(s.staff.name), t(s.staff.branch), t(s.staff.zone_lead?.trim() || '—'), v(s.kpi, 28), ...s.parts.map((x) => v(x, 30)), v(s.total, 29), v(s.count)] }))),
-    list('Deductions and Compliments', 'Every record', [c('Date'), c('Staff ID'), l('Staff Name'), l('Zone-Lead'), l('Item'), c('Points'), l('Reason'), l('Manager')], [13, 10, 26, 22, 62, 9, 50, 24],
-      f.records.length ? f.records.map((m) => { const s = name.get(m.staff_id)!, i = item.get(m.item), txt = i?.text || m.item;
-        return { h: Math.max(long([s.name, 26], [s.zone_lead || '', 22], [txt, 62], [m.by, 24]), 15 * Math.ceil(m.reason.length / 46) + 2), c: [t(dateText(m.day), 26), t(m.staff_id, 26), t(s.name), t(s.zone_lead?.trim() || '—'), t(txt), v(i?.add ? Number(m.pts) : -Number(m.pts), 30), t(m.reason), t(m.by)] }; })
-        : [{ c: [t('No records this month.', 8)] }]),
+    { name: 'Staff KPI Performance', widths: [7, 10, 26, 26, 22, 11, 13, 13, 16, 18, 18, 22, 10], freeze: 4, filter: true, filterRow: 4, fit: true, print: { titles: 4, footer: 'Confidential' },
+      rows: [{ s: 1, c: ['Staff Performance Evaluation Report'] }, { s: 8, c: [`All staff, ranked by total score, ${when}`] }, { c: [] },
+        { s: 24, h: 48, c: [c('Rank'), c('Staff ID'), l('Staff Name'), l('Branch'), l('Zone-Lead'), c('Month Target'), c('Actual Performance'), c('Percentage'), ...EVAL_PARTS.map((x) => c(`${x.title} (${x.weight})`)), c('Total')] }, ...staff] },
   ];
 }

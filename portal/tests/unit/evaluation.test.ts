@@ -46,7 +46,7 @@ ok(fg.list.map((i) => i.total).join() === '134,96.5,95,47' && fg.total === 93.1 
 ok(fg.groups.map((g) => g.n).join() === '1,2,0,1' && fg.zones.map((z) => `${z.name} ${z.n} ${z.total}`).join() === 'Lead A 2 115.3,Lead B 1 95,No Zone-Lead 1 47', 'report: score groups and zones, who has no Zone-Lead comes last', [fg.groups, fg.zones]);
 ok(fg.items[0].text === 'UNIFORM' && fg.items[0].n === 2 && fg.items[0].pts === 2, 'report: most common deduction first', fg.items);
 const rp = monthlyReport(feb, P('2027-01', [S('1', 1900)], [], '2027-03'), '2027-03-02'), rt = JSON.stringify(rp);
-ok(rp.map((i) => i.name).join() === 'Summary,Staff Results,Deductions and Compliments' && rp[1].rows.length === 8 && rp[2].rows.length === 8, 'report: sheets and rows', rp.map((i) => i.rows.length));
+ok(rp.map((i) => i.name).join() === 'Summary,Staff KPI Performance' && rp[1].rows.length === 8 && JSON.stringify(rp[1].rows[4].c.slice(5).map((x) => (x as { n: number }).n)) === '[1900,2850,150,105,9,10,10,134]', 'report: sheets and rows', rp.map((i) => i.rows.length));
 ok(rt.includes('decreased from 96% in January to 93.1%') && !rt.includes('not finished'), 'report: compared with the month before');
 const jan = JSON.stringify(monthlyReport(P('2027-01', [S('1', 1900)], [], '2027-01'), null, '2027-01-02'));
 ok(jan.includes('average total score is 96%') && jan.includes('Previous month') && jan.includes('not finished: figures up to 2 Jan 2027') && jan.includes('No deductions were recorded.') && !/NaN|undefined|Infinity/.test(jan + rt), 'report: January has no month before, a running month says so');
