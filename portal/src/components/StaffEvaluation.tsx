@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileSpreadsheet, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileSpreadsheet, Minus, Plus } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
 import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
@@ -13,6 +13,8 @@ const th = 'px-3 py-2.5 !text-xs font-semibold align-middle !normal-case !tracki
 const td = 'px-3 py-2.5 text-sm align-middle';
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1e5b88]/30 focus:border-[#1e5b88]';
 const plain = 'text-sm font-semibold text-[#1e5b88] hover:underline cursor-pointer';
+const quiet = 'inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer';
+const press = (on: boolean) => `${quiet} ${on ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
 const signed = (n: number) => (n < 0 ? `−${num(-n)}` : num(n));
 const amber = 'font-semibold text-amber-700';
 
@@ -44,6 +46,8 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const pg = usePager(rows.length, [view, month, zoneLead, branch, staff]);
   const one = page && page.staff.find((s) => s.id === who), finished = pages.filter((p) => p.month < p.now).length;
   const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
+  const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
+    ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
   const title = view === 'month' ? monthText(month) : `Staff of the Year ${month.slice(0, 4)}`;
 
   const download = () => {
@@ -66,12 +70,12 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
           </div>
         </>)}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-        {page && page.can && page.open && !one && (<>
-          <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer"><Plus className="w-4 h-4" aria-hidden />Add deduction</button>
-          <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer ${panel === 'praise' ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`}><Plus className="w-4 h-4" aria-hidden />Add compliment</button>
-          <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer ${panel === 'check' ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
-        </>)}
-        <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
+          <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
+          {page && page.can && page.open && !one && (<>
+            <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
+            <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
+            <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer">Add deduction</button>
+          </>)}
         </div>
       </div>
       {err && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{err} <button type="button" onClick={() => void load(true)} className="ml-1 font-semibold underline cursor-pointer">Try again</button></p>}
@@ -80,29 +84,30 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
       {page && !one && (panel === 'add' || panel === 'praise') && page.can && page.open && <AddDeduction key={page.month + panel} praise={panel === 'praise'} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
       {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
       {ready && !one && (<>
-        <p className={`px-4 pb-3 text-xs text-slate-500 ${panel && page ? 'pt-3' : ''}`}>{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
-          : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
+        {!!rows.length && <dl className="grid grid-cols-2 gap-y-4 border-t border-slate-200 px-4 py-4 sm:grid-cols-4">
+          {facts.map(([label, value]) => <div key={label} className="flex flex-col-reverse sm:border-l sm:border-slate-200 sm:pl-4 sm:first:border-l-0 sm:first:pl-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-semibold tabular-nums text-[#002F4A]">{value}</dd></div>)}
+        </dl>}
         <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           <table className="w-full md:min-w-[900px] text-left">
-            <thead><tr><th className={`${th} text-center`}>No.</th><th className={th}>Staff</th><th className={`${th} text-center`}>KPI achievement</th>
-              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[140px]`}>{p.title} ({p.weight})</th>)}
-              <th className={`${th} text-center`}>Total</th><th className={`${th} text-center`}>Deductions</th>{view === 'month' && <th className={th}><span className="sr-only">Action</span></th>}</tr></thead>
+            <thead><tr><th className={`${th} text-center md:w-14`}>No.</th><th className={th}>Staff</th>
+              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[178px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
+              <th className={`${th} text-center md:w-28`}>Total</th>{view === 'month' && <th className={`${th} md:w-12`}><span className="sr-only">Action</span></th>}</tr></thead>
             <tbody>
               {rows.slice(pg.start, pg.drawEnd).map((s) => (
-                <tr key={s.staff.id} className="border-t border-slate-100">
+                <tr key={s.staff.id} onClick={view === 'month' ? () => setWho(s.staff.id) : undefined} className={`border-t border-slate-100 ${view === 'month' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.rank}</td>
-                  <td className={`${td} md:whitespace-nowrap`}>{s.staff.name}<div className="text-[11px] text-slate-500">{s.staff.branch}</div></td>
-                  <td className={`${td} text-center tabular-nums`}>{num(s.kpi)}%</td>
-                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : ''}`}>{num(v)}</td>)}
-                  <td className={`${td} text-center font-semibold tabular-nums`}>{num(s.total)}%</td>
-                  <td className={`${td} text-center tabular-nums text-slate-500`}>{s.count || '—'}</td>
-                  {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={() => setWho(s.staff.id)} className={plain}>Open</button></td>}
+                  <td className={`${td} md:whitespace-nowrap`}><span className="font-medium text-slate-900">{s.staff.name}</span><div className="text-xs text-slate-500">{s.staff.branch}</div></td>
+                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : 'text-slate-700'}`}>{num(v)}{!i && <div className="text-xs text-slate-500">KPI {num(s.kpi)}%</div>}</td>)}
+                  <td className={`${td} text-center tabular-nums`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span>{!!s.count && <div className="text-xs text-slate-500">{s.count} {s.count === 1 ? 'deduction' : 'deductions'}</div>}</td>
+                  {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={(e) => { e.stopPropagation(); setWho(s.staff.id); }} className="inline-flex items-center gap-1 rounded-md p-1 text-sm font-semibold text-[#1e5b88] cursor-pointer"><span className="md:sr-only">Open</span><ChevronRight className="w-4 h-4" aria-hidden /></button></td>}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={10} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+              {!rows.length && <tr><td colSpan={8} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
             </tbody>
           </table>
         </div>
+        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
+          : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
         <Pager pg={pg} label="staff" />
       </>)}
       {page && one && <OneStaff key={one.id + page.month} page={page} id={one.id} reload={() => load(true)} toast={toast} />}
@@ -137,7 +142,7 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
     return (
       <React.Fragment key={item.code}>
         <tr className="border-t border-slate-100">
-          <td className={td}>{item.text}
+          <td className={`${td} md:!px-4`}>{item.text}
             {kpi && <div className="text-xs text-slate-500">{num(s.pts)} of {num(page.target)} points: {num(score.kpi)}%</div>}
             {hint && <div className="text-xs text-slate-500">{hint}</div>}
             {list.map((m) => (
@@ -147,9 +152,9 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
             ))}
           </td>
           <td className={`${td} text-center tabular-nums`}>{signed(item.weight)}</td>
-          <td className={`${td} text-center tabular-nums ${!off ? 'text-slate-400' : item.add ? 'font-semibold text-[#1e5b88]' : amber}`}>{off ? `${item.add ? '+' : '−'}${num(off)}` : '—'}</td>
+          <td className={`${td} text-center tabular-nums ${!off ? 'text-slate-300' : item.add ? 'font-semibold text-[#1e5b88]' : amber}`}>{off ? `${item.add ? '+' : '−'}${num(off)}` : '—'}</td>
           <td className={`${td} text-center font-semibold tabular-nums`}>{kpi ? num(score.parts[0]) : item.weight < 0 ? <span className="font-normal text-slate-400">—</span> : num(now)}</td>
-          <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`${item.add ? 'Add' : 'Minus'}: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1e5b88] hover:bg-slate-50 cursor-pointer">{item.add ? <><Plus className="w-3.5 h-3.5" aria-hidden />Add</> : <><Minus className="w-3.5 h-3.5" aria-hidden />Minus</>}</button>}</td>
+          <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`${item.add ? 'Add' : 'Minus'}: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-semibold text-[#1e5b88] hover:bg-[#eaf3f9] cursor-pointer">{item.add ? <><Plus className="w-3.5 h-3.5" aria-hidden />Add</> : <><Minus className="w-3.5 h-3.5" aria-hidden />Minus</>}</button>}</td>
         </tr>
         {on && (
           <tr className="bg-[#f3f8fb]"><td colSpan={5} className="px-3 py-3">
@@ -178,16 +183,16 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
       {bad && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{bad}</p>}
       <div className="overflow-x-auto">
         <table className="w-full md:min-w-[640px] text-left">
-          <thead><tr><th className={th}>Definition</th><th className={`${th} text-center`}>Weight</th><th className={`${th} text-center whitespace-nowrap`}>Minus / Add</th><th className={`${th} text-center`}>Score</th><th className={`${th} w-28`}><span className="sr-only">Action</span></th></tr></thead>
+          <thead><tr><th className={`${th} md:!px-4`}>Definition</th><th className={`${th} text-center`}>Weight</th><th className={`${th} text-center whitespace-nowrap`}>Minus / Add</th><th className={`${th} text-center`}>Score</th><th className={`${th} w-28`}><span className="sr-only">Action</span></th></tr></thead>
           <tbody>
             {EVAL_PARTS.map((p) => (
               <React.Fragment key={p.n}>
-                <tr className="bg-[#f3f8fb] border-t border-slate-200"><td colSpan={3} className={`${td} font-semibold text-[#002F4A]`}>{p.n}. {p.title}{p.note && <span className="block text-xs font-normal text-slate-500">{p.note}</span>}</td>
-                  <td className={`${td} text-center font-semibold tabular-nums whitespace-nowrap`}>{num(score.parts[p.n - 1])} <span className="font-normal text-slate-500">of {p.weight}</span></td><td /></tr>
+                <tr className="bg-[#f3f8fb] border-t border-slate-200"><td colSpan={3} className={`${td} md:!px-4 font-semibold text-[#002F4A]`}>{p.n}. {p.title}{p.note && <span className="block text-xs font-normal text-slate-500">{p.note}</span>}</td>
+                  <td className={`${td} text-center max-md:!text-left font-semibold tabular-nums whitespace-nowrap`}>{num(score.parts[p.n - 1])} <span className="font-normal text-slate-500">of {p.weight}</span></td><td /></tr>
                 {page.items.filter((i) => i.part === p.n).map(line)}
               </React.Fragment>
             ))}
-            <tr className="border-t border-slate-200"><td className={`${td} font-semibold`}>Total</td><td className={`${td} text-center font-semibold`}>100</td><td /><td className={`${td} text-center font-semibold tabular-nums`}>{num(score.total)}%</td><td /></tr>
+            <tr className="border-t border-slate-200"><td className={`${td} md:!px-4 font-semibold`}>Total</td><td className={`${td} text-center font-semibold`}>100</td><td /><td className={`${td} text-center font-semibold tabular-nums`}>{num(score.total)}%</td><td /></tr>
           </tbody>
         </table>
       </div>
