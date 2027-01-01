@@ -1046,6 +1046,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       unitPts: number;
       points: number;
       unit: string;
+      past?: boolean;
       staffIds: Set<string>;
       branchIds: Set<string>;
     }>();
@@ -1106,6 +1107,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         }
         cur.count += it.count;
         cur.points += it.points;
+        if (s.pastPts?.[it.code]) cur.past = true;                        // (1 Jan 2027) some days had other points: the average per task
         cur.staffIds.add(sKey);
         if (s.branchId) cur.branchIds.add(s.branchId);
       }
@@ -1117,7 +1119,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         category: entry.category,
         label: entry.label,
         count: entry.count,
-        unitPts: entry.unitPts,
+        unitPts: entry.count > 0 && entry.past ? Math.round((entry.points / entry.count) * 100) / 100 : entry.unitPts,
         points: Math.round(entry.points * 100) / 100,
         unit: entry.unit,
         staffCount: entry.staffIds.size,
