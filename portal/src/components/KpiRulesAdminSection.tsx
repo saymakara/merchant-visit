@@ -24,6 +24,7 @@ import {
   RefreshCw,
   UserCheck,
   Pencil,
+  Search,
 } from 'lucide-react';
 import {
   KpiPointRule,
@@ -376,6 +377,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   toast,
 }: KpiRulesAdminSectionProps) {
   const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'LEAD' | 'SUPPORT'>('ALL');
+  const [find, setFind] = useState('');                                 // (1 Jan 2027) Search task
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KpiPointRule | null>(null);
@@ -453,9 +455,15 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [savingTargets, setSavingTargets] = useState(false);
   useEffect(() => { setTForm(applyCalendarSync(targets)); }, [targets, currentCalendar]);
 
+  const findWords = useMemo(() => find.toLowerCase().split(/\s+/).filter(Boolean), [find]);
   const filteredRules = useMemo(
     () =>
       rules
+        .filter((r) => {
+          if (!findWords.length) return true;
+          const text = [ruleLabel(r), kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.code].join(' ').toLowerCase();
+          return findWords.every((w) => text.includes(w));
+        })
         .filter((r) =>
           catFilter === 'ALL'
             ? true
@@ -466,7 +474,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             : r.category === catFilter
         )
         .sort(compareKpiRules),
-    [rules, catFilter]
+    [rules, catFilter, findWords]
   );
 
   const [initialSort] = useState<SortState | null>(loadSavedMatrixSort);
@@ -1073,6 +1081,23 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 );
               })}
             </div>
+            <label className="inline-flex items-center gap-2 h-[34px] w-full sm:w-52 px-3 rounded-full border border-slate-200 bg-white shadow-2xs cursor-text transition focus-within:border-[#9cc3e6]">
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
+              <input
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setFind(''); }}
+                placeholder="Search task"
+                aria-label="Search task"
+                data-kpi-find
+                className="flex-1 min-w-0 bg-transparent text-xs font-normal text-slate-800 !outline-none !shadow-none placeholder:text-slate-400"
+              />
+              {find && (
+                <button type="button" onClick={() => setFind('')} aria-label="Clear search" className="p-0.5 -mr-1 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </label>
             {isAdmin && (
               <button
                 type="button"
@@ -1255,6 +1280,16 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   isNew={newlySynced.has(r.code)}
                 />
               ))}
+              {findWords.length > 0 && !sortedRules.length && (
+                <tr>
+                  <td colSpan={10} className="py-10 px-3 text-center text-slate-500">
+                    No task found{catFilter !== 'ALL' ? ' in this category' : ''}.{' '}
+                    {catFilter !== 'ALL' && (
+                      <button type="button" onClick={() => setCatFilter('ALL')} className="text-[#1e5b88] hover:underline cursor-pointer">Search all categories</button>
+                    )}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
