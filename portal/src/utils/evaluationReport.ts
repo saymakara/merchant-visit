@@ -22,7 +22,7 @@ export function reportFigures(pages: EvalPage[], year = false) {
   return {
     list, records, down: down.length, praise: records.length - down.length, total: mean(list.map((s) => s.total)), kpi: mean(list.map((s) => s.kpi)),
     groups: GROUPS.map(([name, from, to]) => ({ name, n: list.filter((s) => s.total >= from && s.total < to).length })),
-    zones: [...zones].map(([name, l]) => ({ name, n: l.length, kpi: mean(l.map((s) => s.kpi)), total: mean(l.map((s) => s.total)), full: l.filter((s) => s.total >= 100).length, down: l.reduce((a, s) => a + s.count, 0) }))
+    zones: [...zones].map(([name, l]) => ({ name, n: l.length, kpi: mean(l.map((s) => s.kpi)), total: mean(l.map((s) => s.total)), full: l.filter((s) => s.total >= 100).length, down: down.filter((m) => l.some((s) => s.staff.id === m.staff_id)).length }))
       .sort((a, b) => Number(a.name === NONE) - Number(b.name === NONE) || b.total - a.total || a.name.localeCompare(b.name)),
     items: [...items.values()].sort((a, b) => b.n - a.n || b.pts - a.pts || a.text.localeCompare(b.text)),
   };

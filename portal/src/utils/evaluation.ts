@@ -1,10 +1,11 @@
 /** (1 Jan 2027) Staff Performance Evaluation 2027 (SQL 120): the score of one staff member for one month.
  *  KPI achievement x 70, no maximum, plus 30 for parts 2 to 4. Every item starts at its full points and deductions take points off;
  *  only the compliments item starts at 0 and a manager adds points (SQL 121). So everyone starts with 26.
+ *  Late once in the month, or more than 1.5 days of Annual and Sick Leave: the item goes to 0 by itself (SQL 125, `auto`).
  *  No item goes below 0; an operational mistake (* and **) comes off part 3, which does not go below 0. */
 export interface EvalItem { code: string; part: number; text: string; weight: number; /** starts at 0, points are added */ add?: boolean }
 export interface EvalStaff { id: string; name: string; branch: string; /** SQL 122 */ branch_code?: string | null; zone_lead: string | null; pts: number }
-export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; at: string; ended_by: string | null; ended_at: string | null }
+export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; /** SQL 125: not there for points taken off from the leave records */ at?: string; /** from the leave records, not by a manager */ auto?: boolean; ended_by: string | null; ended_at: string | null }
 export interface EvalLeave { id?: number; time?: string | null; note?: string | null; /** a manager decided: points off, or no deduction */ checked?: boolean; staff_id: string; kind: string; from: string; to: string }
 export interface EvalPage { can: boolean; me: string | null; month: string; target: number; now: string; open: boolean; items: EvalItem[]; staff: EvalStaff[]; minus: EvalMinus[]; leave: EvalLeave[] }
 
@@ -15,7 +16,7 @@ export const EVAL_PARTS = [
   { n: 3, title: 'Operational Compliance & Risk Management', note: '', weight: 10 },
   { n: 4, title: 'Comply with Bank Policy, Procedures & Code of Ethics', note: '', weight: 10 },
 ];
-export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions (compliments are not counted) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number; /** a year: the total of every month, the running one too: { '2027-01': 96 } */ byMonth?: Record<string, number> }
+export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions by a manager (not compliments, not what the leave records set to 0) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number; /** a year: the total of every month, the running one too: { '2027-01': 96 } */ byMonth?: Record<string, number> }
 
 const r1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 /** The average of numbers with one decimal, counted in tenths: an exact half always rounds up. */
@@ -49,7 +50,7 @@ export function scoreOf(staff: EvalStaff, page: Pick<EvalPage, 'items' | 'target
   const kpi = page.target > 0 ? r1((staff.pts / page.target) * 100) : 0;
   const parts: EvalScore['parts'] = [r1((kpi * 7) / 10), part(2), part(3), part(4)];
   const down = own.filter((m) => !page.items.find((i) => i.code === m.item)?.add);
-  return { staff, target: page.target, pts: Number(staff.pts), kpi, parts, off: [1, 2, 3, 4].map((n) => down.some((m) => page.items.find((i) => i.code === m.item)?.part === n)), total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: down.length };
+  return { staff, target: page.target, pts: Number(staff.pts), kpi, parts, off: [1, 2, 3, 4].map((n) => down.some((m) => page.items.find((i) => i.code === m.item)?.part === n)), total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: down.filter((m) => !m.auto).length };
 }
 const byTotal = (a: EvalScore, b: EvalScore) => b.total - a.total || b.kpi - a.kpi || a.staff.name.localeCompare(b.staff.name);
 /** The points that can still be taken off (or added, for compliments) this month; a mistake line has no limit. */
@@ -88,7 +89,7 @@ export function evalMonths(today: string): string[] {
   for (let m = '2027-01'; m <= today.slice(0, 7);) { out.unshift(m); const y = Number(m.slice(0, 4)), n = Number(m.slice(5)); m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; }
   return out;
 }
-/** What the leave records say about an item (to look at only: the score does not change by itself). */
+/** What the leave records say about an item (to look at; SQL 125 takes the points off). */
 export function leaveHint(code: string, list: EvalLeave[]): string {
   const say = (kind: string, name: string) => {
     const l = list.filter((x) => x.kind === kind);
