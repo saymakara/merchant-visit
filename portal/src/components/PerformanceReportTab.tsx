@@ -18,7 +18,7 @@ import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
   PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfPage, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
-  type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
+  type PerfBooth, type PerfCounts, type PerfPerson, type PerfReport,
   type PerfHours,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
@@ -36,12 +36,6 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'staff', label: 'By Staff', icon: Users },
   { id: 'booth', label: 'Booth Events', icon: Store },
   { id: 'eval', label: 'Staff Evaluation', icon: ClipboardCheck },
-];
-const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
-  { label: 'Total Activities', keys: 'total' },
-  ...PERF_GROUPS.filter((g) => g.id !== 'qrRep').map((g) => (g.id === 'qrNew'
-    ? { label: 'KHQR', keys: ['qrNew', 'qrRep'] as PerfKey[] }
-    : { label: g.id === 'pos' ? 'POS Terminal' : g.id === 'visits' ? 'Merchant Visits' : g.label, keys: g.keys })),
 ];
 const DEPT = 'Merchant Support Department';
 /** (SQL 20) one entry per branch: names that differ only in capitals or spaces are the same branch. */
@@ -431,24 +425,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       )}
 
       <ReportStatus busy={busy} at={view?.at ?? null} sameView={sameView} muted={muted} />
-      <div className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3" aria-busy={loading}>
-        {CARDS.map((c) => {
-          const cur = c.keys === 'total' ? perfTotal(totals.cur) : sumKeys(totals.cur, c.keys);
-          const prev = c.keys === 'total' ? perfTotal(totals.prev) : sumKeys(totals.prev, c.keys);
-          return (
-            <div key={c.label} className={`${card} rounded-2xl p-4 flex flex-col gap-1 ${c.keys === 'total' ? 'ring-1 ring-[#002F4A]/15 dark:ring-[#5cc8ff]/20' : ''}`}>
-              <span className={`text-xs font-semibold ${muted}`}>{c.label}</span>
-              {loading && !data
-                ? <span className="h-7 w-16 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse" />
-                : <span className="text-2xl font-semibold tabular-nums">{cur.toLocaleString()}</span>}
-              <span className="flex items-center gap-2"><Change cur={cur} prev={prev} /><span className={`text-[11px] ${muted}`}>vs {prev.toLocaleString()}</span></span>
-            </div>
-          );
-        })}
-      </div>
-
+      <div aria-busy={loading} className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
       {/* Daily chart */}
       <div className={`${card} rounded-2xl overflow-hidden`}>
         <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
