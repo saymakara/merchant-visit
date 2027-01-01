@@ -23,7 +23,7 @@ const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'sh
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
 /** The Dashboard's Daily Volume graph, with the four types in its slots. */
 const SLOT = { ANNUAL: 'pos', SICK: 'sb', LATE: 'khqr', EARLY: 'mv' } as const;
-const LOOK: VelocityLook = { all: 'All records', series: LEAVE_KINDS.map((x) => ({ key: SLOT[x.k], label: x.label, color: BAR_COLOR[x.k] })), unit: () => 'staff', empty: 'No leave or late record in this period' };
+const LOOK: VelocityLook = { all: 'All records', allColor: TONE.leave, series: LEAVE_KINDS.map((x) => ({ key: SLOT[x.k], label: x.label, color: BAR_COLOR[x.k] })), unit: () => 'staff', empty: 'No leave or late record in this period' };
 const SHOW_NAMES = 8;
 const fmtTick = (d: string) => SHORT_DATE.format(new Date(`${d}T00:00:00Z`));
 
@@ -122,7 +122,7 @@ export const LeaveRecords: React.FC<{
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/90 px-2.5 py-0.5 text-slate-800">
-            <i className="w-3.5 border-t-2" style={{ borderColor: shown?.color ?? '#1e6091' }} aria-hidden />{shown?.label ?? 'All records'}
+            <i className="w-3.5 border-t-2" style={{ borderColor: shown?.color ?? LOOK.allColor }} aria-hidden />{shown?.label ?? 'All records'}
             <span className="font-figure font-bold text-slate-900">{shown ? `${shown.value} ${shown.unit}` : inPeriod.length}</span>
           </span>
           {kind && <button type="button" onClick={() => setKind('')} className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[#004e75] hover:bg-sky-100 cursor-pointer">All types ×</button>}

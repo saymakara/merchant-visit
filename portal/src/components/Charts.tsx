@@ -818,6 +818,7 @@ export interface CrossChannelDayPoint {
 /** (1 Jan 2027) The same graph for other data (Leave records): its own names and colours for the slots pos, sb, khqr, mv, cc, and the number on every point. */
 export interface VelocityLook {
   all: string;
+  allColor: string;
   series: ReadonlyArray<{ key: Exclude<VelocityChannelKey, 'ALL'>; label: string; color: string }>;
   unit: (n: number) => string;
   empty: string;
@@ -951,7 +952,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
     if (focusChannel === 'ALL') {
       return {
         label: look?.all ?? 'All 5 Channels',
-        color: theme === 'dark' ? '#38bdf8' : CHANNEL_COLORS.khqr,
+        color: look?.allColor ?? (theme === 'dark' ? '#38bdf8' : CHANNEL_COLORS.khqr),
         getVal: (d: CrossChannelDayPoint) => d.pos + d.sb + d.khqr + d.mv + d.cc,
       };
     }
