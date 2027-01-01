@@ -19,6 +19,9 @@ const plain = 'text-sm font-semibold text-[#1e5b88] hover:underline cursor-point
 const quiet = 'inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer';
 const press = (on: boolean) => `${quiet} ${on ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
 const signed = (n: number) => (n < 0 ? `−${num(-n)}` : num(n));
+/** Staff of the Year: how many people are listed */
+const BEST = 10;
+const PART_W = ['@min-[1560px]:w-[128px] @min-[1850px]:w-[150px]', '@min-[1560px]:w-auto', '@min-[1560px]:w-auto', '@min-[1560px]:w-[210px] @min-[1850px]:w-[230px]'];
 const amber = 'font-semibold text-amber-700';
 
 interface Props { branch: string; zoneLead: string; staff: string; sameBranch: (a: string, b: string) => boolean; toast: (m: string) => void }
@@ -27,10 +30,10 @@ interface Props { branch: string; zoneLead: string; staff: string; sameBranch: (
  *  The Zone-Lead, Branch and Staff filters of the page apply; the month is chosen here. */
 export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: Props) {
   const today = todayPP(), months = useMemo(() => evalMonths(today), [today]);
-  const [view, setView] = useState<'month' | 'year'>('month'), [month, setMonth] = useState(months[0]);
+  const [view, setView] = useState<'month' | 'year' | 'best'>('month'), year = view !== 'month', [month, setMonth] = useState(months[0]);
   const [pages, setPages] = useState<EvalPage[]>([]), [err, setErr] = useState(''), [loading, setLoading] = useState(true);
   const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'praise' | 'check'>('');
-  const seq = useRef(0), want = useMemo(() => (view === 'month' ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [view, month, months]);
+  const seq = useRef(0), want = useMemo(() => (!year ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [year, month, months]);
   const load = useCallback(async (fresh = false) => {
     const my = ++seq.current;
     setLoading(true); setErr('');
@@ -42,32 +45,32 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   }, [want]);
   useEffect(() => { void load(); return () => { seq.current++; }; }, [load]);
 
-  const ready = pages.length === want.length && pages.every((p, i) => p.month === want[i]), page = ready && view === 'month' ? pages[0] : null;
-  const all = useMemo(() => (!ready ? [] : view === 'month' ? monthScores(pages[0]) : yearScores(pages)), [ready, view, pages]);
+  const ready = pages.length === want.length && pages.every((p, i) => p.month === want[i]), page = ready && !year ? pages[0] : null;
+  const all = useMemo(() => (!ready ? [] : year ? yearScores(pages) : monthScores(pages[0])), [ready, year, pages]);
   const rows = useMemo(() => all.map((s, i) => ({ ...s, rank: i + 1 })).filter((s) => (!zoneLead || (s.staff.zone_lead || '').toLowerCase() === zoneLead.toLowerCase())
-    && (!branch || sameBranch(s.staff.branch, branch)) && (!staff || s.staff.id === staff)), [all, zoneLead, branch, staff, sameBranch]);
+    && (!branch || sameBranch(s.staff.branch, branch)) && (!staff || s.staff.id === staff)).slice(0, view === 'best' ? BEST : undefined), [all, view, zoneLead, branch, staff, sameBranch]);
   const pg = usePager(rows.length, [view, month, zoneLead, branch, staff]);
   const one = page && page.staff.find((s) => s.id === who), finished = pages.filter((p) => p.month < p.now).length;
   const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
     ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
   const [making, setMaking] = useState(false), [choose, setChoose] = useState(false);
-  const title = view === 'month' ? monthText(month) : `Staff of the Year ${month.slice(0, 4)}`;
+  const title = view === 'month' ? monthText(month) : view === 'year' ? `Year ${month.slice(0, 4)}` : `Staff of the Year ${month.slice(0, 4)}, top ${BEST}`;
 
   const download = () => {
-    const name = one ? `Staff_Evaluation_${one.id}_${month}.xlsx` : `Staff_Evaluation_${view === 'month' ? month : month.slice(0, 4)}.xlsx`;
+    const name = one ? `Staff_Evaluation_${one.id}_${month}.xlsx` : `${view === 'best' ? 'Staff_of_the_Year' : 'Staff_Evaluation'}_${year ? month.slice(0, 4) : month}.xlsx`;
     downloadXlsx(name, one && page ? [staffEvaluationSheet(page, one)] : evaluationWorkbook(title, rows, page));
     toast('Excel downloaded: ' + name);
   };
 
   /** For management and HR: all staff of the month, compared with the month before (January 2027 has none). */
-  const report = async (detail: number[], year: boolean) => {
+  const report = async (detail: number[], annual: boolean) => {
     setMaking(true); setErr('');
     try {
       const got: EvalPage[] = [];   // the year, or the month and the month before it
-      for (const m of months.filter((x) => (year ? x.slice(0, 4) === month.slice(0, 4) : x === month || x === months[months.indexOf(month) + 1]))) got.push(await fetchEvaluation(m));
-      const name = year ? `Annual_Evaluation_Report_${month.slice(0, 4)}.xlsx` : `Monthly_Evaluation_Report_${month}.xlsx`;
-      downloadXlsx(name, year ? annualReport(got, todayPP(), detail) : monthlyReport(got[0], got[1] || null, todayPP(), detail)); toast('Report downloaded: ' + name);
+      for (const m of months.filter((x) => (annual ? x.slice(0, 4) === month.slice(0, 4) : x === month || x === months[months.indexOf(month) + 1]))) got.push(await fetchEvaluation(m));
+      const name = annual ? `Annual_Evaluation_Report_${month.slice(0, 4)}.xlsx` : `Monthly_Evaluation_Report_${month}.xlsx`;
+      downloadXlsx(name, annual ? annualReport(got, todayPP(), detail) : monthlyReport(got[0], got[1] || null, todayPP(), detail)); toast('Report downloaded: ' + name);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setMaking(false); setChoose(false); }
   };
 
@@ -77,9 +80,10 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         {one ? (
           <button type="button" onClick={() => setWho('')} className={`inline-flex items-center gap-1.5 py-2 ${plain}`}><ArrowLeft className="w-4 h-4" aria-hidden />All staff</button>
         ) : (<>
-          <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className={field}>{months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}</select>
+          {year ? <select aria-label="Year" value={month.slice(0, 4)} onChange={(e) => setMonth(months.find((m) => m.slice(0, 4) === e.target.value)!)} className={field}>{[...new Set(months.map((m) => m.slice(0, 4)))].map((y) => <option key={y}>{y}</option>)}</select>
+            : <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className={field}>{months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}</select>}
           <div role="group" aria-label="View" className="inline-flex rounded-lg bg-slate-100 p-0.5">
-            {([['month', 'Month'], ['year', 'Staff of the Year']] as const).map(([id, label]) => (
+            {([['month', 'Monthly'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
               <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded-md px-3.5 py-1.5 text-sm cursor-pointer ${view === id ? 'bg-white font-semibold text-[#0F5078] shadow-sm' : 'text-slate-600'}`}>{label}</button>
             ))}
           </div>
@@ -87,7 +91,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
           {ready && !one && <button type="button" onClick={() => setChoose(true)} disabled={!all.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Report</button>}
-          {choose && <ReportChoice month={month} start={view} busy={making} close={() => setChoose(false)} go={(d, y) => void report(d, y)} />}
+          {choose && <ReportChoice month={month} start={year ? 'year' : 'month'} busy={making} close={() => setChoose(false)} go={(d, y) => void report(d, y)} />}
           {page && page.can && page.open && !one && (<>
             <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
             <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
@@ -101,15 +105,15 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
       {page && !one && (panel === 'add' || panel === 'praise') && page.can && page.open && <AddDeduction key={page.month + panel} praise={panel === 'praise'} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
       {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
       {ready && !one && (<>
-        {!!rows.length && <dl className="grid grid-cols-2 gap-y-4 border-t border-slate-200 px-4 py-4 sm:grid-cols-4">
+        {!!rows.length && view !== 'best' && <dl className="grid grid-cols-2 gap-y-4 border-t border-slate-200 px-4 py-4 sm:grid-cols-4">
           {facts.map(([label, value]) => <div key={label} className="flex flex-col-reverse sm:border-l sm:border-slate-200 sm:pl-4 sm:first:border-l-0 sm:first:pl-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-semibold tabular-nums text-[#002F4A]">{value}</dd></div>)}
         </dl>}
-        <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
-          <table className="w-full md:min-w-[940px] md:max-2xl:[&_td]:!px-1.5 md:max-2xl:[&_th]:!px-1.5 text-left">
-            <thead><tr><th className={`${th} text-center md:w-9 2xl:w-14`}>No.</th><th className={th}>Staff Name</th><th className={`${th} text-center md:w-[54px] 2xl:w-20`}>Staff ID</th><th className={th}>Branch Name</th><th className={`${th} text-center md:w-[54px] 2xl:w-20`}>Branch Code</th>
-              {[view === 'month' ? 'Monthly Target' : 'Year Target', 'Actual Performance', 'KPI Percentage'].map((x) => <th key={x} className={`${th} text-center md:w-[84px] 2xl:w-[130px]`}>{x}</th>)}
-              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[86px] 2xl:w-[150px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
-              <th className={`${th} text-center md:w-[78px] 2xl:w-28`}>Total</th>{view === 'month' && <th className={`${th} md:w-8 2xl:w-12`}><span className="sr-only">Action</span></th>}</tr></thead>
+        <div className={`@container overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
+          <table className="w-full md:min-w-[940px] @min-[1560px]:table-fixed @min-[1850px]:[&_td]:!px-3 @min-[1850px]:[&_th]:!px-3 md:[&_td]:!px-1.5 md:[&_th]:!px-1.5 text-left">
+            <thead><tr><th className={`${th} text-center md:w-9 @min-[1560px]:w-11 @min-[1850px]:w-14`}>No.</th><th className={`${th} @min-[1560px]:w-[170px] @min-[1850px]:w-[200px]`}>Staff Name</th><th className={`${th} text-center md:w-[54px] @min-[1560px]:w-[72px] @min-[1850px]:w-[90px]`}>Staff ID</th><th className={`${th} @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</th><th className={`${th} text-center md:!whitespace-nowrap md:w-[78px] @min-[1560px]:w-[90px] @min-[1850px]:w-[110px]`}>Branch Code</th>
+              {[view === 'month' ? 'Monthly Target' : 'Year Target', 'Actual Performance', 'KPI Percentage'].map((x) => <th key={x} className={`${th} text-center md:w-[84px] @min-[1560px]:w-[92px] @min-[1850px]:w-[120px]`}>{x}</th>)}
+              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[84px] ${PART_W[p.n - 1]}`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
+              <th className={`${th} text-center md:w-[74px] @min-[1560px]:w-[90px] @min-[1850px]:w-[110px]`}>Total</th>{view === 'month' && <th className={`${th} md:w-7 @min-[1560px]:w-10`}><span className="sr-only">Action</span></th>}</tr></thead>
             <tbody>
               {rows.slice(pg.start, pg.drawEnd).map((s) => (
                 <tr key={s.staff.id} onClick={view === 'month' ? () => setWho(s.staff.id) : undefined} className={`border-t border-slate-100 ${view === 'month' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
@@ -126,8 +130,8 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
             </tbody>
           </table>
         </div>
-        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
-          : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
+        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{year && finished ? `${view === 'best' ? `The ${BEST} highest scores. ` : ''}Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
+          : month === pages[0].now || year ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
         <Pager pg={pg} label="staff" />
       </>)}
       {page && one && <OneStaff key={one.id + page.month} page={page} id={one.id} reload={() => load(true)} toast={toast} />}
