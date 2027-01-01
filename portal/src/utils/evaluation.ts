@@ -29,7 +29,7 @@ export function scoreOf(staff: EvalStaff, page: Pick<EvalPage, 'items' | 'target
   const own = minus.filter((m) => m.staff_id === staff.id && !m.ended_at);
   const part = (n: number) => Math.max(0, page.items.filter((i) => i.part === n).reduce((a, i) => a + itemScore(i, own), 0));
   const kpi = page.target > 0 ? r1((staff.pts / page.target) * 100) : 0;
-  const parts: EvalScore['parts'] = [r1(kpi * 0.7), part(2), part(3), part(4)];
+  const parts: EvalScore['parts'] = [r1((kpi * 7) / 10), part(2), part(3), part(4)];
   const down = own.filter((m) => !page.items.find((i) => i.code === m.item)?.add);
   return { staff, kpi, parts, off: [1, 2, 3, 4].map((n) => down.some((m) => page.items.find((i) => i.code === m.item)?.part === n)), total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: down.length };
 }
