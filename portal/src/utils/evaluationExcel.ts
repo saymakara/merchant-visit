@@ -1,3 +1,4 @@
+import { branchCode } from './resourcePlan';
 import type { XRow, XSheet } from './xlsx';
 import { EVAL_PARTS, dayText, itemScore, monthText, scoreOf, type EvalPage, type EvalScore, type EvalStaff } from './evaluation';
 
@@ -27,9 +28,9 @@ export function staffEvaluationSheet(page: EvalPage, s: EvalStaff): XSheet {
 export function evaluationWorkbook(title: string, list: Array<EvalScore & { rank: number }>, page: EvalPage | null): XSheet[] {
   const year = !page, c = (t: string) => ({ t, s: 15 }), n = (v: number) => ({ n: v, s: 20 }), d = (v: number) => ({ n: v, s: 30 });   // d: one decimal, so 99.5 does not read as 100
   const head = (w: string): XRow[] => [{ s: 1, c: [HEAD] }, { s: 8, c: [`${w}, ${title}`] }, { c: [] }];
-  const sum: XRow[] = [...head('Results'), { s: 2, w: year ? 13 : 12, c: [c('No.'), 'Staff ID', 'Staff Name', 'Branch', 'Zone-Lead', c('KPI achievement %'), ...EVAL_PARTS.map((p) => c(`${p.title} (${p.weight})`)), c('Total %'), c('Deductions'), ...(year ? [c('Months')] : [])] },
-    ...list.map((s): XRow => ({ s: 12, w: year ? 13 : 12, c: [n(s.rank), s.staff.id, s.staff.name, s.staff.branch, s.staff.zone_lead || '—', d(s.kpi), ...s.parts.map(d), d(s.total), n(s.count), ...(year ? [n(s.months || 0)] : [])] }))];
-  const out: XSheet[] = [{ name: 'Results', rows: sum, widths: [6, 10, 26, 28, 20, 18, 32, 42, 46, 56, 10, 12, 9], freeze: 4, filter: true, filterRow: 4 }];
+  const sum: XRow[] = [...head('Results'), { s: 2, w: year ? 14 : 13, c: [c('No.'), 'Staff ID', 'Staff Name', c('Branch Code'), 'Branch Name', 'Zone-Lead', c('KPI achievement %'), ...EVAL_PARTS.map((p) => c(`${p.title} (${p.weight})`)), c('Total %'), c('Deductions'), ...(year ? [c('Months')] : [])] },
+    ...list.map((s): XRow => ({ s: 12, w: year ? 14 : 13, c: [n(s.rank), s.staff.id, s.staff.name, { t: branchCode(s.staff.branch_code) || '—', s: 18 }, s.staff.branch, s.staff.zone_lead || '—', d(s.kpi), ...s.parts.map(d), d(s.total), n(s.count), ...(year ? [n(s.months || 0)] : [])] }))];
+  const out: XSheet[] = [{ name: 'Results', rows: sum, widths: [6, 10, 26, 12, 28, 20, 18, 32, 42, 46, 56, 10, 12, 9], freeze: 4, filter: true, filterRow: 4 }];
   if (!page) return out;
   const own = page.items.filter((i) => i.part > 1);
   out.push({ name: 'By Item', freeze: 4, filter: true, filterRow: 4, widths: [6, 10, 26, ...own.map(() => 30)], rows: [...head('Score of every item'),

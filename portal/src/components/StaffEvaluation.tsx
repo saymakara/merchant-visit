@@ -4,8 +4,9 @@ import { ArrowLeft, ChevronRight, FileSpreadsheet, FileText, Minus, Plus, X } fr
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
 import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
-import { monthlyReport } from '../utils/evaluationReport';
+import { annualReport, monthlyReport } from '../utils/evaluationReport';
 import { downloadXlsx } from '../utils/xlsx';
+import { branchCode } from '../utils/resourcePlan';
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
@@ -60,14 +61,14 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   };
 
   /** For management and HR: all staff of the month, compared with the month before (January 2027 has none). */
-  const report = async (detail: number[]) => {
-    if (!page) return;
+  const report = async (detail: number[], year: boolean) => {
     setMaking(true); setErr('');
     try {
-      const before = months[months.indexOf(page.month) + 1], prev = before ? await fetchEvaluation(before) : null;
-      const name = `Monthly_Evaluation_Report_${page.month}.xlsx`;
-      downloadXlsx(name, monthlyReport(page, prev, todayPP(), detail)); toast('Report downloaded: ' + name); setChoose(false);
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setMaking(false); }
+      const got: EvalPage[] = [];   // the year, or the month and the month before it
+      for (const m of months.filter((x) => (year ? x.slice(0, 4) === month.slice(0, 4) : x === month || x === months[months.indexOf(month) + 1]))) got.push(await fetchEvaluation(m));
+      const name = year ? `Annual_Evaluation_Report_${month.slice(0, 4)}.xlsx` : `Monthly_Evaluation_Report_${month}.xlsx`;
+      downloadXlsx(name, year ? annualReport(got, todayPP(), detail) : monthlyReport(got[0], got[1] || null, todayPP(), detail)); toast('Report downloaded: ' + name);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setMaking(false); setChoose(false); }
   };
 
   return (
@@ -85,8 +86,8 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         </>)}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
-          {page && !one && <button type="button" onClick={() => setChoose(true)} disabled={!page.staff.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Monthly Report</button>}
-          {page && choose && <ReportChoice month={page.month} busy={making} close={() => setChoose(false)} go={(d) => void report(d)} />}
+          {ready && !one && <button type="button" onClick={() => setChoose(true)} disabled={!all.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Report</button>}
+          {choose && <ReportChoice month={month} start={view} busy={making} close={() => setChoose(false)} go={(d, y) => void report(d, y)} />}
           {page && page.can && page.open && !one && (<>
             <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
             <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
@@ -105,20 +106,21 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         </dl>}
         <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           <table className="w-full md:min-w-[900px] text-left">
-            <thead><tr><th className={`${th} text-center md:w-14`}>No.</th><th className={th}>Staff</th>
-              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[178px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
+            <thead><tr><th className={`${th} text-center md:w-14`}>No.</th><th className={`${th} text-center md:w-20`}>Staff ID</th><th className={th}>Staff Name</th><th className={`${th} text-center md:w-20`}>Branch Code</th><th className={th}>Branch Name</th>
+              {EVAL_PARTS.map((p) => <th key={p.n} className={`${th} text-center md:w-[104px] 2xl:w-[170px]`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></th>)}
               <th className={`${th} text-center md:w-28`}>Total</th>{view === 'month' && <th className={`${th} md:w-12`}><span className="sr-only">Action</span></th>}</tr></thead>
             <tbody>
               {rows.slice(pg.start, pg.drawEnd).map((s) => (
                 <tr key={s.staff.id} onClick={view === 'month' ? () => setWho(s.staff.id) : undefined} className={`border-t border-slate-100 ${view === 'month' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.rank}</td>
-                  <td className={`${td} md:whitespace-nowrap`}><span className="font-medium text-slate-900">{s.staff.name}</span><div className="text-xs text-slate-500">{s.staff.branch}</div></td>
+                  <td className={`${td} text-center tabular-nums text-slate-700`}>{s.staff.id}</td><td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td>
+                  <td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td><td className={`${td} text-slate-700`}>{s.staff.branch}</td>
                   {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : 'text-slate-700'}`}>{num(v)}{!i && <div className="text-xs text-slate-500">KPI {num(s.kpi)}%</div>}</td>)}
                   <td className={`${td} text-center tabular-nums`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span>{!!s.count && <div className="text-xs text-slate-500">{s.count} {s.count === 1 ? 'deduction' : 'deductions'}</div>}</td>
                   {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={(e) => { e.stopPropagation(); setWho(s.staff.id); }} className="inline-flex items-center gap-1 rounded-md p-1 text-sm font-semibold text-[#1e5b88] cursor-pointer"><span className="md:sr-only">Open</span><ChevronRight className="w-4 h-4" aria-hidden /></button></td>}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={8} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+              {!rows.length && <tr><td colSpan={11} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -254,11 +256,16 @@ function Records({ item, list, may, close, change, remove }: { item: EvalItem; l
     </SmallWindow>
   );
 }
-/** Monthly Report: the parts of the 30 points to show item by item. */
-function ReportChoice({ month, busy, close, go }: { month: string; busy: boolean; close: () => void; go: (detail: number[]) => void }) {
-  const [on, setOn] = useState<number[]>([]);
+/** Report: one month or the year, and the parts of the 30 points to show item by item. */
+function ReportChoice({ month, start, busy, close, go }: { month: string; start: 'month' | 'year'; busy: boolean; close: () => void; go: (detail: number[], year: boolean) => void }) {
+  const [on, setOn] = useState<number[]>([]), [kind, setKind] = useState(start);
   return (
-    <SmallWindow title={`Monthly Report, ${monthText(month)}`} close={close}>
+    <SmallWindow title="Report for management and HR" close={close}>
+      <div role="group" aria-label="Period" className="mx-5 mb-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+        {([['month', 'Monthly', monthText(month)], ['year', 'Annual', month.slice(0, 4)]] as const).map(([k, name, when]) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`rounded-md px-3 py-1.5 text-sm cursor-pointer ${kind === k ? 'bg-white font-semibold text-[#1e5b88] shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{name}<span className="block text-xs font-normal text-slate-500">{when}</span></button>
+        ))}
+      </div>
       <fieldset className="px-5 pb-1"><legend className="pb-2 text-sm text-slate-600">Show full detail in the staff list for:</legend>
         {EVAL_PARTS.slice(1).map((p) => (
           <label key={p.n} className="flex items-center gap-3 border-t border-slate-100 py-3 text-sm text-slate-800 cursor-pointer">
@@ -268,7 +275,7 @@ function ReportChoice({ month, busy, close, go }: { month: string; busy: boolean
       </fieldset>
       <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5">
         <button type="button" onClick={() => setOn(on.length === 3 ? [] : [2, 3, 4])} className={plain}>{on.length === 3 ? 'Clear all' : 'Select all'}</button>
-        <button type="button" disabled={busy} onClick={() => go(on)} className="rounded-lg bg-[#1e5b88] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17496e] disabled:opacity-50 cursor-pointer">{busy ? 'Preparing…' : 'Download'}</button></div>
+        <button type="button" disabled={busy} onClick={() => go(on, kind === 'year')} className="rounded-lg bg-[#1e5b88] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17496e] disabled:opacity-50 cursor-pointer">{busy ? 'Preparing…' : 'Download'}</button></div>
     </SmallWindow>
   );
 }

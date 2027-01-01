@@ -3,7 +3,7 @@
  *  only the compliments item starts at 0 and a manager adds points (SQL 121). So everyone starts with 26.
  *  No item goes below 0; an operational mistake (* and **) comes off part 3, which does not go below 0. */
 export interface EvalItem { code: string; part: number; text: string; weight: number; /** starts at 0, points are added */ add?: boolean }
-export interface EvalStaff { id: string; name: string; branch: string; zone_lead: string | null; pts: number }
+export interface EvalStaff { id: string; name: string; branch: string; /** SQL 122 */ branch_code?: string | null; zone_lead: string | null; pts: number }
 export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; at: string; ended_by: string | null; ended_at: string | null }
 export interface EvalLeave { id?: number; time?: string | null; note?: string | null; /** a manager decided: points off, or no deduction */ checked?: boolean; staff_id: string; kind: string; from: string; to: string }
 export interface EvalPage { can: boolean; me: string | null; month: string; target: number; now: string; open: boolean; items: EvalItem[]; staff: EvalStaff[]; minus: EvalMinus[]; leave: EvalLeave[] }
@@ -18,6 +18,8 @@ export const EVAL_PARTS = [
 export interface EvalScore { staff: EvalStaff; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions (compliments are not counted) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number }
 
 const r1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
+/** The average of numbers with one decimal, counted in tenths: an exact half always rounds up. */
+export const mean = (l: number[]) => (l.length ? Math.round(Math.round(l.reduce((a, x) => a + x, 0) * 10) / l.length) / 10 : 0);
 export const num = (n: number) => r1(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
 
 /** The points of one item after its deductions. The * and ** lines hold no points of their own: what they take off, or 0. */
@@ -50,11 +52,13 @@ export function lastDay(month: string, today: string): string {
 }
 export const monthScores = (page: EvalPage) => page.staff.map((s) => scoreOf(s, page, page.minus)).sort(byTotal);
 
-/** Staff of the Year: the average of the finished months (the running month only while there is no finished one). */
+/** The months a year counts: the finished ones (the running month only while there is no finished one). */
+export const yearPages = (pages: EvalPage[]) => { const done = pages.filter((p) => p.month < p.now); return [...(done.length ? done : pages)].sort((a, b) => a.month.localeCompare(b.month)); };
+/** Staff of the Year: the average of those months. */
 export function yearScores(pages: EvalPage[]): EvalScore[] {
-  const done = pages.filter((p) => p.month < p.now), use = done.length ? done : pages, m = new Map<string, EvalScore[]>();
-  [...use].sort((a, b) => a.month.localeCompare(b.month)).forEach((p) => p.staff.forEach((s) => { const l = m.get(s.id) || []; l.push(scoreOf(s, p, p.minus)); m.set(s.id, l); }));
-  const avg = (l: EvalScore[], f: (x: EvalScore) => number) => r1(l.reduce((a, x) => a + f(x), 0) / l.length);
+  const m = new Map<string, EvalScore[]>();
+  yearPages(pages).forEach((p) => p.staff.forEach((s) => { const l = m.get(s.id) || []; l.push(scoreOf(s, p, p.minus)); m.set(s.id, l); }));
+  const avg = (l: EvalScore[], f: (x: EvalScore) => number) => mean(l.map(f));
   return [...m.values()].map((l) => ({ staff: l[l.length - 1].staff, kpi: avg(l, (x) => x.kpi), parts: [0, 1, 2, 3].map((i) => avg(l, (x) => x.parts[i])) as EvalScore['parts'],
     total: avg(l, (x) => x.total), count: l.reduce((a, x) => a + x.count, 0), off: [0, 1, 2, 3].map((i) => l.some((x) => x.off[i])), months: l.length })).sort(byTotal);
 }
