@@ -27,7 +27,6 @@ import {
   Pencil,
   Search,
   Handshake,
-  PhoneCall,
   Tent,
   Crown,
 } from 'lucide-react';
@@ -80,11 +79,10 @@ const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> 
   'Staff Data': CAT_COLORS.Other,
   'Zone-Lead': TEAM_LEAD_STYLE,
   'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
-  'Remote Call': { badge: 'bg-[#4a7ba6]/10 text-[#3d6a91] border-[#4a7ba6]/20', Icon: PhoneCall },
   Booth: { badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20', Icon: Tent },
   Standby: { badge: 'bg-[#7a6a9b]/10 text-[#6a5b8a] border-[#7a6a9b]/20', Icon: Crown },
 };
-const MATRIX_TABS = ['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Remote Call', 'Booth', 'Standby', 'Zone-Lead', 'Back Office'] as const;
+const MATRIX_TABS = ['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Zone-Lead', 'Back Office'] as const;
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
 const mvCodeOf = (activity: string): string =>

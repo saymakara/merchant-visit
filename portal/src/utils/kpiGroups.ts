@@ -27,13 +27,12 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Remote Call', 'Booth', 'Standby', 'Zone-Lead', 'Other', 'Back Office'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Zone-Lead', 'Other', 'Back Office'];
 
 /** (1 Jan 2027) Categories of the official KPI list. Only names for the KPI Point Matrix: the stored category stays, as the KPI totals are built on it. */
 const MATRIX_CATEGORY: Record<string, string[]> = {
-  KHQR: ['MV_ADD_DUAL_CCY', 'MV_GIANT_QR_INSTALLATION', 'MV_KEY_MERCHANT_VISIT', 'MV_RETURN_TERMINATE_QR'],
+  KHQR: ['MV_ADD_DUAL_CCY', 'MV_GIANT_QR_INSTALLATION', 'MV_KEY_MERCHANT_VISIT', 'MV_RETURN_TERMINATE_QR', 'MV_KHQR_FOLLOW_UP_CALL', 'MV_KHQR_CALL_NOT_SUCCESS'],
   'Cross Sale': ['MV_QR_MERCHANT_ONBOARDING', 'MV_ACCOUNT_OPENING', 'MV_REFERRAL_LOAN'],
-  'Remote Call': ['MV_KHQR_FOLLOW_UP_CALL', 'MV_KHQR_CALL_NOT_SUCCESS'],
   Booth: ['MV_BOOTH_EVENT_FULL_DAY', 'MV_BOOTH_EVENT_HALF_DAY'],
   Standby: ['MV_STANDBY_VIP_FULL_DAY', 'MV_STANDBY_VIP_HALF_DAY'],
 };
