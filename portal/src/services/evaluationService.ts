@@ -24,3 +24,5 @@ export const saveMinusMany = (p: { staff_ids: string[]; item: string; day: strin
 /** To Check: points off for a late or leave-early record, or no deduction. */
 export const checkMinus = (p: { leave_id: number; pts: number; reason: string }) => write('eval_minus_many', p);
 export const checkNone = (leave_id: number) => write('eval_check_none', { leave_id });
+/** Evaluate: the changed ticks of many staff, all are saved or none (SQL 123). */
+export const saveTicks = (p: { month: string; remark: string; changes: Array<{ staff_id: string; item: string; on: boolean }> }) => write('eval_ticks_save', p);

@@ -374,6 +374,45 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         </Suspense>
       )}
 
+      {/* Daily chart, above the filters: those stay next to the tables */}
+      <div aria-busy={loading} className={`${card} rounded-2xl overflow-hidden transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
+        <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
+          <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
+          <span className={`text-sm ${navy}`}>{chartView === 'hour' ? 'Activities by hour' : 'Daily activities'} · current period (above) vs previous period (below)</span>
+          <div className="ml-auto flex gap-1.5" role="group" aria-label="Chart view">
+            <button type="button" aria-pressed={chartView === 'day'} className={chip(chartView === 'day')} onClick={() => setChartView('day')}>Daily</button>
+            <button type="button" aria-pressed={chartView === 'hour'} className={chip(chartView === 'hour')} onClick={() => setChartView('hour')}>Peak Hour</button>
+          </div>
+        </div>
+        {chartView === 'hour' && (
+          <p className="px-4 pt-3 text-sm min-h-8" aria-live="polite">
+            {hourInfo?.error ? <span className="text-rose-700 dark:text-rose-300">Could not load the hours: {hourInfo.error}</span>
+              : !hourInfo ? <span className={muted}>Loading hours…</span>
+                : hourChart.peak == null ? <span className={muted}>No activities in this period.</span>
+                  : <><span className="font-semibold">Peak hour {hh(hourChart.peak)} to {hh(hourChart.peak + 1)}</span>
+                    <span className={muted}> · {hourChart.top.toLocaleString()} activities ({Math.round((hourChart.top / hourChart.sum) * 100)}% of the period) · by time of submission{hourChart.out ? ` · ${hourChart.out.toLocaleString()} outside ${hh(hourChart.lo)} to ${hh(hourChart.hi + 1)} not shown` : ''}</span></>}
+          </p>
+        )}
+        <div className="p-3">
+          <MeasuredChart height={260}>
+            {(w) => (
+              <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
+                <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
+                <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
+                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28} animationDuration={350}>
+                  {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
+                </Bar>
+                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} animationDuration={350} />
+              </ComposedChart>
+            )}
+          </MeasuredChart>
+        </div>
+      </div>
+
       {/* Filters */}
       <div className={`${card} rounded-2xl p-4 flex flex-col gap-3`}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
@@ -426,45 +465,6 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
       <ReportStatus busy={busy} at={view?.at ?? null} sameView={sameView} muted={muted} />
       <div aria-busy={loading} className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
-      {/* Daily chart */}
-      <div className={`${card} rounded-2xl overflow-hidden`}>
-        <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
-          <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
-          <span className={`text-sm ${navy}`}>{chartView === 'hour' ? 'Activities by hour' : 'Daily activities'} · current period (above) vs previous period (below)</span>
-          <div className="ml-auto flex gap-1.5" role="group" aria-label="Chart view">
-            <button type="button" aria-pressed={chartView === 'day'} className={chip(chartView === 'day')} onClick={() => setChartView('day')}>Daily</button>
-            <button type="button" aria-pressed={chartView === 'hour'} className={chip(chartView === 'hour')} onClick={() => setChartView('hour')}>Peak Hour</button>
-          </div>
-        </div>
-        {chartView === 'hour' && (
-          <p className="px-4 pt-3 text-sm min-h-8" aria-live="polite">
-            {hourInfo?.error ? <span className="text-rose-700 dark:text-rose-300">Could not load the hours: {hourInfo.error}</span>
-              : !hourInfo ? <span className={muted}>Loading hours…</span>
-                : hourChart.peak == null ? <span className={muted}>No activities in this period.</span>
-                  : <><span className="font-semibold">Peak hour {hh(hourChart.peak)} to {hh(hourChart.peak + 1)}</span>
-                    <span className={muted}> · {hourChart.top.toLocaleString()} activities ({Math.round((hourChart.top / hourChart.sum) * 100)}% of the period) · by time of submission{hourChart.out ? ` · ${hourChart.out.toLocaleString()} outside ${hh(hourChart.lo)} to ${hh(hourChart.hi + 1)} not shown` : ''}</span></>}
-          </p>
-        )}
-        <div className="p-3">
-          <MeasuredChart height={260}>
-            {(w) => (
-              <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
-                <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
-                <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
-                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28} animationDuration={350}>
-                  {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
-                </Bar>
-                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} animationDuration={350} />
-              </ComposedChart>
-            )}
-          </MeasuredChart>
-        </div>
-      </div>
-
       {/* Tabs */}
       <div className={`${card} rounded-2xl overflow-hidden`}>
         <div className={`${cardHeader} px-3 pt-3 flex flex-wrap gap-1 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`} role="tablist">
