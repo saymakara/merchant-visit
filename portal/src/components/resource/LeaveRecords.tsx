@@ -16,9 +16,9 @@ import { BusyLabel, MaterialDialog, btnLight, btnPrimary, btnRow } from '../Mate
 import { CrossChannelVelocityChart, type CrossChannelDayPoint, type VelocityLook } from '../Charts';
 import { Pager } from '../Pager';
 import type { LeaveDraft } from './LeaveForm';
-import { Empty, SearchBox, Seg, Tag, card, field, kindTone, muted, td, th } from './rmUi';
+import { Empty, SearchBox, Seg, TONE, Tag, card, field, kindTone, muted, td, th } from './rmUi';
 
-const BAR_COLOR: Record<LeaveKind, string> = { ANNUAL: '#2f7fb5', SICK: '#8276c9', LATE: '#d9982b', EARLY: '#64748b' };
+const BAR_COLOR: Record<LeaveKind, string> = { ANNUAL: TONE.leave, SICK: '#8276c9', LATE: '#d9982b', EARLY: '#64748b' };
 const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
 /** The Dashboard's Daily Volume graph, with the four types in its slots. */
