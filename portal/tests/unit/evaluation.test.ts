@@ -1,7 +1,7 @@
 // (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
-import { evalMonths, leaveHint, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
+import { evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
 import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
-import { monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
+import { annualReport, monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
 import { buildXlsx } from '../../src/utils/xlsx';
 
 let bad = 0;
@@ -41,19 +41,27 @@ ok(T(2175.5).kpi === 114.5 && T(2175.5).parts[0] === 80.2, '114.5% x 70 = 80.15 
 // Monthly Report
 const Z = (id: string, pts: number, zone_lead: string | null) => ({ ...S(id, pts), zone_lead });
 const feb = P('2027-02', [Z('1', 1995, 'Lead A'), Z('2', 1900, 'Lead B'), Z('3', 570, ' '), Z('4', 2850, 'Lead A')], [M('1', 'COMPLAINT', 2), M('2', 'UNIFORM', 1), M('1', 'UNIFORM', 1), M('4', 'COMPLIMENT', 3), M('3', 'UNIFORM', 2, true), M('9', 'UNIFORM', 2)], '2027-03');
-const fg = reportFigures(feb);
+const fg = reportFigures([feb]);
 ok(fg.list.map((i) => i.total).join() === '134,96.5,95,47' && fg.total === 93.1 && fg.down === 3 && fg.praise === 1, 'report: totals; removed records and other people do not count', fg);
 ok(fg.groups.map((g) => g.n).join() === '1,2,0,1' && fg.zones.map((z) => `${z.name} ${z.n} ${z.total}`).join() === 'Lead A 2 115.3,Lead B 1 95,No Zone-Lead 1 47', 'report: score groups and zones, who has no Zone-Lead comes last', [fg.groups, fg.zones]);
 ok(fg.items[0].text === 'UNIFORM' && fg.items[0].n === 2 && fg.items[0].pts === 2, 'report: most common deduction first', fg.items);
 const rp = monthlyReport(feb, P('2027-01', [S('1', 1900)], [], '2027-03'), '2027-03-02'), rt = JSON.stringify(rp);
-ok(rp.map((i) => i.name).join() === 'Summary,Staff KPI Performance' && rp[1].rows.length === 8 && JSON.stringify(rp[1].rows[4].c.slice(5).map((x) => (x as { n: number }).n)) === '[1900,2850,150,105,9,10,10,134]', 'report: sheets and rows', rp.map((i) => i.rows.length));
+ok(rp.map((i) => i.name).join() === 'Summary,Staff KPI Performance' && rp[1].rows.length === 8 && JSON.stringify(rp[1].rows[4].c.slice(6).map((x) => (x as { n: number }).n)) === '[1900,2850,150,105,9,10,10,134]', 'report: sheets and rows', rp.map((i) => i.rows.length));
 ok(rt.includes('decreased from 96% in January to 93.1%') && !rt.includes('not finished'), 'report: compared with the month before');
 const jan = JSON.stringify(monthlyReport(P('2027-01', [S('1', 1900)], [], '2027-01'), null, '2027-01-02'));
 ok(jan.includes('average total score is 96%') && jan.includes('Previous month') && jan.includes('not finished: figures up to 2 Jan 2027') && jan.includes('No deductions were recorded.') && !/NaN|undefined|Infinity/.test(jan + rt), 'report: January has no month before, a running month says so');
 ok(!/NaN|undefined|Infinity/.test(JSON.stringify(monthlyReport(P('2027-01', []), null, '2027-02-02'))), 'report: a month without staff');
 const det = monthlyReport(feb, null, '2027-03-02', [2, 4])[1], cols = det.rows[4].c.length, first = det.rows.find((i) => JSON.stringify(i.c[1] || '').includes('"1"'))!;
-ok(det.rows.length === 9 && det.filterRow === 5 && det.merges!.join() === 'J4:N4,P4:S4' && cols === 20 && det.widths!.length === cols && det.rows[3].c.length === cols && first.c.length === cols, 'report: parts 2 and 4 item by item, part 3 as one column', [det.merges, cols]);
-ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(9, 15).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,10', 'report: points of every item, no reasons', first.c);
+ok(det.rows.length === 9 && det.filterRow === 5 && det.merges!.join() === 'K4:O4,Q4:T4' && cols === 21 && det.widths!.length === cols && det.rows[3].c.length === cols && first.c.length === cols, 'report: parts 2 and 4 item by item, part 3 as one column', [det.merges, cols]);
+ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(10, 16).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,10', 'report: points of every item, no reasons', first.c);
+ok(mean([99.6, 99.7]) === 99.7 && mean([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) === 0.4 && mean([]) === 0, 'average: an exact half rounds up');
+// Annual Report: 3 finished months, staff 2 joined in February, April is still running
+const yr = [P('2027-01', [{ ...S('1', 1900), branch_code: '101' }], [], '2027-04'), P('2027-02', [S('1', 2850), S('2', 950)], [M('1', 'UNIFORM', 2)], '2027-04'), P('2027-03', [{ ...S('1', 950), branch_code: '105' }, S('2', 1900)], [], '2027-04'), P('2027-04', [S('1', 9999)], [], '2027-04')];
+const an = annualReport(yr, '2027-04-05', [4]), at = JSON.stringify(an), yRow = an[1].rows[5].c.map((i) => (i as { n?: number; t?: string }).n ?? (i as { t: string }).t);
+ok(yRow.join() === '1,1,Staff 1,105,Sample,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
+ok(an[1].rows.length === 7 && at.includes('average of 3 finished months, January to March') && at.includes('February had the highest') === false && at.includes('Annual Staff Performance Evaluation Report') && at.includes('Staff of the Year from the top 10') && !/NaN|undefined|Infinity|Previous month/.test(at), 'annual: the running month does not count');
+const a1 = JSON.stringify(annualReport([P('2027-01', [S('1', 1900)], [], '2027-01')], '2027-01-02'));
+ok(a1.includes('2027, January 2027, not finished: figures up to 2 Jan 2027') && !/NaN|undefined/.test(a1 + JSON.stringify(annualReport([P('2027-01', [])], '2027-02-02'))), 'annual: in January the running month');
 const file = new TextDecoder().decode(buildXlsx(rp));
 ok(file.includes('_xlnm.Print_Titles') && file.includes('<rowBreaks') && !new TextDecoder().decode(buildXlsx([staffEvaluationSheet(feb, feb.staff[0])])).includes('Print_Titles'), 'report: print settings only where asked');
 console.log(bad ? `evaluation: ${bad} FAILED` : 'evaluation: ok');
