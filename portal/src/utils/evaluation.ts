@@ -15,7 +15,7 @@ export const EVAL_PARTS = [
   { n: 3, title: 'Operational Compliance & Risk Management', note: '', weight: 10 },
   { n: 4, title: 'Comply with Bank Policy, Procedures & Code of Ethics', note: '', weight: 10 },
 ];
-export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions (compliments are not counted) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number }
+export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions (compliments are not counted) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number; /** a year: the total of every month, the running one too: { '2027-01': 96 } */ byMonth?: Record<string, number> }
 
 const r1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 /** The average of numbers with one decimal, counted in tenths: an exact half always rounds up. */
@@ -58,13 +58,17 @@ export const yearPages = (pages: EvalPage[]) => { const done = pages.filter((p) 
 export function yearScores(pages: EvalPage[]): EvalScore[] {
   const m = new Map<string, EvalScore[]>();
   yearPages(pages).forEach((p) => p.staff.forEach((s) => { const l = m.get(s.id) || []; l.push(scoreOf(s, p, p.minus)); m.set(s.id, l); }));
+  const by = new Map<string, Record<string, number>>();
+  pages.forEach((p) => p.staff.forEach((s) => by.set(s.id, { ...by.get(s.id), [p.month]: scoreOf(s, p, p.minus).total })));
   const avg = (l: EvalScore[], f: (x: EvalScore) => number) => mean(l.map(f));
   return [...m.values()].map((l) => ({ staff: l[l.length - 1].staff, target: l.reduce((a, x) => a + x.target, 0), pts: l.reduce((a, x) => a + x.pts, 0), kpi: avg(l, (x) => x.kpi), parts: [0, 1, 2, 3].map((i) => avg(l, (x) => x.parts[i])) as EvalScore['parts'],
-    total: avg(l, (x) => x.total), count: l.reduce((a, x) => a + x.count, 0), off: [0, 1, 2, 3].map((i) => l.some((x) => x.off[i])), months: l.length })).sort(byTotal);
+    total: avg(l, (x) => x.total), count: l.reduce((a, x) => a + x.count, 0), off: [0, 1, 2, 3].map((i) => l.some((x) => x.off[i])), months: l.length, byMonth: by.get(l[0].staff.id) })).sort(byTotal);
 }
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const dayText = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7)) - 1]}`;
+/** January to December of a year: ['2027-01', 'Jan'] … */
+export const yearMonths = (y: string): Array<[string, string]> => MON.map((m, i) => [`${y}-${String(i + 1).padStart(2, '0')}`, m]);
 export const monthText = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** January 2027 to the running month, the newest first */
 export function evalMonths(today: string): string[] {

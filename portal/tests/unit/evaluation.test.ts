@@ -1,6 +1,7 @@
 // (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
 import { evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
 import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
+import { annualSheet } from '../../src/utils/evaluationExcel';
 import { annualReport, monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
 import { buildXlsx } from '../../src/utils/xlsx';
 
@@ -60,6 +61,10 @@ const yr = [P('2027-01', [{ ...S('1', 1900), branch_code: '101' }], [], '2027-04
 const an = annualReport(yr, '2027-04-05', [4]), at = JSON.stringify(an), yRow = an[1].rows[5].c.map((i) => (i as { n?: number; t?: string }).n ?? (i as { t: string }).t);
 ok(yRow.join() === '1,Staff 1,1,Sample,105,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
 ok(an[1].rows.length === 7 && at.includes('average of 3 finished months, January to March') && at.includes('February had the highest') === false && at.includes('Annual Staff Performance Evaluation Report') && at.includes('Staff of the Year from the top 10') && !/NaN|undefined|Infinity|Previous month/.test(at), 'annual: the running month does not count');
+const ys = yearScores([...yr].reverse());
+ok(JSON.stringify(ys.map((i) => [i.staff.id, i.byMonth, i.total])) === JSON.stringify([['1', { '2027-04': 394.4, '2027-03': 61, '2027-02': 129, '2027-01': 96 }, 95.3], ['2', { '2027-03': 96, '2027-02': 61 }, 78.5]]), 'annually: every month, the running month shows but is not in the average', ys.map((i) => [i.byMonth, i.total]));
+const as = annualSheet('2027', '', ys.map((i, k) => ({ ...i, rank: k + 1 }))), ar = as.rows[5].c.map((i) => (i as { n?: number; t?: string })?.n ?? (i as { t?: string })?.t ?? i);
+ok(as.widths!.length === 19 && as.rows[3].c.length === 19 && ar.slice(6).join() === '—,61,96,—,—,—,—,—,—,—,—,—,78.5', 'annually: Excel with 12 months and the average', ar);
 const a1 = JSON.stringify(annualReport([P('2027-01', [S('1', 1900)], [], '2027-01')], '2027-01-02'));
 ok(a1.includes('2027, January 2027, not finished: figures up to 2 Jan 2027') && !/NaN|undefined/.test(a1 + JSON.stringify(annualReport([P('2027-01', [])], '2027-02-02'))), 'annual: in January the running month');
 const file = new TextDecoder().decode(buildXlsx(rp));
