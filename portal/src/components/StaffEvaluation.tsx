@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileSpreadsheet, Minus, Plus } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
-import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
+import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
 import { downloadXlsx } from '../utils/xlsx';
 import { todayPP } from '../utils/time';
@@ -24,7 +24,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const today = todayPP(), months = useMemo(() => evalMonths(today), [today]);
   const [view, setView] = useState<'month' | 'year'>('month'), [month, setMonth] = useState(months[0]);
   const [pages, setPages] = useState<EvalPage[]>([]), [err, setErr] = useState(''), [loading, setLoading] = useState(true);
-  const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'check'>('');
+  const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'praise' | 'check'>('');
   const seq = useRef(0), want = useMemo(() => (view === 'month' ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [view, month, months]);
   const load = useCallback(async (fresh = false) => {
     const my = ++seq.current;
@@ -68,6 +68,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         {page && page.can && page.open && !one && (<>
           <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer"><Plus className="w-4 h-4" aria-hidden />Add deduction</button>
+          <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer ${panel === 'praise' ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`}><Plus className="w-4 h-4" aria-hidden />Add compliment</button>
           <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer ${panel === 'check' ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
         </>)}
         <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
@@ -76,11 +77,11 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
       {err && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{err} <button type="button" onClick={() => void load(true)} className="ml-1 font-semibold underline cursor-pointer">Try again</button></p>}
       {!ready && !err && <p className="px-4 pb-6 text-sm text-slate-500" aria-live="polite">Loading…</p>}
 
-      {page && !one && panel === 'add' && page.can && page.open && <AddDeduction key={page.month} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
+      {page && !one && (panel === 'add' || panel === 'praise') && page.can && page.open && <AddDeduction key={page.month + panel} praise={panel === 'praise'} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
       {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
       {ready && !one && (<>
         <p className={`px-4 pb-3 text-xs text-slate-500 ${panel && page ? 'pt-3' : ''}`}>{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
-          : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with the full 30 points in parts 2 to 4. A manager takes points off only when something happened.'}</p>
+          : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with 26 of the 30 points in parts 2 to 4. A manager takes points off when something happened and adds up to 4 points for compliments.'}</p>
         <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           <table className="w-full md:min-w-[900px] text-left">
             <thead><tr><th className={`${th} text-center`}>No.</th><th className={th}>Staff</th><th className={`${th} text-center`}>KPI achievement</th>
@@ -92,7 +93,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.rank}</td>
                   <td className={`${td} md:whitespace-nowrap`}>{s.staff.name}<div className="text-[11px] text-slate-500">{s.staff.branch}</div></td>
                   <td className={`${td} text-center tabular-nums`}>{num(s.kpi)}%</td>
-                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${i && v < 10 ? amber : ''}`}>{num(v)}</td>)}
+                  {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : ''}`}>{num(v)}</td>)}
                   <td className={`${td} text-center font-semibold tabular-nums`}>{num(s.total)}%</td>
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.count || '—'}</td>
                   {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={() => setWho(s.staff.id)} className={plain}>Open</button></td>}
@@ -123,16 +124,16 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!edit) return;
-    const { item, was } = edit, n = Number(pts), left = itemScore(item, mine) + Number(was?.pts || 0);
+    const { item, was } = edit, n = Number(pts), left = pointsLeft(item, id, page.minus) + Number(was?.pts || 0);
     if (!day || day.slice(0, 7) !== page.month || day > max) { setBad(`Choose a date in ${monthText(page.month)}, up to today.`); return; }
     if (item.weight > 0 && !(n >= 0.5 && n <= left && Number.isInteger(n * 2))) { setBad(`Enter 0.5 to ${num(left)} points, in steps of 0.5.`); return; }
-    if (why.trim().length < 5) { setBad('Write the reason, for example: no uniform during a branch visit.'); return; }
-    void send({ staff_id: id, item: item.code, day, pts: item.weight > 0 ? n : undefined, reason: why, id: was?.id }, `Saved for ${s.name}.`);
+    if (why.trim().length < 5) { setBad('Write the reason, for example: no uniform during a branch visit, or a merchant thanked them.'); return; }
+    void send({ staff_id: id, item: item.code, day, pts: item.weight > 0 ? n : undefined, reason: why, id: was?.id, add: item.add }, `Saved for ${s.name}.`);
   };
   const line = (item: EvalItem) => {
     const list = mine.filter((m) => m.item === item.code && !m.ended_at), off = list.reduce((a, m) => a + Number(m.pts), 0), now = itemScore(item, mine);
     const hint = leaveHint(item.code, leave), kpi = item.part === 1, on = edit?.item.code === item.code;
-    const canMinus = may && !kpi && item.code !== 'NO_MISTAKE' && (item.weight < 0 || now > 0);
+    const canMinus = may && !kpi && item.code !== 'NO_MISTAKE' && pointsLeft(item, id, page.minus) > 0;
     return (
       <React.Fragment key={item.code}>
         <tr className="border-t border-slate-100">
@@ -140,21 +141,21 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
             {kpi && <div className="text-xs text-slate-500">{num(s.pts)} of {num(page.target)} points: {num(score.kpi)}%</div>}
             {hint && <div className="text-xs text-slate-500">{hint}</div>}
             {list.map((m) => (
-              <div key={m.id} className="mt-1 text-xs text-slate-600">{dayText(m.day)}: {m.reason} (−{num(Number(m.pts))}, {m.by})
-                {may && <span className="whitespace-nowrap"> <button type="button" onClick={() => open(item, m)} className="ml-1.5 font-semibold text-[#1e5b88] hover:underline cursor-pointer">Change</button><button type="button" disabled={busy} onClick={() => void send({ id: m.id, remove: true }, 'Deduction removed.')} className="ml-2.5 font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></span>}
+              <div key={m.id} className="mt-1 text-xs text-slate-600">{dayText(m.day)}: {m.reason} ({item.add ? '+' : '−'}{num(Number(m.pts))}, {m.by})
+                {may && <span className="whitespace-nowrap"> <button type="button" onClick={() => open(item, m)} className="ml-1.5 font-semibold text-[#1e5b88] hover:underline cursor-pointer">Change</button><button type="button" disabled={busy} onClick={() => void send({ id: m.id, remove: true }, 'Removed.')} className="ml-2.5 font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></span>}
               </div>
             ))}
           </td>
           <td className={`${td} text-center tabular-nums`}>{signed(item.weight)}</td>
-          <td className={`${td} text-center tabular-nums ${off ? amber : 'text-slate-400'}`}>{off ? `−${num(off)}` : '—'}</td>
+          <td className={`${td} text-center tabular-nums ${!off ? 'text-slate-400' : item.add ? 'font-semibold text-[#1e5b88]' : amber}`}>{off ? `${item.add ? '+' : '−'}${num(off)}` : '—'}</td>
           <td className={`${td} text-center font-semibold tabular-nums`}>{kpi ? num(score.parts[0]) : item.weight < 0 ? <span className="font-normal text-slate-400">—</span> : num(now)}</td>
-          <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`Minus: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1e5b88] hover:bg-slate-50 cursor-pointer"><Minus className="w-3.5 h-3.5" aria-hidden />Minus</button>}</td>
+          <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`${item.add ? 'Add' : 'Minus'}: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1e5b88] hover:bg-slate-50 cursor-pointer">{item.add ? <><Plus className="w-3.5 h-3.5" aria-hidden />Add</> : <><Minus className="w-3.5 h-3.5" aria-hidden />Minus</>}</button>}</td>
         </tr>
         {on && (
           <tr className="bg-[#f3f8fb]"><td colSpan={5} className="px-3 py-3">
             <form noValidate onSubmit={save} className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-xs text-slate-600">Date<input type="date" min={`${page.month}-01`} max={max} value={day} onChange={(e) => { setDay(e.target.value); setBad(''); }} className={field} /></label>
-              {item.weight > 0 ? <label className="flex flex-col gap-1 text-xs text-slate-600">Points to minus<input autoFocus type="number" inputMode="decimal" min={0.5} max={item.weight} step={0.5} value={pts} onChange={(e) => { setPts(e.target.value); setBad(''); }} className={`${field} w-28 text-center tabular-nums`} /></label>
+              {item.weight > 0 ? <label className="flex flex-col gap-1 text-xs text-slate-600">{item.add ? 'Points to add' : 'Points to minus'}<input autoFocus type="number" inputMode="decimal" min={0.5} max={item.weight} step={0.5} value={pts} onChange={(e) => { setPts(e.target.value); setBad(''); }} className={`${field} w-28 text-center tabular-nums`} /></label>
                 : <div className="flex flex-col gap-1 text-xs text-slate-600">Points to minus<span className="py-2 text-center text-sm font-semibold text-slate-900">{num(-item.weight)}</span></div>}
               <label className="flex flex-col gap-1 text-xs text-slate-600 grow basis-64">Reason<input type="text" maxLength={300} value={why} onChange={(e) => { setWhy(e.target.value); setBad(''); }} className={field} /></label>
               <div className="flex gap-2">
@@ -177,7 +178,7 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
       {bad && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{bad}</p>}
       <div className="overflow-x-auto">
         <table className="w-full md:min-w-[640px] text-left">
-          <thead><tr><th className={th}>Definition</th><th className={`${th} text-center`}>Weight</th><th className={`${th} text-center`}>Minus</th><th className={`${th} text-center`}>Score</th><th className={`${th} w-28`}><span className="sr-only">Action</span></th></tr></thead>
+          <thead><tr><th className={th}>Definition</th><th className={`${th} text-center`}>Weight</th><th className={`${th} text-center whitespace-nowrap`}>Minus / Add</th><th className={`${th} text-center`}>Score</th><th className={`${th} w-28`}><span className="sr-only">Action</span></th></tr></thead>
           <tbody>
             {EVAL_PARTS.map((p) => (
               <React.Fragment key={p.n}>
@@ -192,7 +193,7 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
       </div>
       {!!ended.length && (
         <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500"><p className="font-semibold text-slate-600">Changed or removed (not counted)</p>
-          {ended.map((m) => <p key={m.id} className="mt-1">{dayText(m.day)}: {page.items.find((i) => i.code === m.item)?.text} −{num(Number(m.pts))}, {m.reason} ({m.by}). Ended by {m.ended_by}.</p>)}
+          {ended.map((m) => <p key={m.id} className="mt-1">{dayText(m.day)}: {page.items.find((i) => i.code === m.item)?.text} {page.items.find((i) => i.code === m.item)?.add ? '+' : '−'}{num(Number(m.pts))}, {m.reason} ({m.by}). Ended by {m.ended_by}.</p>)}
         </div>
       )}
     </section>

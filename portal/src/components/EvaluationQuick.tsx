@@ -12,10 +12,10 @@ const Alert = ({ text }: { text: string }) => (text ? <p role="alert" className=
 const halfStep = (n: number) => n >= 0.5 && Number.isInteger(n * 2);
 interface Shared { page: EvalPage; reload: () => Promise<void>; toast: (m: string) => void }
 
-/** (1 Jan 2027) One deduction for one or many staff. The list follows the filters of the page; who was ticked stays ticked. */
-export function AddDeduction({ page, staff, close, reload, toast }: Shared & { staff: EvalStaff[]; close: () => void }) {
+/** (1 Jan 2027) One deduction, or one compliment (praise), for one or many staff. The list follows the filters of the page; who was ticked stays ticked. */
+export function AddDeduction({ page, staff, praise, close, reload, toast }: Shared & { staff: EvalStaff[]; praise: boolean; close: () => void }) {
   const max = lastDay(page.month, todayPP());
-  const [code, setCode] = useState(''), [day, setDay] = useState(max), [pts, setPts] = useState(''), [why, setWhy] = useState(''), [find, setFind] = useState('');
+  const [code, setCode] = useState(praise ? 'COMPLIMENT' : ''), [day, setDay] = useState(max), [pts, setPts] = useState(''), [why, setWhy] = useState(''), [find, setFind] = useState('');
   const [picked, setPicked] = useState<string[]>([]), [bad, setBad] = useState(''), [busy, setBusy] = useState(false);
   const item = page.items.find((i) => i.code === code), n = Number(pts);
   const list = useMemo(() => { const q = find.trim().toLowerCase(); return staff.filter((s) => s.id !== page.me && (!q || `${s.name} ${s.id} ${s.branch}`.toLowerCase().includes(q))); }, [staff, find, page.me]);
@@ -28,26 +28,26 @@ export function AddDeduction({ page, staff, close, reload, toast }: Shared & { s
     if (!item) { setBad('Choose what happened.'); return; }
     if (!day || day.slice(0, 7) !== page.month || day > max) { setBad(`Choose a date in ${monthText(page.month)}, up to today.`); return; }
     if (item.weight > 0 && !(halfStep(n) && n <= item.weight)) { setBad(`Enter 0.5 to ${num(item.weight)} points, in steps of 0.5.`); return; }
-    if (why.trim().length < 5) { setBad('Write the reason, for example: monthly report sent two days late.'); return; }
+    if (why.trim().length < 5) { setBad(praise ? 'Write the reason, for example: a merchant thanked them for the fast repair.' : 'Write the reason, for example: monthly report sent two days late.'); return; }
     if (!picked.length) { setBad('Tick at least one staff member.'); return; }
-    if (blocked.length) { setBad(`Not enough points left for this item: ${blocked.map(name).join(', ')}. Untick them or take off fewer points.`); return; }
+    if (blocked.length) { setBad(`Not enough points left for this item: ${blocked.map(name).join(', ')}. Untick them or enter fewer points.`); return; }
     setBusy(true); setBad('');
     try {
-      await saveMinusMany({ staff_ids: picked, item: item.code, day, pts: item.weight > 0 ? n : undefined, reason: why });
-      toast(`Deduction saved for ${picked.length} staff.`); close(); await reload();
+      await saveMinusMany({ staff_ids: picked, item: item.code, day, pts: item.weight > 0 ? n : undefined, reason: why, add: item.add });
+      toast(`${praise ? 'Compliment' : 'Deduction'} saved for ${picked.length} staff.`); close(); await reload();
     } catch (x) { setBad(x instanceof Error ? x.message : String(x)); setBusy(false); }
   };
   return (
-    <form noValidate aria-label="Add deduction" onSubmit={save} onChange={() => setBad('')} className="border-y border-slate-200 bg-[#f3f8fb] px-4 py-4 flex flex-col gap-3">
+    <form noValidate aria-label={praise ? 'Add compliment' : 'Add deduction'} onSubmit={save} onChange={() => setBad('')} className="border-y border-slate-200 bg-[#f3f8fb] px-4 py-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className={`${label} grow basis-full lg:basis-80 min-w-0`}>Item
-          <select value={code} onChange={(e) => setCode(e.target.value)} className={`${field} w-full`}>
+          {praise ? <span className="py-2 text-sm font-semibold text-slate-900">{item?.text}</span> : <select value={code} onChange={(e) => setCode(e.target.value)} className={`${field} w-full`}>
             <option value="">Choose an item</option>
-            {EVAL_PARTS.slice(1).map((p) => <optgroup key={p.n} label={p.title}>{page.items.filter((i) => i.part === p.n && i.code !== 'NO_MISTAKE').map((i) => <option key={i.code} value={i.code}>{i.text}</option>)}</optgroup>)}
-          </select></label>
+            {EVAL_PARTS.slice(1).map((p) => <optgroup key={p.n} label={p.title}>{page.items.filter((i) => i.part === p.n && i.code !== 'NO_MISTAKE' && !i.add).map((i) => <option key={i.code} value={i.code}>{i.text}</option>)}</optgroup>)}
+          </select>}</label>
         <label className={label}>Date<input type="date" min={`${page.month}-01`} max={max} value={day} onChange={(e) => setDay(e.target.value)} className={field} /></label>
         {item && item.weight < 0 ? <div className={label}>Points to minus<span className="w-28 py-2 text-center text-sm font-semibold text-slate-900">{num(-item.weight)}</span></div>
-          : <label className={label}>Points to minus<input type="number" inputMode="decimal" min={0.5} max={item?.weight} step={0.5} value={pts} onChange={(e) => setPts(e.target.value)} className={`${field} w-28 text-center tabular-nums`} /></label>}
+          : <label className={label}>{praise ? 'Points to add' : 'Points to minus'}<input type="number" inputMode="decimal" min={0.5} max={item?.weight} step={0.5} value={pts} onChange={(e) => setPts(e.target.value)} className={`${field} w-28 text-center tabular-nums`} /></label>}
       </div>
       <label className={label}>Reason<input type="text" maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} className={field} /></label>
       <fieldset className="rounded-lg border border-slate-200 bg-white">
