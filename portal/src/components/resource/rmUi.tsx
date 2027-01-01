@@ -18,11 +18,11 @@ export const th = 'px-3 py-2.5 whitespace-nowrap';
 export const td = 'px-3 py-2.5 text-sm whitespace-nowrap';
 
 /** One colour for each thing a person can be doing; the same on every tab. */
-export const TONE = { branch: '#2f7fb5', booth: '#c98a1b', standby: '#b5657f', pos_mobile: '#4fb0c6', other_duty: '#a3866a', market: '#1f9a7c', leave: '#8276c9', late: '#7e8ea0' } as const;
-const SOFT = { branch: 'bg-[#e8f2f9] text-[#23618b]', booth: 'bg-[#fbf2e0] text-[#8a5c0c]', standby: 'bg-[#f8eaef] text-[#8f3f5b]', pos_mobile: 'bg-[#e4f4f8] text-[#1f6f84]', other_duty: 'bg-[#f3ede6] text-[#6d5438]', market: 'bg-[#e5f5f0] text-[#14705a]', leave: 'bg-[#efedf9] text-[#5a4fa3]', late: 'bg-slate-100 text-slate-600' } as const;
+export const TONE = { branch: '#2f7fb5', booth: '#c98a1b', standby: '#b5657f', pos_mobile: '#4fb0c6', other_duty: '#a3866a', market: '#1f9a7c', leave: '#9b2c2c', sick: '#8276c9', late: '#7e8ea0' } as const;
+const SOFT = { branch: 'bg-[#e8f2f9] text-[#23618b]', booth: 'bg-[#fbf2e0] text-[#8a5c0c]', standby: 'bg-[#f8eaef] text-[#8f3f5b]', pos_mobile: 'bg-[#e4f4f8] text-[#1f6f84]', other_duty: 'bg-[#f3ede6] text-[#6d5438]', market: 'bg-[#e5f5f0] text-[#14705a]', leave: 'bg-[#f9eaea] text-[#8f2626]', sick: 'bg-[#efedf9] text-[#5a4fa3]', late: 'bg-slate-100 text-slate-600' } as const;
 export type Tone = keyof typeof TONE;
 /** The tag of a leave type: the colour of its line in the Leave graph (blue, purple, amber, grey). */
-const KIND_TONE: Record<LeaveKind, Tone> = { ANNUAL: 'branch', SICK: 'leave', LATE: 'booth', EARLY: 'late' };
+const KIND_TONE: Record<LeaveKind, Tone> = { ANNUAL: 'branch', SICK: 'sick', LATE: 'booth', EARLY: 'late' };
 export const kindTone = (k: LeaveKind): Tone => KIND_TONE[k];
 export const Tag: React.FC<{ tone: Tone; children: React.ReactNode }> = ({ tone, children }) => (
   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${SOFT[tone]}`}>{children}</span>
