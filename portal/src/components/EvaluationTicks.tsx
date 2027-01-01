@@ -77,7 +77,7 @@ export function EvaluationTicks({ page, staff, head, start, end, reload, toast }
                       <td key={i.code} className={`${td} text-center ${first(i, n)}`}>
                         <button type="button" role="checkbox" aria-checked={typeof v === 'number' ? 'mixed' : v} aria-label={`${s.name}: ${i.text}`} title={why || undefined} disabled={!may || self || busy || auto(s.id, i.code)} onClick={() => click(s.id, i)}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-lg enabled:cursor-pointer enabled:hover:bg-slate-100 disabled:opacity-60">
-                          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border text-[11px] font-semibold tabular-nums ${look} ${changed ? 'ring-2 ring-[#1d5c55]/25 ring-offset-1' : ''}`}>{typeof v === 'number' ? num(v) : v && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}</span></button>
+                          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border text-[11px] font-semibold tabular-nums ${look} ${changed ? 'ring-2 ring-[#1d5c55]/25 ring-offset-1' : ''}`}>{auto(s.id, i.code) ? 0 : typeof v === 'number' ? num(v) : v && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}</span></button>
                       </td>
                     );
                   })}
@@ -89,7 +89,7 @@ export function EvaluationTicks({ page, staff, head, start, end, reload, toast }
           </tbody>
         </table>
       </div>
-      <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{may ? 'Ticked means full points. Remove a tick to take the points off. Tick Positive compliments to add 4 points, and tick a mistake only when it happened. Working hours (one late day) and Leave policy (more than 1.5 days of Annual and Sick Leave) lose their points by themselves.' : page.can ? `${monthText(page.month)} is closed and can only be viewed.` : 'Only an Admin or Management Level can evaluate.'}</p>
+      <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">{may ? 'Ticked means full points. Remove a tick to take the points off. Tick Positive compliments to add 4 points, and tick a mistake only when it happened. Working hours (one late day) and Leave policy (more than 1.5 days of Annual and Sick Leave) show 0 by themselves.' : page.can ? `${monthText(page.month)} is closed and can only be viewed.` : 'Only an Admin or Management Level can evaluate.'}</p>
       {(!!changes.length || bad) && home && createPortal(
         <div className="select-bar"><div role="region" aria-label="Changes not saved" className="pointer-events-auto rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_8px_28px_rgba(15,42,61,0.18)]">
           {bad && <p role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{bad}</p>}

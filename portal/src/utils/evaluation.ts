@@ -16,7 +16,7 @@ export const EVAL_PARTS = [
   { n: 3, title: 'Operational Compliance & Risk Management', note: '', weight: 10 },
   { n: 4, title: 'Comply with Bank Policy, Procedures & Code of Ethics', note: '', weight: 10 },
 ];
-export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions (compliments are not counted) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number; /** a year: the total of every month, the running one too: { '2027-01': 96 } */ byMonth?: Record<string, number> }
+export interface EvalScore { staff: EvalStaff; /** KPI points to reach and reached (a year: added up over the months) */ target: number; pts: number; /** % of the target */ kpi: number; parts: [number, number, number, number]; total: number; /** deductions by a manager (not compliments, not what the leave records set to 0) */ count: number; /** parts with a deduction */ off: boolean[]; months?: number; /** a year: the total of every month, the running one too: { '2027-01': 96 } */ byMonth?: Record<string, number> }
 
 const r1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 /** The average of numbers with one decimal, counted in tenths: an exact half always rounds up. */
@@ -50,7 +50,7 @@ export function scoreOf(staff: EvalStaff, page: Pick<EvalPage, 'items' | 'target
   const kpi = page.target > 0 ? r1((staff.pts / page.target) * 100) : 0;
   const parts: EvalScore['parts'] = [r1((kpi * 7) / 10), part(2), part(3), part(4)];
   const down = own.filter((m) => !page.items.find((i) => i.code === m.item)?.add);
-  return { staff, target: page.target, pts: Number(staff.pts), kpi, parts, off: [1, 2, 3, 4].map((n) => down.some((m) => page.items.find((i) => i.code === m.item)?.part === n)), total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: down.length };
+  return { staff, target: page.target, pts: Number(staff.pts), kpi, parts, off: [1, 2, 3, 4].map((n) => down.some((m) => page.items.find((i) => i.code === m.item)?.part === n)), total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: down.filter((m) => !m.auto).length };
 }
 const byTotal = (a: EvalScore, b: EvalScore) => b.total - a.total || b.kpi - a.kpi || a.staff.name.localeCompare(b.staff.name);
 /** The points that can still be taken off (or added, for compliments) this month; a mistake line has no limit. */

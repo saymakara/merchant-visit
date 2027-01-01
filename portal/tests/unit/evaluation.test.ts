@@ -30,7 +30,7 @@ ok(yearScores([P('2027-01', [S('1', 1900)], [], '2027-01')])[0].total === 96, 'J
 ok(evalMonths('2027-03-09').join() === '2027-03,2027-02,2027-01' && evalMonths('2028-01-01').length === 13, 'months');
 ok(leaveHint('HOURS', [{ staff_id: '1', kind: 'LATE', from: '2027-01-11', to: '2027-01-11' }]) === 'Leave records: late 11 Jan' && leaveHint('UNIFORM', []) === '', 'leave records');
 const au = T(1900, [{ ...M('1', 'HOURS', 2), auto: true }, { ...M('1', 'LEAVE', 4), auto: true }]);
-ok(au.parts[3] === 4 && au.total === 90 && au.count === 2, 'late, and more than 1.5 days of leave: 6 points less', au);
+ok(au.parts[3] === 4 && au.total === 90 && au.count === 0, 'late, and more than 1.5 days of leave: 6 points less, not counted as deductions', au);
 const x = staffEvaluationSheet(P('2027-01', [S('1', 2850)], [M('1', 'MISTAKE', 5)]), S('1', 2850)), txt = JSON.stringify(x.rows);
 ok(x.rows.length === 4 + 14 + 1 && txt.includes('"150%"') && txt.includes('"105%"') && txt.includes('"126%"') && x.merges!.includes('A6:A10'), 'Excel in the layout of the sheet', x.rows);
 ok(T(0, [M('1', 'COMPLIMENT', 3), M('1', 'COMPLIMENT', 3)]).parts[1] === 10 && T(0, [M('1', 'COMPLIMENT', 2)]).count === 0 && T(0, [M('1', 'COMPLIMENT', 2)]).off.join() === 'false,false,false,false', 'compliments: up to 4, not a deduction');

@@ -191,7 +191,7 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
     void send({ staff_id: id, item: item.code, day, pts: item.weight > 0 ? n : undefined, reason: why, id: was?.id, add: item.add }, `Saved for ${s.name}.`);
   };
   const line = (item: EvalItem) => {
-    const list = mine.filter((m) => m.item === item.code && !m.ended_at), off = list.reduce((a, m) => a + Number(m.pts), 0), now = itemScore(item, mine);
+    const list = mine.filter((m) => m.item === item.code && !m.ended_at), auto = list.some((m) => m.auto), off = list.filter((m) => !m.auto).reduce((a, m) => a + Number(m.pts), 0), now = itemScore(item, mine);
     const hint = leaveHint(item.code, leave), kpi = item.part === 1, on = edit?.item.code === item.code;
     const canMinus = may && !kpi && item.code !== 'NO_MISTAKE' && pointsLeft(item, id, page.minus) > 0;
     return (
@@ -202,7 +202,8 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
           </td>
           <td className={`${td} text-center tabular-nums`}>{signed(item.weight)}</td>
           <td className={`${td} text-center tabular-nums ${off ? '' : 'text-slate-300'}`}>{off ? <button type="button" aria-haspopup="dialog" aria-label={`Details: ${item.text}`} title="Show date and reason" onClick={() => setSee(item.code)} className={`rounded-md md:px-2 md:py-1 font-semibold underline decoration-dotted underline-offset-4 hover:bg-slate-100 cursor-pointer ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(off)}</button> : '—'}</td>
-          <td className={`${td} text-center font-semibold tabular-nums`}>{kpi ? num(score.parts[0]) : item.weight < 0 ? <span className="font-normal text-slate-400">—</span> : num(now)}</td>
+          <td className={`${td} text-center font-semibold tabular-nums`}>{kpi ? num(score.parts[0]) : item.weight < 0 ? <span className="font-normal text-slate-400">—</span>
+            : auto ? <button type="button" aria-haspopup="dialog" aria-label={`Reason: ${item.text}`} title="Show the reason" onClick={() => setSee(item.code)} className="rounded-md md:px-2 md:py-1 font-semibold underline decoration-dotted underline-offset-4 hover:bg-slate-100 cursor-pointer">0</button> : num(now)}</td>
           <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`${item.add ? 'Add' : 'Minus'}: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-semibold text-[#1e5b88] hover:bg-[#eaf3f9] cursor-pointer">{item.add ? <><Plus className="w-3.5 h-3.5" aria-hidden />Add</> : <><Minus className="w-3.5 h-3.5" aria-hidden />Minus</>}</button>}</td>
         </tr>
         {on && (
@@ -283,7 +284,7 @@ function Records({ item, list, may, close, change, remove }: { item: EvalItem; l
       <ul className="overflow-y-auto px-5 pb-3">
         {list.map((m) => (
           <li key={m.id} className="border-t border-slate-100 py-3">
-            <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span><span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span></div>
+            <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span>{!m.auto && <span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span>}</div>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"><span className="grow">{dayText(m.day)}, {m.by}</span>
               {may && !m.auto && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
           </li>
