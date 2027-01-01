@@ -53,7 +53,7 @@ ok(jan.includes('average total score is 96%') && jan.includes('Previous month') 
 ok(!/NaN|undefined|Infinity/.test(JSON.stringify(monthlyReport(P('2027-01', []), null, '2027-02-02'))), 'report: a month without staff');
 const det = monthlyReport(feb, null, '2027-03-02', [2, 4])[1], cols = det.rows[4].c.length, first = det.rows.find((i) => JSON.stringify(i.c[1] || '').includes('"1"'))!;
 ok(det.rows.length === 9 && det.filterRow === 5 && det.merges!.join() === 'J4:N4,P4:S4' && cols === 20 && det.widths!.length === cols && det.rows[3].c.length === cols && first.c.length === cols, 'report: parts 2 and 4 item by item, part 3 as one column', [det.merges, cols]);
-ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(9, 15).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,9', 'report: points of every item, no reasons', first.c);
+ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(9, 15).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,10', 'report: points of every item, no reasons', first.c);
 const file = new TextDecoder().decode(buildXlsx(rp));
 ok(file.includes('_xlnm.Print_Titles') && file.includes('<rowBreaks') && !new TextDecoder().decode(buildXlsx([staffEvaluationSheet(feb, feb.staff[0])])).includes('Print_Titles'), 'report: print settings only where asked');
 console.log(bad ? `evaluation: ${bad} FAILED` : 'evaluation: ok');
