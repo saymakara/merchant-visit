@@ -912,7 +912,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           branchName: canonicalBranchName,
           ...pts,
           qualityPct,
-          hasActivity: pts.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0,
         };
       });
 
@@ -964,8 +963,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }>();
 
     enrichedStaff.forEach((s) => {
-      // (3 Dec 2026) field staff with no task yet are listed in the staff table but leave the branch figures as before
-      if (!s.hasActivity && !s.isManagement && !s.isHoSupport && !s.isTeamLead) return;
+      // (2 Jan 2027) every KPI staff member counts for the branch, also with no task yet: the target must not grow with the submissions
       const key = (s.branchId && s.branchId !== 'UNASSIGNED') ? s.branchId : (s.branchName || 'UNASSIGNED');
       let b = map.get(key);
       if (!b) {
@@ -1017,9 +1015,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return baseBranches
       .map((b) => {
         // Branch target auto-multiplies by active field officers only (Management is exempt from field KPIs)
-        const targetStaffCount = Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount);
-        const dynamicBranchTarget = targetStaffCount * activeTargets.staff;
-        const targetPct = dynamicBranchTarget > 0 ? Math.min(999, Math.round((b.totalPoints / dynamicBranchTarget) * 1000) / 10) : 100;
+        const dynamicBranchTarget = b.kpiStaffCount * activeTargets.staff;   // only Management in the branch: no target
+        const targetPct = dynamicBranchTarget > 0 ? Math.min(999, Math.round((b.totalPoints / dynamicBranchTarget) * 1000) / 10) : 0;
 
         // Pacing target based on elapsed work days (e.g. Day 1: 25 pts = 100% Meet Target)
         const pacingBranchTarget = Math.max(1, Math.round(dynamicBranchTarget * periodPacing.pacingRatio));
@@ -1536,7 +1533,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const qualityPct = submitted > 0 ? Math.max(0, Math.round(((submitted - issues) / submitted) * 100)) : 100;
     const branchesOnTarget = filteredBranches.filter((b) => (b.pacingPct ?? b.targetPct) >= 100).length;
     const staffOnTarget = kpiStaffOnly.filter((s) => (s.pacingPct ?? s.targetPct) >= 100).length;
-    const totalBranchTargetPoints = filteredBranches.reduce((acc, b) => acc + (b.effectiveTarget || (Math.max(1, b.staffCount) * activeTargets.staff)), 0);
+    const totalBranchTargetPoints = filteredBranches.reduce((acc, b) => acc + b.effectiveTarget, 0);
     const targetAchievementPct = totalBranchTargetPoints > 0
       ? Math.min(999, Math.round((pts.totalPoints / totalBranchTargetPoints) * 100))
       : (activeBranchCount > 0 ? Math.round(filteredBranches.reduce((acc, b) => acc + b.targetPct, 0) / activeBranchCount) : 0);
@@ -2134,10 +2131,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
     // Monthly target points for current branch/filter scope
     const monthlyStaffTarget = data?.targets?.staffMonthlyTarget ?? activeTargets.staff;
-    const targetPoints = filteredBranches.reduce((acc, b) => {
-      const n = Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount);
-      return acc + n * monthlyStaffTarget;
-    }, 0);
+    // (2 Jan 2027) every KPI staff member, with or without a task yet, as in Staff Evaluation: no Management, no Special Shift (except in its own view)
+    const q = deferredQuery.trim().toLowerCase();
+    const counts = (m: { isManagement: boolean; isSpecialShift?: boolean }) => !m.isManagement && (regionView === 'SS' || !m.isSpecialShift);
+    const targetPoints = monthlyStaffTarget * enrichedStaff.filter((s) => counts(s)
+      && (!branchFilter || s.branchId === branchFilter) && matchBranchQuery(q, s.branchId, s.branchName)).length;
 
     // Month-specific actual points from monthlyStaff (falling back to all-time cache if narrowed period excludes targetYm)
     const primaryRows = (data?.monthlyStaff || []).filter((ms) => ms.month === targetYm);
@@ -2146,11 +2144,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       ? ((allTimeKpi || getCachedKpiSummary(null, null))?.monthlyStaff || []).filter((ms) => ms.month === targetYm)
       : primaryRows;
 
-    const q = deferredQuery.trim().toLowerCase();
     const branchAcc = new Map<string, { branchId: string; branchName: string; raw: KpiRawCounts }>();
     for (const ms of monthRows) {
       const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
-      if (!dir) continue;
+      if (!dir || (dir.isSpecialShift && regionView !== 'SS')) continue;
       const canonBranch = dir.branchId || ms.branchId || 'UNASSIGNED';
       const canonName = branchNameMap.get(canonBranch) || ms.branchName || canonBranch;
       if (branchFilter && canonBranch !== branchFilter) continue;
@@ -2204,7 +2201,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     data?.targets?.workDaysInMonth,
     data?.targets?.staffMonthlyTarget,
     activeTargets.staff,
-    filteredBranches,
+    enrichedStaff,
+    regionView,
     period,
     deferredQuery,
     ppDirectoryScope,
@@ -2310,7 +2308,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       weekendHolidayTasks = round2(weekendHolidayTasks);
 
       // Branch target dynamically follows Individual Target multiplied by number of staff in branch
-      const staffCount = Math.max(1, b.staffCount);
+      const staffCount = b.kpiStaffCount > 0 ? b.kpiStaffCount : Math.max(1, b.staffCount);   // Management has no KPI target
       const staffMul = staffCount;
       const bDailyTarget = staffDailyTarget * staffMul;
       const bMonthlyTarget = staffMonthlyTarget * staffMul;
@@ -2326,7 +2324,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       return {
         branchId: b.branchId,
         branchName: b.branchName,
-        staffCount: b.staffCount,
+        staffCount,
         days,
         monthTotalTasks: monthTotal,
         allDaysTotal,
