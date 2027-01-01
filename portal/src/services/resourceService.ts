@@ -78,6 +78,8 @@ export const deleteLeaveRequest = (r: LeaveRequest) => call<LeaveRequestPage>('l
 /** (SQL 95) The optional photo, read only when it is opened. */
 export const fetchLeavePhoto = async (id: number): Promise<string> => `data:image/jpeg;base64,${(await call<{ photo: string }>('lr_photo', { id })).photo}`;
 export const saveLeaveApprover = (approver_id: string, items: ApproverItem[]) => call<LeaveRequestPage>('lr_approver_save', { approver_id, items });
+/** (SQL 126) Several approvers at once: added to what they already have. */
+export const addLeaveApprovers = (add: Array<ApproverItem & { approver_id: string }>) => call<LeaveRequestPage>('lr_approver_save', { add });
 export const saveLeaveTelegram = (on: boolean) => call<LeaveRequestPage>('lr_telegram_save', { on });
 export const savePerson = (x: { staff_id: string; name?: string; branch_id?: string; active?: boolean }) => call<{ staff_id: string }>('rm_person_save', x);
 export const saveLimits = (l: { busy: number; free: number; min_staff: number }) => call<RmLimits>('rm_limits_save', l);
