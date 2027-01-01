@@ -90,9 +90,9 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         ) : (<>
           {year ? <select aria-label="Year" value={month.slice(0, 4)} onChange={(e) => setMonth(months.find((m) => m.slice(0, 4) === e.target.value)!)} className={field}>{[...new Set(months.map((m) => m.slice(0, 4)))].map((y) => <option key={y}>{y}</option>)}</select>
             : <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className={field}>{months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}</select>}
-          <div role="group" aria-label="View" className="inline-flex rounded-lg bg-slate-100 p-0.5">
-            {([['month', 'Monthly'], ['tick', 'Evaluate'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setPanel(''); }} className={`rounded-md px-3.5 py-1.5 text-sm cursor-pointer ${view === id ? 'bg-white font-semibold text-[#0F5078] shadow-sm' : 'text-slate-600'}`}>{label}</button>
+          <div role="group" aria-label="View" className="flex flex-wrap gap-2">
+            {([['tick', 'Evaluate'], ['month', 'Monthly'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setPanel(''); }} className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${view === id ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>{label}</button>
             ))}
           </div>
         </>)}
