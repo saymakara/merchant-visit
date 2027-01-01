@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, FileSpreadsheet, Minus, Plus } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ChevronRight, FileSpreadsheet, Minus, Plus, X } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
 import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
@@ -120,6 +121,7 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
   const s = page.staff.find((x) => x.id === id)!, mine = page.minus.filter((m) => m.staff_id === id), score = scoreOf(s, page, page.minus);
   const leave = page.leave.filter((l) => l.staff_id === id), own = !!page.me && page.me === id, may = page.can && page.open && !own;
   const ended = mine.filter((m) => m.ended_at), max = lastDay(page.month, todayPP());
+  const [see, setSee] = useState('');   // the item whose records are open in the small window, or 'ended'
   const [edit, setEdit] = useState<{ item: EvalItem; was?: EvalMinus } | null>(null), [day, setDay] = useState(''), [pts, setPts] = useState(''), [why, setWhy] = useState(''), [bad, setBad] = useState(''), [busy, setBusy] = useState(false);
   const open = (item: EvalItem, was?: EvalMinus) => { setEdit({ item, was }); setDay(was?.day || max); setPts(was ? String(was.pts) : ''); setWhy(was?.reason || ''); setBad(''); };
   const send = async (p: Parameters<typeof saveMinus>[0], said: string) => {
@@ -144,21 +146,16 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
         <tr className="border-t border-slate-100">
           <td className={`${td} md:!px-4`}>{item.text}
             {kpi && <div className="text-xs text-slate-500">{num(s.pts)} of {num(page.target)} points: {num(score.kpi)}%</div>}
-            {hint && <div className="text-xs text-slate-500">{hint}</div>}
-            {list.map((m) => (
-              <div key={m.id} className="mt-1 text-xs text-slate-600">{dayText(m.day)}: {m.reason} ({item.add ? '+' : '−'}{num(Number(m.pts))}, {m.by})
-                {may && <span className="whitespace-nowrap"> <button type="button" onClick={() => open(item, m)} className="ml-1.5 font-semibold text-[#1e5b88] hover:underline cursor-pointer">Change</button><button type="button" disabled={busy} onClick={() => void send({ id: m.id, remove: true }, 'Removed.')} className="ml-2.5 font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></span>}
-              </div>
-            ))}
           </td>
           <td className={`${td} text-center tabular-nums`}>{signed(item.weight)}</td>
-          <td className={`${td} text-center tabular-nums ${!off ? 'text-slate-300' : item.add ? 'font-semibold text-[#1e5b88]' : amber}`}>{off ? `${item.add ? '+' : '−'}${num(off)}` : '—'}</td>
+          <td className={`${td} text-center tabular-nums ${off ? '' : 'text-slate-300'}`}>{off ? <button type="button" aria-haspopup="dialog" aria-label={`Details: ${item.text}`} title="Show date and reason" onClick={() => setSee(item.code)} className={`rounded-md md:px-2 md:py-1 font-semibold underline decoration-dotted underline-offset-4 hover:bg-slate-100 cursor-pointer ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(off)}</button> : '—'}</td>
           <td className={`${td} text-center font-semibold tabular-nums`}>{kpi ? num(score.parts[0]) : item.weight < 0 ? <span className="font-normal text-slate-400">—</span> : num(now)}</td>
           <td className={`${td} text-center`}>{canMinus && !on && <button type="button" aria-label={`${item.add ? 'Add' : 'Minus'}: ${item.text}`} onClick={() => open(item)} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-semibold text-[#1e5b88] hover:bg-[#eaf3f9] cursor-pointer">{item.add ? <><Plus className="w-3.5 h-3.5" aria-hidden />Add</> : <><Minus className="w-3.5 h-3.5" aria-hidden />Minus</>}</button>}</td>
         </tr>
         {on && (
           <tr className="bg-[#f3f8fb]"><td colSpan={5} className="px-3 py-3">
             <form noValidate onSubmit={save} className="flex flex-wrap items-end gap-3">
+              {hint && <p className="basis-full text-xs text-slate-600">{hint}</p>}
               <label className="flex flex-col gap-1 text-xs text-slate-600">Date<input type="date" min={`${page.month}-01`} max={max} value={day} onChange={(e) => { setDay(e.target.value); setBad(''); }} className={field} /></label>
               {item.weight > 0 ? <label className="flex flex-col gap-1 text-xs text-slate-600">{item.add ? 'Points to add' : 'Points to minus'}<input autoFocus type="number" inputMode="decimal" min={0.5} max={item.weight} step={0.5} value={pts} onChange={(e) => { setPts(e.target.value); setBad(''); }} className={`${field} w-28 text-center tabular-nums`} /></label>
                 : <div className="flex flex-col gap-1 text-xs text-slate-600">Points to minus<span className="py-2 text-center text-sm font-semibold text-slate-900">{num(-item.weight)}</span></div>}
@@ -173,8 +170,11 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
       </React.Fragment>
     );
   };
+  const about = page.items.find((i) => i.code === see), records = mine.filter((m) => m.item === see && !m.ended_at);
   return (
     <section aria-label={`Evaluation of ${s.name}`}>
+      {about && !!records.length && <Records item={about} list={records} may={may} close={() => setSee('')}
+        change={(m) => { setSee(''); open(about, m); }} remove={(m) => { setSee(''); void send({ id: m.id, remove: true }, 'Removed.'); }} />}
       <div className="px-4 pb-4 flex items-end gap-4">
         <div><h3 className="text-base font-semibold text-[#002F4A]">{s.name}</h3><p className="text-xs text-slate-500">{s.branch}, {monthText(page.month)}{s.zone_lead ? `. Zone-Lead: ${s.zone_lead}` : ''}</p></div>
         <div className="ml-auto text-right"><div className="text-2xl font-semibold tabular-nums text-[#0F5078]">{num(score.total)}%</div><div className="text-xs text-slate-500">Total score</div></div>
@@ -197,10 +197,36 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
         </table>
       </div>
       {!!ended.length && (
-        <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500"><p className="font-semibold text-slate-600">Changed or removed (not counted)</p>
-          {ended.map((m) => <p key={m.id} className="mt-1">{dayText(m.day)}: {page.items.find((i) => i.code === m.item)?.text} {page.items.find((i) => i.code === m.item)?.add ? '+' : '−'}{num(Number(m.pts))}, {m.reason} ({m.by}). Ended by {m.ended_by}.</p>)}
+        <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500"><button type="button" aria-expanded={see === 'ended'} onClick={() => setSee(see === 'ended' ? '' : 'ended')} className="font-semibold text-slate-600 hover:underline cursor-pointer">Changed or removed ({ended.length})</button>
+          {see === 'ended' && ended.map((m) => <p key={m.id} className="mt-1">{dayText(m.day)}: {page.items.find((i) => i.code === m.item)?.text} {page.items.find((i) => i.code === m.item)?.add ? '+' : '−'}{num(Number(m.pts))}, {m.reason} ({m.by}). Ended by {m.ended_by}.</p>)}
         </div>
       )}
     </section>
   );
+}
+
+/** The records behind the points of one item: date, reason, manager. */
+function Records({ item, list, may, close, change, remove }: { item: EvalItem; list: EvalMinus[]; may: boolean; close: () => void; change: (m: EvalMinus) => void; remove: (m: EvalMinus) => void }) {
+  const shut = useRef(close); shut.current = close;
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null, onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') shut.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); back?.focus?.({ preventScroll: true }); };
+  }, []);
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-labelledby="eval-records" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-900/40 p-4">
+      <div className="modal-glide flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-xl">
+        <div className="flex items-start gap-3 px-5 pt-4 pb-3"><h2 id="eval-records" className="grow text-sm font-semibold leading-snug text-[#002F4A]">{item.text}</h2>
+          <button type="button" autoFocus aria-label="Close" onClick={close} className="-mr-1.5 -mt-0.5 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"><X className="h-4 w-4" aria-hidden /></button></div>
+        <ul className="overflow-y-auto px-5 pb-3">
+          {list.map((m) => (
+            <li key={m.id} className="border-t border-slate-100 py-3">
+              <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span><span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span></div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"><span className="grow">{dayText(m.day)}, {m.by}</span>
+                {may && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>, document.body);
 }
