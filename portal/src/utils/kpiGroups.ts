@@ -46,13 +46,19 @@ const catRank = (r: { code: string; category: string }): number => {
   return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
 };
 
-/** (1 Jan 2027) General Back Office tasks (stored as "Other") shown as "System Request"; the rest of them show "Staff Data". */
-const SYSTEM_TASKS = new Set(['MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT', 'MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT']);
-export const isSystemTask = (r: { code: string; category: string }): boolean => r.category === 'Other' && SYSTEM_TASKS.has(r.code);
+/** (1 Jan 2027) Back Office tasks stored as "Other" with a name of their own in the matrix; the rest of them show "Staff Data". */
+const GENERAL_LABEL: Record<string, string> = {
+  MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT: 'Booth',
+  MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT: 'System Request',
+};
+/** The name shown for a Back Office task: its product, else Booth, System Request or Staff Data. */
+export const backOfficeLabel = (r: { code: string; category: string }): string =>
+  r.category === 'Other' ? GENERAL_LABEL[r.code] || 'Staff Data' : r.category;
 
-/** (1 Jan 2027) Back Office tasks are listed by their product: POS Terminal, Sound Box, KHQR, Credit Card, then System Request and the general ones. */
+/** (1 Jan 2027) Back Office tasks are listed by that name. */
+const BACK_OFFICE_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth', 'System Request', 'Staff Data'];
 const productRank = (r: { code: string; category: string }): number =>
-  /^MV_HO_/.test(r.code) ? CATEGORY_ORDER.indexOf(r.category) - (isSystemTask(r) ? 0.5 : 0) : 0;
+  /^MV_HO_/.test(r.code) ? BACK_OFFICE_ORDER.indexOf(backOfficeLabel(r)) : 0;
 
 /** A task added by hand has no fixed place: its name decides, else "Others". */
 const guess = (name: string): string =>
