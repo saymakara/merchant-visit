@@ -1,5 +1,5 @@
 // (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
-import { applyTicks, tickState, evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
+import { applyTicks, tickState, evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
 import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
 import { annualSheet } from '../../src/utils/evaluationExcel';
 import { annualReport, monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
@@ -34,8 +34,6 @@ ok(x.rows.length === 4 + 14 + 1 && txt.includes('"150%"') && txt.includes('"105%
 ok(T(0, [M('1', 'COMPLIMENT', 3), M('1', 'COMPLIMENT', 3)]).parts[1] === 10 && T(0, [M('1', 'COMPLIMENT', 2)]).count === 0 && T(0, [M('1', 'COMPLIMENT', 2)]).off.join() === 'false,false,false,false', 'compliments: up to 4, not a deduction');
 const lv = (id: number, staff_id: string, kind: string, from: string, checked = false) => ({ id, staff_id, kind, from, to: from, checked });
 const q: EvalPage = { ...P('2027-04', [S('1', 0), S('2', 0)]), me: '2', leave: [lv(1, '1', 'LATE', '2027-04-09'), lv(2, '1', 'EARLY', '2027-04-02'), lv(3, '1', 'LATE', '2027-04-03', true), lv(4, '1', 'ANNUAL', '2027-04-04'), lv(5, '2', 'LATE', '2027-04-05'), lv(6, '9', 'LATE', '2027-04-06')] };
-ok(toCheck(q).map((l) => l.id).join() === '2,1', 'To Check: late and early only, not checked, not the own, oldest first', toCheck(q));
-ok(!toCheck({ ...q, can: false }).length && !toCheck({ ...q, open: false }).length, 'To Check: empty for a viewer and for a closed month');
 ok(pointsLeft(q.items[12], '1', [M('1', 'UNIFORM', 1.5)]) === 0.5 && pointsLeft(q.items[8], '1', [M('1', 'MISTAKE', 5)]) === Infinity && pointsLeft(q.items[2], '1', []) === 4 && pointsLeft(q.items[2], '1', [M('1', 'COMPLIMENT', 3)]) === 1, 'points left');
 ok(lastDay('2027-01', '2027-02-03') === '2027-01-31' && lastDay('2027-02', '2027-02-03') === '2027-02-03', 'last day');
 ok(T(2175.5).kpi === 114.5 && T(2175.5).parts[0] === 80.2, '114.5% x 70 = 80.15 rounds up to 80.2', T(2175.5));

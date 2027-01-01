@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronRight, FileSpreadsheet, FileText, Minus, Plus, X } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
-import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, toCheck, yearMonths, yearScores, type EvalItem, type EvalMinus, type EvalPage, type EvalScore } from '../utils/evaluation';
+import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, pointsLeft, scoreOf, yearMonths, yearScores, type EvalItem, type EvalMinus, type EvalPage, type EvalScore } from '../utils/evaluation';
 import { annualSheet, evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
 import { annualReport, monthlyReport } from '../utils/evaluationReport';
 import { downloadXlsx } from '../utils/xlsx';
@@ -10,15 +10,14 @@ import { branchCode } from '../utils/resourcePlan';
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
-import { AddDeduction, ToCheck } from './EvaluationQuick';
 import { EvaluationTicks } from './EvaluationTicks';
 
 const th = 'px-3 py-2.5 !text-xs font-semibold align-middle !normal-case !tracking-normal !whitespace-normal leading-snug';
 const td = 'px-3 py-2.5 text-sm align-middle';
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1e5b88]/30 focus:border-[#1e5b88]';
 const plain = 'text-sm font-semibold text-[#1e5b88] hover:underline cursor-pointer';
-const quiet = 'inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer';
-const press = (on: boolean) => `${quiet} ${on ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
+/** the green button of the portal (Refresh and others) */
+const action = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] disabled:opacity-50 disabled:cursor-default';
 const signed = (n: number) => (n < 0 ? `−${num(-n)}` : num(n));
 /** Staff of the Year: how many people are listed */
 const BEST = 10;
@@ -35,7 +34,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const today = todayPP(), months = useMemo(() => evalMonths(today), [today]);
   const [view, setView] = useState<'month' | 'tick' | 'year' | 'best'>('month'), year = view === 'year' || view === 'best', [month, setMonth] = useState(months[0]);
   const [pages, setPages] = useState<EvalPage[]>([]), [err, setErr] = useState(''), [loading, setLoading] = useState(true);
-  const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'praise' | 'check'>('');
+  const [who, setWho] = useState('');
   const seq = useRef(0), want = useMemo(() => (!year ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [year, month, months]);
   const load = useCallback(async (fresh = false) => {
     const my = ++seq.current;
@@ -56,7 +55,6 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const byName = useMemo(() => rows.map((r) => r.staff).sort((a, b) => a.name.localeCompare(b.name)), [rows]);
   const pg = usePager(rows.length, [view, month, zoneLead, branch, staff]);
   const one = page && page.staff.find((s) => s.id === who), finished = pages.filter((p) => p.month < p.now).length;
-  const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
     ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
   const [making, setMaking] = useState(false), [choose, setChoose] = useState(false);
@@ -92,26 +90,19 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
             : <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className={field}>{months.map((m) => <option key={m} value={m}>{monthText(m)}</option>)}</select>}
           <div role="group" aria-label="View" className="flex flex-wrap gap-2">
             {([['tick', 'Evaluate'], ['month', 'Monthly'], ['year', 'Annually'], ['best', 'Staff of the Year']] as const).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setPanel(''); }} className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${view === id ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>{label}</button>
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${view === id ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>{label}</button>
             ))}
           </div>
         </>)}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
-          {ready && !one && <button type="button" onClick={() => setChoose(true)} disabled={!all.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Report</button>}
+          <button type="button" onClick={download} disabled={!ready || !rows.length} className={action}><FileSpreadsheet className="w-3.5 h-3.5" aria-hidden />Export Excel</button>
+          {ready && !one && <button type="button" onClick={() => setChoose(true)} disabled={!all.length} title="All staff, for management and HR" className={action}><FileText className="w-3.5 h-3.5" aria-hidden />Report</button>}
           {choose && <ReportChoice month={month} start={year ? 'year' : 'month'} busy={making} close={() => setChoose(false)} go={(d, y) => void report(d, y)} />}
-          {page && page.can && page.open && !one && view === 'month' && (<>
-            <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
-            <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
-            <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer">Add deduction</button>
-          </>)}
         </div>
       </div>
       {err && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{err} <button type="button" onClick={() => void load(true)} className="ml-1 font-semibold underline cursor-pointer">Try again</button></p>}
       {!ready && !err && <p className="px-4 pb-6 text-sm text-slate-500" aria-live="polite">Loading…</p>}
 
-      {page && !one && (panel === 'add' || panel === 'praise') && page.can && page.open && <AddDeduction key={page.month + panel} praise={panel === 'praise'} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
-      {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
       {page && !one && view === 'tick' && (<>
         <EvaluationTicks key={page.month} page={page} staff={byName} start={pg.start} end={pg.drawEnd} reload={() => load(true)} toast={toast} />
         <Pager pg={pg} label="staff" />
