@@ -1,7 +1,7 @@
 import React, { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh, type SortState } from '../utils/sort';
-import { compareKpiRules, kpiSubCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
+import { compareKpiRules, kpiSubCategory, matrixCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -25,6 +25,10 @@ import {
   UserCheck,
   Pencil,
   Search,
+  Handshake,
+  PhoneCall,
+  Tent,
+  Crown,
 } from 'lucide-react';
 import {
   KpiPointRule,
@@ -34,7 +38,6 @@ import {
   deleteKpiRuleOnServer,
   saveKpiTargetsOnServer,
   syncKpiFromMerchantVisitApp,
-  isTeamLeadTaskCode,
   type KpiSyncResult,
 } from '../services/kpiService';
 import { Branch } from '../types';
@@ -65,7 +68,18 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
 
 /** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
 const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
-const ruleLabel = (r: { code: string; category: string }) => (isHoTaskCode(r.code) ? 'Back Office' : isTeamLeadTaskCode(r.code) ? 'Zone-Lead' : r.category);
+const ruleLabel = matrixCategory;
+/** (1 Jan 2027) Styles of the categories that are names of the matrix only. */
+const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> = {
+  ...CAT_COLORS,
+  'Back Office': CAT_COLORS.Other,
+  'Zone-Lead': TEAM_LEAD_STYLE,
+  'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
+  'Remote Call': { badge: 'bg-[#4a7ba6]/10 text-[#3d6a91] border-[#4a7ba6]/20', Icon: PhoneCall },
+  Booth: { badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20', Icon: Tent },
+  Standby: { badge: 'bg-[#7a6a9b]/10 text-[#6a5b8a] border-[#7a6a9b]/20', Icon: Crown },
+};
+const MATRIX_TABS = ['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Remote Call', 'Booth', 'Standby', 'Zone-Lead', 'Back Office'] as const;
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
 const mvCodeOf = (activity: string): string =>
@@ -203,9 +217,9 @@ const KpiRuleRow = memo(function KpiRuleRow({
   }, [group]);
 
   const isBackOffice = isHoTaskCode(rule.code);
-  const catStyle = isTeamLeadTaskCode(rule.code) ? TEAM_LEAD_STYLE : isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
-  const CatIcon = catStyle.Icon;
   const catLabel = ruleLabel(rule);
+  const catStyle = MATRIX_STYLES[catLabel] || CAT_COLORS.Other;
+  const CatIcon = catStyle.Icon;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
   // emptied, or the standard name typed again: back to the standard sub-category
   const nextGroup = groupDraft.trim().replace(/\s+/g, ' ') || standardSubCategory(rule);
@@ -376,7 +390,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   onTargetsSaved,
   toast,
 }: KpiRulesAdminSectionProps) {
-  const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'LEAD' | 'SUPPORT'>('ALL');
+  const [catFilter, setCatFilter] = useState<(typeof MATRIX_TABS)[number]>('ALL');
   const [find, setFind] = useState('');                                 // (1 Jan 2027) Search task
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
@@ -461,17 +475,11 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       rules
         .filter((r) => {
           if (!findWords.length) return true;
-          const text = [ruleLabel(r), kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.code].join(' ').toLowerCase();
+          const text = [ruleLabel(r), kpiSubCategory(r), r.itemId || '', r.subCategory, shortRuleDescription(r), r.description, r.code].join(' ').toLowerCase();
           return findWords.every((w) => text.includes(w));
         })
         .filter((r) =>
-          catFilter === 'ALL'
-            ? true
-            : catFilter === 'SUPPORT'
-            ? isHoTaskCode(r.code) || (r.category === 'Other' && !isTeamLeadTaskCode(r.code))
-            : catFilter === 'LEAD'
-            ? isTeamLeadTaskCode(r.code)
-            : r.category === catFilter
+          catFilter === 'ALL' || ruleLabel(r) === catFilter || (catFilter === 'Back Office' && ruleLabel(r) === 'Other')
         )
         .sort(compareKpiRules),
     [rules, catFilter, findWords]
@@ -1054,9 +1062,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap`} role="tablist" aria-label="KPI category filter">
-              {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'LEAD', 'SUPPORT'] as const).map((c) => {
+              {MATRIX_TABS.map((c) => {
                 const active = catFilter === c;
-                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? 'HO Support' : c === 'LEAD' ? 'Zone-Lead' : c;
+                const label = c === 'ALL' ? 'All categories' : c;
                 return (
                   <button
                     key={c}

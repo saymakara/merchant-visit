@@ -234,7 +234,7 @@ export const STATIC_SUBCATEGORY_DEFS: ReadonlyArray<{
   { code: 'POS_BATTERY', category: 'POS Terminal', defaultLabel: 'POS Battery Replacement', unit: 'batteries', getCount: (r) => r.posBattery || 0 },
   { code: 'POS_MAINT', category: 'POS Terminal', defaultLabel: 'POS Operational Support', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_MAINT']) || Number(r.posMaint) || 0 },
   { code: 'POS_OP_INSPECT', category: 'POS Terminal', defaultLabel: 'POS Terminal Inspection', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_INSPECT']) || 0 },
-  { code: 'POS_OP_TRAIN', category: 'POS Terminal', defaultLabel: 'Refreshment Training', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_TRAIN']) || 0 },
+  { code: 'POS_OP_TRAIN', category: 'POS Terminal', defaultLabel: 'POS Refreshment Training', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_TRAIN']) || 0 },
   { code: 'POS_OP_PAPER', category: 'POS Terminal', defaultLabel: 'Request Paper Roll', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_PAPER']) || 0 },
   { code: 'POS_OP_ADD_MAT', category: 'POS Terminal', defaultLabel: 'Request Add Material', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_ADD_MAT']) || 0 },
   { code: 'POS_OP_RET_MAT', category: 'POS Terminal', defaultLabel: 'Request Return Materials', unit: 'visits', getCount: (r) => Number(r.extra?.['POS_OP_RET_MAT']) || 0 },

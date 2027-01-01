@@ -424,7 +424,7 @@ const Kpi: React.FC<{ icon: React.ElementType; label: string; value: number | un
 const VISIT_ORDER = ['Activity Type', 'Tag', 'Booth Owner', 'Booth Owner Other', 'Booth Tag', 'Booth Name', 'Booth Date', 'Booth Hours', 'Booth Duration', 'Distance From Branch',
   'VIP Location', 'VIP Location Other', 'VIP Hours', 'Standby Type',   // (18 Nov 2026) Booth Event / Standby VIP Merchant answers
   'Merchant Name', 'MID or Acc Number', 'Call Result', 'Number of QR', 'Failed Attempts', 'KHQR Record', 'Phone Number', 'Business Type', 'Location', 'Khan', 'Latitude', 'Longitude', 'Address', 'Product Types', 'Remarks'];
-const VISIT_ACTIVITIES = ['Account Opening', 'QR Merchant Onboarding', 'Declined – Cash Only (No QR)', 'KHQR Issue', 'Mobile Phone Support', "Other Bank's Promo",
+const VISIT_ACTIVITIES = ['Account Opening', 'QR Merchant Onboarding', 'Referral Loan', 'Declined – Cash Only (No QR)', 'KHQR Issue', 'Mobile Phone Support', "Other Bank's Promo",
   'KHQR in Good Condition', 'Key Merchant Visit', 'PaySound / Alert Telegram', 'On-site ATM Location', 'Bring Document to Merchant',
   'Market Coverage', 'Giant QR Installation', 'Review Giant QR', 'Gasoline KHQR Logo', 'Payway Inspection', 'Return & Terminate QR', 'QR Refreshment', 'Add Dual CCY', 'QR API Inspection', 'KYC', 'KHQR Follow-up Call', 'Booth Event', 'Standby VIP Merchant', 'Delivery Merchant Credit Card'];   // (4 Dec 2026) + Delivery Merchant Credit Card (MV 4.13, Credit Card tab)   // (20 Nov 2026) + Return & Terminate QR (an app activity since 3.98)
 const CALL_RESULTS = ['Success', 'Not Success'];   // (31 Dec 2026) KHQR Follow-up Call: only Success earns points
