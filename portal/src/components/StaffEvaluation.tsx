@@ -50,7 +50,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const facts: Array<[string, string]> = [['Staff', String(rows.length)], ['Average total', `${num(rows.reduce((a, s) => a + s.total, 0) / (rows.length || 1))}%`],
     ['Total of 100% or more', String(rows.filter((s) => s.total >= 100).length)], ['Staff with deductions', String(rows.filter((s) => s.count).length)]];
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState(false), [choose, setChoose] = useState(false);
   const title = view === 'month' ? monthText(month) : `Staff of the Year ${month.slice(0, 4)}`;
 
   const download = () => {
@@ -60,13 +60,13 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   };
 
   /** For management and HR: all staff of the month, compared with the month before (January 2027 has none). */
-  const report = async () => {
+  const report = async (detail: number[]) => {
     if (!page) return;
     setMaking(true); setErr('');
     try {
       const before = months[months.indexOf(page.month) + 1], prev = before ? await fetchEvaluation(before) : null;
       const name = `Monthly_Evaluation_Report_${page.month}.xlsx`;
-      downloadXlsx(name, monthlyReport(page, prev, todayPP())); toast('Report downloaded: ' + name);
+      downloadXlsx(name, monthlyReport(page, prev, todayPP(), detail)); toast('Report downloaded: ' + name); setChoose(false);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setMaking(false); }
   };
 
@@ -85,7 +85,8 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         </>)}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
-          {page && !one && <button type="button" onClick={() => void report()} disabled={making || !page.staff.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />{making ? 'Preparing…' : 'Monthly Report'}</button>}
+          {page && !one && <button type="button" onClick={() => setChoose(true)} disabled={!page.staff.length} title="All staff, for management and HR" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileText className="w-4 h-4" aria-hidden />Monthly Report</button>}
+          {page && choose && <ReportChoice month={page.month} busy={making} close={() => setChoose(false)} go={(d) => void report(d)} />}
           {page && page.can && page.open && !one && (<>
             <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={press(panel === 'check')}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
             <button type="button" aria-expanded={panel === 'praise'} onClick={() => setPanel(panel === 'praise' ? '' : 'praise')} className={press(panel === 'praise')}>Add compliment</button>
@@ -220,7 +221,8 @@ function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; rel
 }
 
 /** The records behind the points of one item: date, reason, manager. */
-function Records({ item, list, may, close, change, remove }: { item: EvalItem; list: EvalMinus[]; may: boolean; close: () => void; change: (m: EvalMinus) => void; remove: (m: EvalMinus) => void }) {
+/** A small window over the page: Escape, the X or a click outside closes it. */
+function SmallWindow({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
   const shut = useRef(close); shut.current = close;
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null, onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') shut.current(); };
@@ -230,17 +232,43 @@ function Records({ item, list, may, close, change, remove }: { item: EvalItem; l
   return createPortal(
     <div role="dialog" aria-modal="true" aria-labelledby="eval-records" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-900/40 p-4">
       <div className="modal-glide flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-xl">
-        <div className="flex items-start gap-3 px-5 pt-4 pb-3"><h2 id="eval-records" className="grow text-sm font-semibold leading-snug text-[#002F4A]">{item.text}</h2>
+        <div className="flex items-start gap-3 px-5 pt-4 pb-3"><h2 id="eval-records" className="grow text-sm font-semibold leading-snug text-[#002F4A]">{title}</h2>
           <button type="button" autoFocus aria-label="Close" onClick={close} className="-mr-1.5 -mt-0.5 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"><X className="h-4 w-4" aria-hidden /></button></div>
-        <ul className="overflow-y-auto px-5 pb-3">
-          {list.map((m) => (
-            <li key={m.id} className="border-t border-slate-100 py-3">
-              <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span><span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span></div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"><span className="grow">{dayText(m.day)}, {m.by}</span>
-                {may && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
-            </li>
-          ))}
-        </ul>
+        {children}
       </div>
     </div>, document.body);
+}
+/** What was taken off or added for one item. */
+function Records({ item, list, may, close, change, remove }: { item: EvalItem; list: EvalMinus[]; may: boolean; close: () => void; change: (m: EvalMinus) => void; remove: (m: EvalMinus) => void }) {
+  return (
+    <SmallWindow title={item.text} close={close}>
+      <ul className="overflow-y-auto px-5 pb-3">
+        {list.map((m) => (
+          <li key={m.id} className="border-t border-slate-100 py-3">
+            <div className="flex items-start gap-3 text-sm text-slate-800"><span className="grow break-words">{m.reason}</span><span className={`font-semibold tabular-nums ${item.add ? 'text-[#1e5b88]' : 'text-amber-700'}`}>{item.add ? '+' : '−'}{num(Number(m.pts))}</span></div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"><span className="grow">{dayText(m.day)}, {m.by}</span>
+              {may && <><button type="button" onClick={() => change(m)} className={plain}>Change</button><button type="button" onClick={() => remove(m)} className="text-sm font-semibold text-slate-600 hover:underline cursor-pointer">Remove</button></>}</div>
+          </li>
+        ))}
+      </ul>
+    </SmallWindow>
+  );
+}
+/** Monthly Report: the parts of the 30 points to show item by item. */
+function ReportChoice({ month, busy, close, go }: { month: string; busy: boolean; close: () => void; go: (detail: number[]) => void }) {
+  const [on, setOn] = useState<number[]>([]);
+  return (
+    <SmallWindow title={`Monthly Report, ${monthText(month)}`} close={close}>
+      <fieldset className="px-5 pb-1"><legend className="pb-2 text-sm text-slate-600">Show full detail in the staff list for:</legend>
+        {EVAL_PARTS.slice(1).map((p) => (
+          <label key={p.n} className="flex items-center gap-3 border-t border-slate-100 py-3 text-sm text-slate-800 cursor-pointer">
+            <input type="checkbox" checked={on.includes(p.n)} onChange={() => setOn((l) => (l.includes(p.n) ? l.filter((n) => n !== p.n) : [...l, p.n]))} className="h-4 w-4 shrink-0 accent-[#1e5b88]" />
+            <span className="grow">{p.title}</span><span className="tabular-nums text-slate-500">{p.weight}</span></label>
+        ))}
+      </fieldset>
+      <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5">
+        <button type="button" onClick={() => setOn(on.length === 3 ? [] : [2, 3, 4])} className={plain}>{on.length === 3 ? 'Clear all' : 'Select all'}</button>
+        <button type="button" disabled={busy} onClick={() => go(on)} className="rounded-lg bg-[#1e5b88] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17496e] disabled:opacity-50 cursor-pointer">{busy ? 'Preparing…' : 'Download'}</button></div>
+    </SmallWindow>
+  );
 }

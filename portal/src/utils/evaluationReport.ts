@@ -1,8 +1,9 @@
-import type { XCell, XRow, XSheet } from './xlsx';
-import { EVAL_PARTS, dayText, lastDay, monthScores, monthText, num, type EvalPage, type EvalScore } from './evaluation';
+import { colName, type XCell, type XRow, type XSheet } from './xlsx';
+import { EVAL_PARTS, dayText, itemScore, lastDay, monthScores, monthText, num, type EvalPage, type EvalScore } from './evaluation';
 
 /** (1 Jan 2027) Staff Evaluation › Monthly Report: for management and HR, to print on A4. All staff, whatever the filters of the page say.
- *  Two sheets: Summary (2 pages) · Staff KPI Performance. `prev` is the month before; January 2027 has none. */
+ *  Two sheets: Summary (2 pages) · Staff KPI Performance.
+ *  `detail`: the parts (2 to 4) shown item by item in the staff list, with the date, points, reason and manager of every record. `prev` is the month before; January 2027 has none. */
 const SUPPORT = 60, W = 9, NONE = 'No Zone-Lead';
 const mean = (l: number[]) => (l.length ? Math.round((l.reduce((a, x) => a + x, 0) / l.length) * 10) / 10 : 0);
 const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -26,7 +27,7 @@ export function reportFigures(page: EvalPage) {
   };
 }
 
-export function monthlyReport(page: EvalPage, prev: EvalPage | null, today: string): XSheet[] {
+export function monthlyReport(page: EvalPage, prev: EvalPage | null, today: string, detail: number[] = []): XSheet[] {
   const f = reportFigures(page), p = prev && reportFigures(prev), title = monthText(page.month), short = (m: string) => monthText(m).split(' ')[0];
   const full = f.groups[0].n, low = f.groups[3].n, n = f.list.length, zones = f.zones.filter((z) => z.name !== NONE), best = zones[0], last = zones[zones.length - 1], top = f.items[0];
   const open = page.month === page.now, when = open ? `${title}, not finished: figures up to ${dateText(lastDay(page.month, today))}` : title;
@@ -98,13 +99,28 @@ export function monthlyReport(page: EvalPage, prev: EvalPage | null, today: stri
   sign(8, ['Name and position:', '', '', 'Name and position:', '', '', '', 'Name and position:']); sign(8, ['Date:', '', '', 'Date:', '', '', '', 'Date:']);
 
   const long = (...x: Array<[string, number]>) => (x.some(([a, w]) => a.length > w) ? 31 : 17);
-  const staff: XRow[] = f.list.map(({ staff: s, kpi: pct, parts, total }, i) => ({ h: long([s.name, 26], [s.branch, 26], [s.zone_lead || '', 22]),
-    c: [v(i + 1), t(s.id, 26), t(s.name), t(s.branch), t(s.zone_lead?.trim() || '—'), v(page.target, 37), v(Number(s.pts), 38), v(pct, 28), ...parts.map((x) => v(x, 30)), v(total, 29)] }));
+  // the staff list: a part is one column, or its items and then its points
+  const parts = EVAL_PARTS.map((x) => ({ ...x, items: detail.includes(x.n) ? page.items.filter((i) => i.part === x.n) : [] })), wide = parts.some((x) => x.items.length), item = new Map(page.items.map((i) => [i.code, i]));
+  const why = (id: string) => f.records.filter((m) => m.staff_id === id && detail.includes(item.get(m.item)?.part || 0)).map((m) => `${dayText(m.day)}, ${item.get(m.item)!.add ? '+' : '-'}${num(Number(m.pts))}: ${m.reason} (${m.by})`);
+  const info = [c('Rank'), c('Staff ID'), l('Staff Name'), l('Branch'), l('Zone-Lead'), c('Month Target'), c('Actual Performance'), c('Percentage')];
+  const cells = parts.flatMap((x): XCell[] => (x.items.length ? [...x.items.map((i) => c(`${i.text} (${i.weight})`)), c(`Points (${x.weight})`)] : [c(`${x.title} (${x.weight})`)]));
+  const widths = [7, 10, 26, 26, 22, 11, 13, 13, ...parts.flatMap((x, k) => (x.items.length ? [...x.items.map(() => 17), 10] : [[16, 18, 18, 22][k]])), 10, ...(wide ? [60] : [])];
+  const heads: XRow[] = [{ s: 24, h: wide ? 92 : 48, c: [...info, ...cells, c('Total'), ...(wide ? [l('Deductions and compliments')] : [])] }], listMerges: string[] = [];
+  if (wide) {   // one row above, with the name of every part shown in detail
+    const over: XCell[] = info.map(() => t(' ', 25));
+    parts.forEach((x) => { const from = over.length; over.push(c(x.items.length ? `${x.title} (${x.weight})` : ' '), ...x.items.map(() => t(' ', 25))); if (x.items.length) listMerges.push(`${colName(from)}4:${colName(over.length - 1)}4`); });
+    heads.unshift({ s: 24, h: 20, c: [...over, t(' ', 25), t(' ', 25)] });
+  }
+  const headRow = 3 + heads.length;
+  const staff: XRow[] = f.list.map(({ staff: s, kpi: pct, parts: got, total }, i) => {
+    const own = page.minus.filter((m) => m.staff_id === s.id), notes = wide ? why(s.id) : [];
+    return { h: Math.max(long([s.name, 26], [s.branch, 26], [s.zone_lead || '', 22]), notes.reduce((a, x) => a + Math.ceil(x.length / 64), 0) * 15 + 2),
+      c: [v(i + 1), t(s.id, 26), t(s.name), t(s.branch), t(s.zone_lead?.trim() || '—'), v(page.target, 37), v(Number(s.pts), 38), v(pct, 28), ...parts.flatMap((x, k): XCell[] => [...x.items.map((it) => v(itemScore(it, own), 30)), v(got[k], x.items.length ? 39 : 30)]), v(total, 29), ...(wide ? [t(notes.join('\n'))] : [])] };
+  });
 
   return [
     { name: 'Summary', rows, merges, widths: [7, 25, 20, 11, 11, 7, 25, 20, 11], print: { portrait: true, scale: 64, breaks: [page1], footer: 'Confidential' } },
-    { name: 'Staff KPI Performance', widths: [7, 10, 26, 26, 22, 11, 13, 13, 16, 18, 18, 22, 10], freeze: 4, filter: true, filterRow: 4, fit: true, print: { titles: 4, footer: 'Confidential' },
-      rows: [{ s: 1, c: ['Staff Performance Evaluation Report'] }, { s: 8, c: [`All staff, ranked by total score, ${when}`] }, { c: [] },
-        { s: 24, h: 48, c: [c('Rank'), c('Staff ID'), l('Staff Name'), l('Branch'), l('Zone-Lead'), c('Month Target'), c('Actual Performance'), c('Percentage'), ...EVAL_PARTS.map((x) => c(`${x.title} (${x.weight})`)), c('Total')] }, ...staff] },
+    { name: 'Staff KPI Performance', widths, freeze: headRow, filter: true, filterRow: headRow, fit: true, merges: listMerges, print: { titles: [4, headRow], a3: wide, footer: 'Confidential' },
+      rows: [{ s: 1, c: ['Staff Performance Evaluation Report'] }, { s: 8, c: [`All staff, ranked by total score, ${when}`] }, { c: [] }, ...heads, ...staff] },
   ];
 }

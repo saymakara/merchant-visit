@@ -5,18 +5,18 @@
  * · 17 section centred · 18 table centred · 19 total label centred · 20 table number centred.
  * (1 Jan 2027) For a report to print: 21 big title · 22 section heading, underlined · 23 table text, wrapped · 24 header, wrapped
  * · 25 header centred, wrapped · 26 number centred · 27 the same, bold · 28 % with one decimal · 29 the same, bold · 30 one decimal
- * · 31 change · 32 change in points · 33 text, wrapped, no border · 34 bold, no border · 35 muted bold, right · 36 a line to sign on · 37 1,900 · 38 1,900.5. */
+ * · 31 change · 32 change in points · 33 text, wrapped, no border · 34 bold, no border · 35 muted bold, right · 36 a line to sign on · 37 1,900 · 38 1,900.5 · 39 one decimal, bold. */
 export type XCell = string | number | null | undefined | { n: number; s?: number } | { t: string; s?: number };
 export interface XRow { s?: number; w?: number; /** row height */ h?: number; c: XCell[] }
-/** A4. scale: % · breaks: a new page after these rows · titles: the row repeated on every page */
-export interface XPrint { portrait?: boolean; scale?: number; breaks?: number[]; titles?: number; footer?: string }
+/** A4. scale: % · breaks: a new page after these rows · titles: the first and last row repeated on every page · a3: paper size */
+export interface XPrint { portrait?: boolean; scale?: number; breaks?: number[]; titles?: [number, number]; a3?: boolean; footer?: string }
 export interface XSheet { name: string; rows: XRow[]; widths?: number[]; freeze?: number; filterRow?: number; filter?: boolean; merges?: string[]; fit?: boolean; print?: XPrint }
 
 const esc = (v: unknown) => String(v == null ? '' : v)
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colNum = (s: string) => { let n = 0; for (let i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return n - 1; };
-const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+export const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
 const L = 'vertical="center"', W = 'horizontal="left" vertical="center" wrapText="1" indent="1"', C = 'horizontal="center" vertical="center" wrapText="1"';
 const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -34,7 +34,7 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<border><left style="thin"><color rgb="FFD5DCE3"/></left><right style="thin"><color rgb="FFD5DCE3"/></right><top style="thin"><color rgb="FF7F8C99"/></top><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border>' +
   '<border><left/><right/><top/><bottom style="medium"><color rgb="FF0B3D5C"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8A96A0"/></bottom><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="39">' +
+  '<cellXfs count="40">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
   '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
@@ -57,7 +57,7 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
   '<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' +
   [[0, 6, 0, 0, L], [0, 5, 0, 3, L], [0, 0, 0, 1, W], [0, 2, 2, 1, W], [0, 2, 2, 1, C], [1, 0, 0, 1, C], [1, 3, 0, 1, C], [170, 0, 0, 1, C], [170, 3, 0, 1, C], [171, 0, 0, 1, C],
-    [172, 0, 0, 1, C], [173, 0, 0, 1, C], [0, 0, 0, 0, 'vertical="center" wrapText="1"'], [0, 3, 0, 0, L], [0, 7, 0, 0, 'horizontal="right" vertical="center"'], [0, 0, 0, 4, L], [3, 0, 0, 1, C], [174, 0, 0, 1, C]]
+    [172, 0, 0, 1, C], [173, 0, 0, 1, C], [0, 0, 0, 0, 'vertical="center" wrapText="1"'], [0, 3, 0, 0, L], [0, 7, 0, 0, 'horizontal="right" vertical="center"'], [0, 0, 0, 4, L], [3, 0, 0, 1, C], [174, 0, 0, 1, C], [171, 3, 0, 1, C]]
     .map(([nf, font, fill, border, al]) => `<xf numFmtId="${nf}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al}/></xf>`).join('') +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
@@ -110,7 +110,7 @@ function sheetXml(sh: XSheet): { xml: string; filterRef: string } {
   const pr = sh.print;
   if (pr) {
     out.push('<printOptions horizontalCentered="1"/><pageMargins left="0.45" right="0.45" top="0.5" bottom="0.7" header="0.3" footer="0.3"/>' +
-      `<pageSetup paperSize="9" orientation="${pr.portrait ? 'portrait' : 'landscape'}"${pr.scale ? ` scale="${pr.scale}"` : ''}${sh.fit ? ' fitToWidth="1" fitToHeight="0"' : ''}/>` +
+      `<pageSetup paperSize="${pr.a3 ? 8 : 9}" orientation="${pr.portrait ? 'portrait' : 'landscape'}"${pr.scale ? ` scale="${pr.scale}"` : ''}${sh.fit ? ' fitToWidth="1" fitToHeight="0"' : ''}/>` +
       `<headerFooter><oddFooter>&amp;L${esc(pr.footer || '')}&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>`);
     if (pr.breaks?.length) out.push(`<rowBreaks count="${pr.breaks.length}" manualBreakCount="${pr.breaks.length}">${pr.breaks.map((b) => `<brk id="${b}" max="16383" man="1"/>`).join('')}</rowBreaks>`);
   } else out.push('<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' + (sh.fit ? '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : ''));
@@ -134,7 +134,7 @@ function parts(sheets: XSheet[]): Array<{ name: string; text: string }> {
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
   const named = (i: number) => `'${esc(names[i].replace(/'/g, "''"))}'!`;
   const defined = built.map((b, i) => (b.filterRef ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${named(i)}${b.filterRef}</definedName>` : '') +
-    (sheets[i].print?.titles ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${named(i)}$${sheets[i].print!.titles}:$${sheets[i].print!.titles}</definedName>` : '')).join('');
+    (sheets[i].print?.titles ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${named(i)}$${sheets[i].print!.titles![0]}:$${sheets[i].print!.titles![1]}</definedName>` : '')).join('');
   p.push({ name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
     names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
