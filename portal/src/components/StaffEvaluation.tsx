@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileSpreadsheet, Minus } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Minus, Plus } from 'lucide-react';
 import { fetchEvaluation, saveMinus } from '../services/evaluationService';
-import { EVAL_PARTS, dayText, evalMonths, itemScore, leaveHint, monthScores, monthText, num, scoreOf, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
+import { EVAL_PARTS, dayText, evalMonths, itemScore, lastDay, leaveHint, monthScores, monthText, num, scoreOf, toCheck, yearScores, type EvalItem, type EvalMinus, type EvalPage } from '../utils/evaluation';
 import { evaluationWorkbook, staffEvaluationSheet } from '../utils/evaluationExcel';
 import { downloadXlsx } from '../utils/xlsx';
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
+import { AddDeduction, ToCheck } from './EvaluationQuick';
 
 const th = 'px-3 py-2.5 !text-xs font-semibold align-middle !normal-case !tracking-normal !whitespace-normal leading-snug';
 const td = 'px-3 py-2.5 text-sm align-middle';
@@ -23,7 +24,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
   const today = todayPP(), months = useMemo(() => evalMonths(today), [today]);
   const [view, setView] = useState<'month' | 'year'>('month'), [month, setMonth] = useState(months[0]);
   const [pages, setPages] = useState<EvalPage[]>([]), [err, setErr] = useState(''), [loading, setLoading] = useState(true);
-  const [who, setWho] = useState('');
+  const [who, setWho] = useState(''), [panel, setPanel] = useState<'' | 'add' | 'check'>('');
   const seq = useRef(0), want = useMemo(() => (view === 'month' ? [month] : months.filter((m) => m.slice(0, 4) === month.slice(0, 4))), [view, month, months]);
   const load = useCallback(async (fresh = false) => {
     const my = ++seq.current;
@@ -42,6 +43,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
     && (!branch || sameBranch(s.staff.branch, branch)) && (!staff || s.staff.id === staff)), [all, zoneLead, branch, staff, sameBranch]);
   const pg = usePager(rows.length, [view, month, zoneLead, branch, staff]);
   const one = page && page.staff.find((s) => s.id === who), finished = pages.filter((p) => p.month < p.now).length;
+  const shown = useMemo(() => new Set(rows.map((r) => r.staff.id)), [rows]), checks = useMemo(() => (page ? toCheck(page).filter((l) => shown.has(l.staff_id)) : []), [page, shown]);
   const title = view === 'month' ? monthText(month) : `Staff of the Year ${month.slice(0, 4)}`;
 
   const download = () => {
@@ -63,13 +65,21 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
             ))}
           </div>
         </>)}
-        <button type="button" onClick={download} disabled={!ready || !rows.length} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        {page && page.can && page.open && !one && (<>
+          <button type="button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? '' : 'add')} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5b88] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#184a70] cursor-pointer"><Plus className="w-4 h-4" aria-hidden />Add deduction</button>
+          <button type="button" aria-expanded={panel === 'check'} onClick={() => setPanel(panel === 'check' ? '' : 'check')} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold text-[#1e5b88] cursor-pointer ${panel === 'check' ? 'border-[#1e5b88] bg-[#f3f8fb]' : 'border-slate-300 bg-white hover:bg-slate-50'}`}>To Check<span className="tabular-nums font-normal">({checks.length})</span></button>
+        </>)}
+        <button type="button" onClick={download} disabled={!ready || !rows.length} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#1e5b88] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"><FileSpreadsheet className="w-4 h-4" aria-hidden />Export Excel</button>
+        </div>
       </div>
       {err && <p role="alert" className="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{err} <button type="button" onClick={() => void load(true)} className="ml-1 font-semibold underline cursor-pointer">Try again</button></p>}
       {!ready && !err && <p className="px-4 pb-6 text-sm text-slate-500" aria-live="polite">Loading…</p>}
 
+      {page && !one && panel === 'add' && page.can && page.open && <AddDeduction key={page.month} page={page} staff={page.staff.filter((s) => shown.has(s.id))} close={() => setPanel('')} reload={() => load(true)} toast={toast} />}
+      {page && !one && panel === 'check' && page.can && page.open && <ToCheck page={page} list={checks} reload={() => load(true)} toast={toast} />}
       {ready && !one && (<>
-        <p className="px-4 pb-3 text-xs text-slate-500">{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
+        <p className={`px-4 pb-3 text-xs text-slate-500 ${panel && page ? 'pt-3' : ''}`}>{view === 'year' && finished ? `Average of ${finished} finished ${finished === 1 ? 'month' : 'months'}.`
           : month === pages[0].now || view === 'year' ? `${monthText(pages[0].now)} is still running. KPI achievement is compared with the target of the full month.` : 'Everyone starts with the full 30 points in parts 2 to 4. A manager takes points off only when something happened.'}</p>
         <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           <table className="w-full md:min-w-[900px] text-left">
@@ -103,7 +113,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
 function OneStaff({ page, id, reload, toast }: { page: EvalPage; id: string; reload: () => Promise<void>; toast: (m: string) => void }) {
   const s = page.staff.find((x) => x.id === id)!, mine = page.minus.filter((m) => m.staff_id === id), score = scoreOf(s, page, page.minus);
   const leave = page.leave.filter((l) => l.staff_id === id), own = !!page.me && page.me === id, may = page.can && page.open && !own;
-  const ended = mine.filter((m) => m.ended_at), today = todayPP(), last = new Date(Date.UTC(Number(page.month.slice(0, 4)), Number(page.month.slice(5)), 0)).toISOString().slice(0, 10), max = last < today ? last : today;
+  const ended = mine.filter((m) => m.ended_at), max = lastDay(page.month, todayPP());
   const [edit, setEdit] = useState<{ item: EvalItem; was?: EvalMinus } | null>(null), [day, setDay] = useState(''), [pts, setPts] = useState(''), [why, setWhy] = useState(''), [bad, setBad] = useState(''), [busy, setBusy] = useState(false);
   const open = (item: EvalItem, was?: EvalMinus) => { setEdit({ item, was }); setDay(was?.day || max); setPts(was ? String(was.pts) : ''); setWhy(was?.reason || ''); setBad(''); };
   const send = async (p: Parameters<typeof saveMinus>[0], said: string) => {

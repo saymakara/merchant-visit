@@ -4,7 +4,7 @@
 export interface EvalItem { code: string; part: number; text: string; weight: number }
 export interface EvalStaff { id: string; name: string; branch: string; zone_lead: string | null; pts: number }
 export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; at: string; ended_by: string | null; ended_at: string | null }
-export interface EvalLeave { staff_id: string; kind: string; from: string; to: string }
+export interface EvalLeave { id?: number; time?: string | null; note?: string | null; /** a manager decided: points off, or no deduction */ checked?: boolean; staff_id: string; kind: string; from: string; to: string }
 export interface EvalPage { can: boolean; me: string | null; month: string; target: number; now: string; open: boolean; items: EvalItem[]; staff: EvalStaff[]; minus: EvalMinus[]; leave: EvalLeave[] }
 
 /** The names of the four parts, word for word as in the evaluation sheet. */
@@ -32,6 +32,17 @@ export function scoreOf(staff: EvalStaff, page: Pick<EvalPage, 'items' | 'target
   return { staff, kpi, parts, total: r1(parts[0] + parts[1] + parts[2] + parts[3]), count: own.length };
 }
 const byTotal = (a: EvalScore, b: EvalScore) => b.total - a.total || b.kpi - a.kpi || a.staff.name.localeCompare(b.staff.name);
+/** The points an item still has for a staff member this month (a mistake line has no limit). */
+export const pointsLeft = (item: EvalItem, staffId: string, minus: EvalMinus[]) => (item.weight < 0 ? Infinity : itemScore(item, minus.filter((m) => m.staff_id === staffId)));
+/** To Check: late and leave-early records nobody decided about yet, the oldest first. The own record is left out. */
+export const toCheck = (page: EvalPage) => (!page.can || !page.open ? [] : page.leave.filter((l) => l.id && !l.checked && (l.kind === 'LATE' || l.kind === 'EARLY') && l.staff_id !== page.me && page.staff.some((s) => s.id === l.staff_id))
+  .sort((a, b) => a.from.localeCompare(b.from)));
+export const recordText = (l: EvalLeave) => `${l.kind === 'LATE' ? 'Late' : 'Left early'} on ${dayText(l.from)}`;
+/** The last day of the month a deduction can have: today, or the end of the month. */
+export function lastDay(month: string, today: string): string {
+  const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+  return end < today ? end : today;
+}
 export const monthScores = (page: EvalPage) => page.staff.map((s) => scoreOf(s, page, page.minus)).sort(byTotal);
 
 /** Staff of the Year: the average of the finished months (the running month only while there is no finished one). */

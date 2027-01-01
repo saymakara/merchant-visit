@@ -13,8 +13,14 @@ export async function fetchEvaluation(month: string, fresh = false): Promise<Eva
   return data as EvalPage;
 }
 export type MinusInput = { staff_id: string; item: string; day: string; pts?: number; reason: string; id?: number } | { id: number; remove: true };
-export async function saveMinus(p: MinusInput): Promise<void> {
-  const { error } = await supabase.rpc('eval_minus_save', { p });
+async function write(fn: string, p: object): Promise<void> {
+  const { error } = await supabase.rpc(fn, { p });
   kept.clear();
   if (error) throw say(error);
 }
+export const saveMinus = (p: MinusInput) => write('eval_minus_save', p);
+/** The same deduction for many staff: all are saved or none. */
+export const saveMinusMany = (p: { staff_ids: string[]; item: string; day: string; pts?: number; reason: string }) => write('eval_minus_many', p);
+/** To Check: points off for a late or leave-early record, or no deduction. */
+export const checkMinus = (p: { leave_id: number; pts: number; reason: string }) => write('eval_minus_many', p);
+export const checkNone = (leave_id: number) => write('eval_check_none', { leave_id });
