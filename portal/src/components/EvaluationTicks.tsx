@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { saveTicks } from '../services/evaluationService';
 import { EVAL_PARTS, applyTicks, leaveHint, monthText, num, scoreOf, tickState, type EvalItem, type EvalPage, type EvalStaff, type Ticks } from '../utils/evaluation';
+import { SortTh, type SortState } from '../utils/sort';
 import { branchCode } from '../utils/resourcePlan';
 
 const th = 'px-1 py-2.5 !text-xs font-semibold align-middle !normal-case !tracking-normal !whitespace-normal leading-snug';
@@ -16,7 +17,7 @@ const SHORT: Record<string, string> = { COMPLAINT: 'No complaints', COMPLIMENT: 
 const kept = new Map<string, Ticks>();
 
 /** (1 Jan 2027) Staff Evaluation › Evaluate (SQL 123): the 13 items of parts 2 to 4 for every staff member, ticked in one table and saved at once. */
-export function EvaluationTicks({ page, staff, start, end, reload, toast }: { page: EvalPage; staff: EvalStaff[]; start: number; end: number; reload: () => Promise<void>; toast: (m: string) => void }) {
+export function EvaluationTicks({ page, staff, head, start, end, reload, toast }: { page: EvalPage; staff: EvalStaff[]; head: { sort: SortState; onSort: (k: string) => void; flow: boolean }; start: number; end: number; reload: () => Promise<void>; toast: (m: string) => void }) {
   const key = `${page.me}|${page.month}`, may = page.can && page.open;
   const [ticks, setTicks] = useState<Ticks>(() => kept.get(key) || {}), [remark, setRemark] = useState(''), [bad, setBad] = useState(''), [busy, setBusy] = useState(false);
   const [home, setHome] = useState<Element | null>(null);   // the bar stays at the bottom of the screen, whatever the length of the table
@@ -55,9 +56,9 @@ export function EvaluationTicks({ page, staff, start, end, reload, toast }: { pa
     <>
       <div className="@container overflow-x-auto">
         <table className="w-full md:min-w-[1180px] @min-[1560px]:table-fixed md:[&_:is(td,th)]:!px-1 md:[&_:is(td,th):nth-child(2)]:!pl-3 text-left">
-          <thead><tr><th className={`${th} text-center md:w-10 @min-[1560px]:w-14`}>No.</th><th className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[70px]`}>Staff ID</th><th className={`${th} md:w-[130px] @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</th><th className={`${th} text-center md:w-[56px] @min-[1560px]:w-[64px]`}>Branch Code</th>
+          <thead><tr><th className={`${th} text-center md:w-10 @min-[1560px]:w-14`}>No.</th><SortTh k="name" {...head} className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[56px] @min-[1560px]:w-[74px]`}>Staff ID</SortTh><SortTh k="branch" {...head} className={`${th} md:w-[130px] @min-[1560px]:w-[176px] @min-[1850px]:w-[220px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:w-[60px] @min-[1560px]:w-[66px]`}>Branch Code</SortTh>
             {items.map((i) => <th key={i.code} title={`${EVAL_PARTS[i.part - 1].title}: ${i.text}`} className={`${th} text-center`}>{SHORT[i.code] || i.text} <span className="font-normal opacity-80">({i.weight < 0 ? `−${-i.weight}` : i.weight})</span></th>)}
-            <th className={`${th} text-center md:w-[60px] @min-[1560px]:w-[80px]`}>Score (30)</th></tr></thead>
+            <SortTh k="score" {...head} align="center" className={`${th} text-center md:!pr-4 md:w-[68px] @min-[1560px]:w-[84px]`}>Score (30)</SortTh></tr></thead>
           <tbody>
             {staff.slice(start, end).map((s, at) => {
               const parts = scoreOf(s, page, applyTicks(items, own.get(s.id) || [], ticks[s.id] || {}, s.id)).parts, self = s.id === page.me;
@@ -81,7 +82,7 @@ export function EvaluationTicks({ page, staff, start, end, reload, toast }: { pa
                 </tr>
               );
             })}
-            {!staff.length && <tr><td colSpan={items.length + 6} className={`${td} py-8 text-center text-slate-500`}>No staff for this filter.</td></tr>}
+            {!staff.length && <tr><td colSpan={items.length + 6} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
           </tbody>
         </table>
       </div>
