@@ -9,11 +9,10 @@ import { seesAllBranches } from '../utils/access';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, Award, ClipboardCheck, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
+  AlertTriangle, ClipboardCheck, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
   Store, TrendingDown, TrendingUp, Users,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
-import { ManagementAllowance } from './ManagementAllowance';
 import { StaffEvaluation } from './StaffEvaluation';
 import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
@@ -30,13 +29,12 @@ import { ReportStatus } from './ReportStatus';
 import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
-type TabId = 'product' | 'branch' | 'staff' | 'booth' | 'allow' | 'eval';
+type TabId = 'product' | 'branch' | 'staff' | 'booth' | 'eval';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'product', label: 'By Product', icon: Package },
   { id: 'branch', label: 'By Branch', icon: Building2 },
   { id: 'staff', label: 'By Staff', icon: Users },
   { id: 'booth', label: 'Booth Events', icon: Store },
-  { id: 'allow', label: 'Management Allowance', icon: Award },
   { id: 'eval', label: 'Staff Evaluation', icon: ClipboardCheck },
 ];
 const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
@@ -502,7 +500,6 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
           ))}
         </div>
 
-        {tab === 'allow' && <ManagementAllowance from={period.from} to={period.to} staff={staff} staffName={staffName} people={staffOptions} onStaff={setStaff} toast={(m) => triggerToast?.(m)} />}
         {tab === 'eval' && <StaffEvaluation branch={branch} zoneLead={zoneLead} staff={staff} sameBranch={sameBranch} toast={(m) => triggerToast?.(m)} />}
         {tab === 'product' && (
           <div className="overflow-x-auto">
