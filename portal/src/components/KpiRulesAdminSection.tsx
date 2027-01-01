@@ -1,7 +1,7 @@
 import React, { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh, type SortState } from '../utils/sort';
-import { compareKpiRules, kpiSubCategory, matrixCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
+import { compareKpiRules, isSystemTask, kpiSubCategory, matrixCategory, shortRuleDescription, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -70,13 +70,14 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
 /** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
 const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
 const ruleLabel = matrixCategory;
-/** The category shown in the matrix: a Back Office task shows its product, or "Staff Data" when it has none. */
-const shownCategory = (r: KpiPointRule): string => (!isHoTaskCode(r.code) ? ruleLabel(r) : r.category === 'Other' ? 'Staff Data' : r.category);
+/** The category shown in the matrix: a Back Office task shows its product, or "System Request" / "Staff Data" when it has none. */
+const shownCategory = (r: KpiPointRule): string => (!isHoTaskCode(r.code) ? ruleLabel(r) : isSystemTask(r) ? 'System Request' : r.category === 'Other' ? 'Staff Data' : r.category);
 /** (1 Jan 2027) Styles of the categories that are names of the matrix only. */
 const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> = {
   ...CAT_COLORS,
   'Back Office': CAT_COLORS.Other,
   'Staff Data': CAT_COLORS.Other,
+  'System Request': { ...CAT_COLORS.Other, Icon: Settings2 },
   'Zone-Lead': TEAM_LEAD_STYLE,
   'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
   Booth: { badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20', Icon: Tent },

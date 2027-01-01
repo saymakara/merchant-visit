@@ -46,9 +46,13 @@ const catRank = (r: { code: string; category: string }): number => {
   return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
 };
 
-/** (1 Jan 2027) Back Office tasks are listed by their product: POS Terminal, Sound Box, KHQR, Credit Card, then general ones. */
+/** (1 Jan 2027) General Back Office tasks (stored as "Other") shown as "System Request"; the rest of them show "Staff Data". */
+const SYSTEM_TASKS = new Set(['MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT', 'MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT']);
+export const isSystemTask = (r: { code: string; category: string }): boolean => r.category === 'Other' && SYSTEM_TASKS.has(r.code);
+
+/** (1 Jan 2027) Back Office tasks are listed by their product: POS Terminal, Sound Box, KHQR, Credit Card, then System Request and the general ones. */
 const productRank = (r: { code: string; category: string }): number =>
-  /^MV_HO_/.test(r.code) ? CATEGORY_ORDER.indexOf(r.category) : 0;
+  /^MV_HO_/.test(r.code) ? CATEGORY_ORDER.indexOf(r.category) - (isSystemTask(r) ? 0.5 : 0) : 0;
 
 /** A task added by hand has no fixed place: its name decides, else "Others". */
 const guess = (name: string): string =>
