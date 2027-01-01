@@ -9,11 +9,12 @@ import { seesAllBranches } from '../utils/access';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, Award, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
+  AlertTriangle, Award, ClipboardCheck, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search, Send,
   Store, TrendingDown, TrendingUp, Users,
 } from 'lucide-react';
 import type { ThemeMode, UserRole } from '../types';
 import { ManagementAllowance } from './ManagementAllowance';
+import { StaffEvaluation } from './StaffEvaluation';
 import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
@@ -29,13 +30,14 @@ import { ReportStatus } from './ReportStatus';
 import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 
-type TabId = 'product' | 'branch' | 'staff' | 'booth' | 'allow';
+type TabId = 'product' | 'branch' | 'staff' | 'booth' | 'allow' | 'eval';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'product', label: 'By Product', icon: Package },
   { id: 'branch', label: 'By Branch', icon: Building2 },
   { id: 'staff', label: 'By Staff', icon: Users },
   { id: 'booth', label: 'Booth Events', icon: Store },
   { id: 'allow', label: 'Management Allowance', icon: Award },
+  { id: 'eval', label: 'Staff Evaluation', icon: ClipboardCheck },
 ];
 const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
   { label: 'Total Activities', keys: 'total' },
@@ -46,6 +48,7 @@ const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
 const DEPT = 'Merchant Support Department';
 /** (SQL 20) one entry per branch: names that differ only in capitals or spaces are the same branch. */
 const branchKey = (b: string) => b.trim().replace(/\s+/g, ' ').toLowerCase();
+const sameBranch = (a: string, b: string) => branchKey(a) === branchKey(b);
 const uniqueSorted = (list: string[]) => {
   const m = new Map<string, string>();
   const caps = (x: string) => (x.match(/[A-Z]/g) || []).length;          // keep the properly capitalised spelling
@@ -500,6 +503,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         </div>
 
         {tab === 'allow' && <ManagementAllowance from={period.from} to={period.to} staff={staff} staffName={staffName} people={staffOptions} onStaff={setStaff} toast={(m) => triggerToast?.(m)} />}
+        {tab === 'eval' && <StaffEvaluation branch={branch} zoneLead={zoneLead} staff={staff} sameBranch={sameBranch} toast={(m) => triggerToast?.(m)} />}
         {tab === 'product' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left">

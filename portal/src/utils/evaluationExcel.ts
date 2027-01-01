@@ -1,0 +1,43 @@
+import type { XRow, XSheet } from './xlsx';
+import { EVAL_PARTS, dayText, itemScore, monthText, scoreOf, type EvalPage, type EvalScore, type EvalStaff } from './evaluation';
+
+const HEAD = 'Merchant Support Department | Staff Performance Evaluation-2027';
+const pct = (n: number) => `${Math.round(n * 10) / 10}%`;
+
+/** One staff member in the layout of the evaluation sheet: No., Items, Definition, Weight, Result, Scoring. */
+export function staffEvaluationSheet(page: EvalPage, s: EvalStaff): XSheet {
+  const mine = page.minus.filter((m) => m.staff_id === s.id && !m.ended_at), score = scoreOf(s, page, page.minus);
+  const rows: XRow[] = [{ s: 1, c: [HEAD] }, { s: 8, c: [`${s.name} (${s.id}), ${s.branch}, ${monthText(page.month)}`] }, { c: [] },
+    { s: 2, w: 8, c: [{ t: 'No.', s: 15 }, 'Items', 'Definition', { t: 'Weight', s: 15 }, { t: 'Minus', s: 15 }, 'Reason', { t: 'Result', s: 15 }, { t: `Scoring ${s.name}`, s: 15 }] }];
+  const merges: string[] = [];
+  EVAL_PARTS.forEach((p) => {
+    const items = page.items.filter((i) => i.part === p.n), at = rows.length + 1, got = score.parts[p.n - 1];
+    items.forEach((i, k) => {
+      const list = mine.filter((m) => m.item === i.code), off = list.reduce((a, m) => a + Number(m.pts), 0);
+      rows.push({ s: 12, w: 8, c: [k ? '' : { n: p.n, s: 20 }, k ? '' : p.note ? `${p.title} ${p.note}` : p.title, i.text, { n: i.weight, s: 20 }, off ? { n: -off, s: 20 } : '',
+        list.map((m) => `${dayText(m.day)}: ${m.reason} (${m.by})`).join('; '), k ? '' : { t: pct((got / p.weight) * 100), s: 18 }, k ? '' : { t: pct(got), s: 18 }] });
+    });
+    if (items.length > 1) ['A', 'B', 'G', 'H'].forEach((c) => merges.push(`${c}${at}:${c}${at + items.length - 1}`));
+  });
+  rows.push({ s: 5, w: 8, c: ['', 'Total', '', { t: '100', s: 19 }, '', '', '', { t: pct(score.total), s: 19 }] });
+  return { name: 'Staff Evaluation', rows, widths: [6, 52, 84, 9, 9, 46, 10, 24], merges, freeze: 4, fit: true };
+}
+
+/** The list, the score of every item, and the deductions. */
+export function evaluationWorkbook(title: string, list: Array<EvalScore & { rank: number }>, page: EvalPage | null): XSheet[] {
+  const year = !page, c = (t: string) => ({ t, s: 15 }), n = (v: number) => ({ n: v, s: 20 });
+  const head = (w: string): XRow[] => [{ s: 1, c: [HEAD] }, { s: 8, c: [`${w}, ${title}`] }, { c: [] }];
+  const sum: XRow[] = [...head('Results'), { s: 2, w: year ? 13 : 12, c: [c('No.'), 'Staff ID', 'Staff Name', 'Branch', 'Zone-Lead', c('KPI achievement %'), ...EVAL_PARTS.map((p) => c(`${p.title} (${p.weight})`)), c('Total %'), c('Deductions'), ...(year ? [c('Months')] : [])] },
+    ...list.map((s): XRow => ({ s: 12, w: year ? 13 : 12, c: [n(s.rank), s.staff.id, s.staff.name, s.staff.branch, s.staff.zone_lead || '—', n(s.kpi), ...s.parts.map(n), n(s.total), n(s.count), ...(year ? [n(s.months || 0)] : [])] }))];
+  const out: XSheet[] = [{ name: 'Results', rows: sum, widths: [6, 10, 26, 28, 20, 18, 32, 42, 46, 56, 10, 12, 9], freeze: 4, filter: true, filterRow: 4 }];
+  if (!page) return out;
+  const own = page.items.filter((i) => i.part > 1);
+  out.push({ name: 'By Item', freeze: 4, filter: true, filterRow: 4, widths: [6, 10, 26, ...own.map(() => 30)], rows: [...head('Score of every item'),
+    { s: 2, w: own.length + 3, c: [c('No.'), 'Staff ID', 'Staff Name', ...own.map((i) => c(`${i.text} (${i.weight})`))] },
+    ...list.map((s): XRow => { const m = page.minus.filter((x) => x.staff_id === s.staff.id); return { s: 12, w: own.length + 3, c: [n(s.rank), s.staff.id, s.staff.name, ...own.map((i) => n(itemScore(i, m)))] }; })] });
+  const show = new Map(list.map((s) => [s.staff.id, s.staff]));
+  out.push({ name: 'Deductions', freeze: 4, filter: true, filterRow: 4, widths: [12, 10, 26, 28, 76, 9, 60, 24], rows: [...head('Deductions'),
+    { s: 2, w: 8, c: ['Date', 'Staff ID', 'Staff Name', 'Branch', 'Item', c('Points'), 'Reason', 'Manager'] },
+    ...page.minus.filter((m) => !m.ended_at && show.has(m.staff_id)).map((m): XRow => ({ s: 12, w: 8, c: [`${dayText(m.day)} ${m.day.slice(0, 4)}`, m.staff_id, show.get(m.staff_id)!.name, show.get(m.staff_id)!.branch, page.items.find((i) => i.code === m.item)?.text || m.item, n(-Number(m.pts)), m.reason, m.by] }))] });
+  return out;
+}

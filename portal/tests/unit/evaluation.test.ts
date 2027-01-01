@@ -1,0 +1,38 @@
+// (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
+import { evalMonths, leaveHint, monthScores, pointsLeft, scoreOf, toCheck, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
+import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
+
+let bad = 0;
+const ok = (c: boolean, t: string, got?: unknown) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + t + (c ? '' : ' ' + JSON.stringify(got))); };
+const W: Array<[string, number, number]> = [['KPI', 1, 70], ['COMPLAINT', 2, 2], ['COMPLIMENT', 2, 4], ['REPORTS', 2, 1], ['SUPPORT', 2, 2], ['TEAMWORK', 2, 1], ['NO_MISTAKE', 3, 5], ['COMPLIANCE', 3, 5], ['MISTAKE', 3, -5], ['MISTAKE_LOSS', 3, -10], ['LEAVE', 4, 4], ['HOURS', 4, 2], ['UNIFORM', 4, 2], ['BEHAVIOR', 4, 2]];
+const S = (id: string, pts: number) => ({ id, name: `Staff ${id}`, branch: 'Sample', zone_lead: null, pts });
+const M = (staff_id: string, item: string, pts: number, ended = false): EvalMinus => ({ id: 1, staff_id, item, day: '2027-01-05', pts, reason: 'Sample reason', by: 'Manager', at: '', ended_by: ended ? 'x' : null, ended_at: ended ? 'x' : null });
+const P = (month: string, staff: EvalPage['staff'], minus: EvalMinus[] = [], now = '2027-04'): EvalPage => ({ can: true, me: null, month, target: 1900, now, open: true, items: W.map(([code, part, weight]) => ({ code, part, weight, text: code })), staff, minus, leave: [] });
+const T = (pts: number, minus: EvalMinus[] = []) => { const p = P('2027-01', [S('1', pts)], minus); return scoreOf(p.staff[0], p, minus); };
+ok(T(1900).total === 100, '100% and no deduction: 100', T(1900));
+ok(T(2850).parts[0] === 105 && T(2850).total === 135, 'the example of the sheet: 150% gives 105, total 135', T(2850));
+ok(T(5700).total === 240, 'no maximum: 300% gives 210 + 30', T(5700));
+ok(T(0).total === 30, 'no KPI points: 30');
+const c = T(1995, [M('1', 'COMPLAINT', 2), M('1', 'MISTAKE', 5), M('1', 'HOURS', 1)]);
+ok(c.total === 95.5 && c.parts.join() === '73.5,8,5,9' && c.count === 3, 'the sample: 73.5 + 8 + 5 + 9 = 95.5', c);
+ok(T(0, [M('1', 'MISTAKE_LOSS', 10)]).parts[2] === 0, 'financial loss: part 3 at 0');
+ok(T(0, [M('1', 'MISTAKE_LOSS', 10), M('1', 'MISTAKE', 5), M('1', 'COMPLIANCE', 5)]).total === 20, 'part 3 never below 0');
+ok(T(0, [M('1', 'UNIFORM', 2), M('1', 'UNIFORM', 1)]).parts[3] === 8, 'an item never below 0');
+ok(T(0, [M('1', 'UNIFORM', 2, true), M('2', 'UNIFORM', 2)]).total === 30, 'a removed deduction and one of another person do not count');
+ok(monthScores(P('2027-01', [S('1', 950), S('2', 1900)])).map((x) => x.staff.id).join() === '2,1', 'highest total first');
+const y = yearScores([P('2027-04', [S('1', 10)]), P('2027-01', [S('1', 1900)]), P('2027-02', [S('1', 3800), S('2', 1900)], [M('1', 'LEAVE', 4)])]);
+ok(y.find((x) => x.staff.id === '1')!.total === 133 && y[0].months === 2, 'year: average of the finished months', y);
+ok(y.find((x) => x.staff.id === '2')!.months === 1, 'who joined later: average of the own months');
+ok(yearScores([P('2027-01', [S('1', 1900)], [], '2027-01')])[0].total === 100, 'January: the running month');
+ok(evalMonths('2027-03-09').join() === '2027-03,2027-02,2027-01' && evalMonths('2028-01-01').length === 13, 'months');
+ok(leaveHint('HOURS', [{ staff_id: '1', kind: 'LATE', from: '2027-01-11', to: '2027-01-11' }]) === 'Leave records: late 11 Jan' && leaveHint('UNIFORM', []) === '', 'leave records');
+const x = staffEvaluationSheet(P('2027-01', [S('1', 2850)], [M('1', 'MISTAKE', 5)]), S('1', 2850)), txt = JSON.stringify(x.rows);
+ok(x.rows.length === 4 + 14 + 1 && txt.includes('"150%"') && txt.includes('"105%"') && txt.includes('"130%"') && x.merges!.includes('A6:A10'), 'Excel in the layout of the sheet', x.rows);
+const lv = (id: number, staff_id: string, kind: string, from: string, checked = false) => ({ id, staff_id, kind, from, to: from, checked });
+const q: EvalPage = { ...P('2027-04', [S('1', 0), S('2', 0)]), me: '2', leave: [lv(1, '1', 'LATE', '2027-04-09'), lv(2, '1', 'EARLY', '2027-04-02'), lv(3, '1', 'LATE', '2027-04-03', true), lv(4, '1', 'ANNUAL', '2027-04-04'), lv(5, '2', 'LATE', '2027-04-05'), lv(6, '9', 'LATE', '2027-04-06')] };
+ok(toCheck(q).map((l) => l.id).join() === '2,1', 'To Check: late and early only, not checked, not the own, oldest first', toCheck(q));
+ok(!toCheck({ ...q, can: false }).length && !toCheck({ ...q, open: false }).length, 'To Check: empty for a viewer and for a closed month');
+ok(pointsLeft(q.items[12], '1', [M('1', 'UNIFORM', 1.5)]) === 0.5 && pointsLeft(q.items[8], '1', [M('1', 'MISTAKE', 5)]) === Infinity, 'points left');
+ok(lastDay('2027-01', '2027-02-03') === '2027-01-31' && lastDay('2027-02', '2027-02-03') === '2027-02-03', 'last day');
+console.log(bad ? `evaluation: ${bad} FAILED` : 'evaluation: ok');
+if (bad) process.exit(1);
