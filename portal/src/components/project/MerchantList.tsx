@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileSpreadsheet, Pencil } from 'lucide-react';
 import { fetchAllTasks, fetchTasks, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
 import { projectKind } from '../../utils/projectForm';
+import { REASONS, StatusTag, WORK, WORKS } from '../../utils/projectStatus';
 import { branchLabel } from '../../utils/resourcePlan';
 import { stampPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
@@ -12,8 +13,8 @@ import { Pager } from '../Pager';
 import { Empty, SearchBox, field, td, th } from '../resource/rmUi';
 import { GiveDialog, merchants } from './ProjectDialogs';
 
-const STATUS: Array<{ id: TaskStatus; label: string }> = [{ id: '', label: 'All statuses' }, { id: 'OPEN', label: 'Not done' }, { id: 'DONE', label: 'Done' }, { id: 'NOBRANCH', label: 'Needs a branch' }, { id: 'NOSTAFF', label: 'No staff member' }];
-const statusOf = (t: ProjectTask) => (t.done_at ? { label: 'Done', cls: 'bg-[#e5f5f0] text-[#14705a]' } : !t.branch_id ? { label: 'Needs a branch', cls: 'bg-[#fbf2e0] text-[#8a5c0c]' } : !t.staff_id ? { label: 'No staff member', cls: 'bg-[#fbf2e0] text-[#8a5c0c]' } : { label: 'Not done', cls: 'bg-slate-100 text-slate-600' });
+const STATUS: Array<{ id: TaskStatus; label: string }> = [{ id: '', label: 'All statuses' }, ...WORKS.map((id) => ({ id, label: WORK[id].label })), { id: 'OPEN', label: 'Not completed' }, { id: 'NOBRANCH', label: 'Needs a branch' }, { id: 'NOSTAFF', label: 'No staff member' }];
+const stOf = (t: ProjectTask) => t.st || (t.done_at ? 'DONE' : 'NEW');
 /** Only a web address or a plain position opens; anything else in the file is shown as nothing. */
 const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com)\/\S+/.exec(s), p = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(s); return l ? l[0] : p ? `https://www.google.com/maps?q=${p[1]},${p[2]}` : ''; };
 
@@ -22,7 +23,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
   const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [open, setOpen] = useState(0), seq = useRef(0);
   const edit = page.can_edit && page.project.state !== 'CLOSED';
   useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
-  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status]), { start, pageSize } = pg;
+  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status, filter.reason]), { start, pageSize } = pg;
   useEffect(() => {
     const my = ++seq.current; setBusy(true);
     fetchTasks(id, filter, start, pageSize).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
@@ -34,9 +35,9 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     try {
       const list = await fetchAllTasks(id, filter), extras = [...new Set(list.flatMap((t) => Object.keys(t.extra)))];
       downloadXlsx(`${page.project.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [page.project.name] }, { s: 8, c: [`${projectKind(page.project)}, ${merchants(list.length)}`] }, { c: [''] },
-        { s: 2, c: ['No.', 'Merchant Name', 'MID', ...(page.can_edit ? ['Contact Number'] : []), 'Location', 'Address', 'Google Map', 'Remark', ...extras, 'Branch', 'Staff ID', 'Staff', 'Status', 'Done At', 'Done By'] },
-        ...list.map((t, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.name, t.mid, ...(page.can_edit ? [t.phone] : []), t.place, t.address, t.map, t.remark, ...extras.map((k) => t.extra[k] || ''), t.branch_id ? branchLabel(t.branch, t.branch_id) : '', t.staff_id || '', t.staff, statusOf(t).label, t.done_at ? stampPP(new Date(t.done_at)) : '', t.done_by] }))],
-        widths: [7, 30, 19, ...(page.can_edit ? [16] : []), 20, 32, 26, 26, ...extras.map(() => 16), 24, 11, 24, 16, 17, 24], freeze: 4, filter: true, filterRow: 4 }]);
+        { s: 2, c: ['No.', 'Merchant Name', 'MID', ...(page.can_edit ? ['Contact Number'] : []), 'Location', 'Address', 'Google Map', 'Remark', ...extras, 'Branch', 'Staff ID', 'Staff', 'Status', 'Hold Reason', 'Hold Remark', 'Completed At', 'Completed By'] },
+        ...list.map((t, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.name, t.mid, ...(page.can_edit ? [t.phone] : []), t.place, t.address, t.map, t.remark, ...extras.map((k) => t.extra[k] || ''), t.branch_id ? branchLabel(t.branch, t.branch_id) : '', t.staff_id || '', t.staff, WORK[stOf(t)].label, t.hold?.reason || '', t.hold?.note || '', t.done_at ? stampPP(new Date(t.done_at)) : '', t.done_by] }))],
+        widths: [7, 30, 19, ...(page.can_edit ? [16] : []), 20, 32, 26, 26, ...extras.map(() => 16), 24, 11, 24, 16, 18, 30, 17, 24], freeze: 4, filter: true, filterRow: 4 }]);
       triggerToast?.('Excel downloaded');
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setExporting(false); }
   };
@@ -44,7 +45,8 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     <>
       <div className="p-4 flex flex-wrap items-center gap-3">
         <SearchBox value={q} set={setQ} hint={page.can_edit ? 'Search name, MID or phone' : 'Search name or MID'} className="w-full sm:w-64" />
-        <select className={`${field} !w-auto`} aria-label="Status" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as TaskStatus })}>{STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+        <select className={`${field} !w-auto`} aria-label="Status" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as TaskStatus, reason: '' })}>{STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+        {filter.status === 'HOLD' && <select className={`${field} !w-auto`} aria-label="Reason" value={filter.reason || ''} onChange={(e) => setFilter({ ...filter, reason: e.target.value })}><option value="">All reasons</option>{REASONS.map((r) => <option key={r} value={r}>{r}{page.holds?.[r] ? ` (${page.holds[r]})` : ''}</option>)}</select>}
         <select className={`${field} !w-auto max-w-full`} aria-label="Branch" value={filter.branch} onChange={(e) => setFilter({ ...filter, branch: e.target.value, staff: '' })}><option value="">All branches</option>{page.branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>
         <select className={`${field} !w-auto max-w-full`} aria-label="Staff" value={filter.staff} onChange={(e) => setFilter({ ...filter, staff: e.target.value })}><option value="">All staff</option>{page.staff.filter((s) => !filter.branch || s.branch_id === filter.branch || s.id === filter.staff).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         <button type="button" className={`${btnLight} lg:ml-auto`} disabled={exporting || !data?.total} onClick={() => void excel()}><BusyLabel busy={exporting}>{!exporting && <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />}Export Excel</BusyLabel></button>
@@ -64,7 +66,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
           </tr></thead>
           <tbody>
             {rows.map((t) => {
-              const s = statusOf(t), url = mapUrl(t.map), more = [['Contact number', t.phone], ['Location', t.place], ['Remark', t.remark], ...Object.entries(t.extra), ['Row in the file', String(t.row || '')], ['Branch found from', t.from === 'FILE' ? 'The file' : t.from === 'PLACE' ? 'The Location' : t.from === 'MID' ? 'Earlier records of the MID' : t.from === 'MAP' ? 'The map position' : t.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]);
+              const url = mapUrl(t.map), more = [...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : []), ['Contact number', t.phone], ['Location', t.place], ['Remark', t.remark], ...Object.entries(t.extra), ['Row in the file', String(t.row || '')], ['Branch found from', t.from === 'FILE' ? 'The file' : t.from === 'PLACE' ? 'The Location' : t.from === 'MID' ? 'Earlier records of the MID' : t.from === 'MAP' ? 'The map position' : t.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]);
               return (
                 <React.Fragment key={t.id}>
                   <tr className="border-t border-slate-100 hover:bg-slate-50">
@@ -73,7 +75,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
                     <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
                     <td className={`${td} text-center`}>{edit && !t.done_at && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
-                    <td className={`${td} text-center`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>{s.label}</span>{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
+                    <td className={`${td} text-center`}><StatusTag s={stOf(t)} hold={t.hold} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
                     <td className={`${td} text-center`}><button type="button" className={btnRow} aria-expanded={open === t.id} aria-label={`Details of ${t.name || t.mid}`} onClick={() => setOpen(open === t.id ? 0 : t.id)}>{open === t.id ? 'Close' : 'Details'}</button></td>
                   </tr>
                   {open === t.id && <tr className="bg-slate-50/70"><td colSpan={edit ? 7 : 6} className="px-4 pb-4 pt-2"><dl className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">{more.map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-sm text-slate-800 break-words">{v}</dd></div>)}</dl></td></tr>}
