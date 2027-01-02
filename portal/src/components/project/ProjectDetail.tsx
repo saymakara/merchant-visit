@@ -74,7 +74,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
         {p.total > 0 && <div className="flex items-center gap-4"><span className="flex-1"><Bar done={p.done} total={p.total} /></span><span className="font-figure text-sm font-semibold">{percent(p.done, p.total)}%</span></div>}
       </section>
       {own && !p.total && p.state !== 'CLOSED' && (
-        <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Form"><h3 className="px-5 pt-4 text-base font-semibold">Form</h3><FormBuilder project={p} edit={editable} onSaved={onChanged} onDirty={setDirty} /></section>
+        <section className={`${card} !rounded-2xl overflow-clip`} aria-label="Form"><h3 className="px-5 pt-4 text-base font-semibold">Form</h3><FormBuilder project={p} edit={editable} onSaved={onChanged} onDirty={setDirty} /></section>
       )}
       {!p.total ? <section className={`${card} !rounded-2xl`}><Empty title="No merchants yet" text={editable ? 'Upload the Excel list. The branch of each merchant is found for you.' : 'The merchants are not uploaded yet.'} /></section> : (
         <>
@@ -84,7 +84,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             <Figure value={n(p.hold || 0)} text={WORK.HOLD.label} sub={REASONS.filter((r) => page.holds?.[r]).map((r) => `${r} ${n(page.holds![r])}`).join(', ') || 'No merchant on hold'} tone={p.hold ? WORK.HOLD.dot : '#cbd5e1'} onClick={() => show({ status: 'HOLD' })} />
             <Figure value={n(p.done)} text={WORK.DONE.label} sub={`of ${n(p.total)}${p.late ? `, ${n(p.late)} after the deadline` : ''}`} tone={WORK.DONE.dot} onClick={() => show({ status: 'DONE' })} />
           </div>
-          <section className={`${card} !rounded-2xl overflow-hidden`} aria-label="Progress">
+          <section className={`${card} !rounded-2xl overflow-clip`} aria-label="Progress">
             <div className="p-4 pb-0 flex flex-wrap items-center gap-3">
               <Seg id="pjview" name="View" items={[{ id: 'branches', label: 'Branches' }, { id: 'staff', label: 'Staff' }, { id: 'merchants', label: 'Merchants' }, ...(own ? [{ id: 'answers' as const, label: 'Answers' }, { id: 'form' as const, label: 'Form' }] : [])]} value={view} onChange={(x) => go(() => setView(x))} />
               {(view === 'branches' || view === 'staff') && leads.length > 0 && <select className={`${field} !w-auto max-w-full`} aria-label="Zone-Lead" value={lead} onChange={(e) => setLead(e.target.value)}><option value="">All Zone-Leads</option>{leads.map((l) => <option key={l} value={l}>{l}</option>)}</select>}

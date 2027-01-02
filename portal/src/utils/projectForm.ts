@@ -3,7 +3,7 @@ import type { CheckAnswer, FieldKind, FormField, Project, ProjectAnswer } from '
 import { workLabel } from './projectFile';
 import { stampPP } from './time';
 
-export interface Kind { t: FieldKind; label: string; hint: string; /** filled in by the portal, nothing to do for staff */ auto?: true; /** only once in a form */ once?: true }
+export interface Kind { t: FieldKind; label: string; hint: string; /** filled in by the portal, nothing to do for staff */ auto?: true; /** only once in a form */ once?: true; /** how the new field starts, and where it stands in the list */ more?: Partial<FormField> }
 export const KINDS: Array<{ title: string; list: Kind[] }> = [
   { title: 'Merchant details', list: [
     { t: 'merchant', label: 'Merchant Name and MID', hint: 'From your list', once: true },
@@ -16,6 +16,7 @@ export const KINDS: Array<{ title: string; list: Kind[] }> = [
     { t: 'sign', label: 'Merchant signature', hint: 'Signed on the phone', once: true }, { t: 'when', label: 'Visit date and time', hint: 'Recorded when staff submit', auto: true, once: true },
   ] },
   { title: 'Questionnaire', list: [
+    { t: 'text', label: 'Remark', hint: 'Free text, staff can leave it empty', more: { req: false } },
     { t: 'check', label: 'Checklist', hint: 'One answer for each item' }, { t: 'yesno', label: 'Yes / No', hint: 'One of two answers' }, { t: 'one', label: 'Choose one', hint: 'One answer of your list' },
     { t: 'many', label: 'Choose many', hint: 'One or more answers of your list' }, { t: 'rate', label: 'Rating 1 to 5', hint: '5 is the best' }, { t: 'num', label: 'Number', hint: 'Digits only' },
     { t: 'date', label: 'Date', hint: 'Chosen from a calendar' }, { t: 'text', label: 'Text answer', hint: 'Free text' },
@@ -26,6 +27,8 @@ export const kindOf = (t: FieldKind): Kind => BY.get(t)!;
 /** Nothing to do for staff. */
 export const filledIn = (f: FormField) => !!kindOf(f.t).auto || (f.t === 'merchant' && !f.scan);
 export const hasItems = (t: FieldKind) => t === 'check' || t === 'one' || t === 'many';
+/** The answers of a question that can ask staff for the reason (SQL 136). The checklist keeps its own. */
+export const choicesOf = (f: FormField): string[] => (f.t === 'yesno' ? ['Yes', 'No'] : f.t === 'rate' ? ['1', '2', '3', '4', '5'] : f.t === 'one' || f.t === 'many' ? f.items || [] : []);
 /** The words in the editor while the field has no own name yet. */
 const ASK: Partial<Record<FieldKind, string>> = { merchant: 'Merchant Name', photo: 'Photo', yesno: 'New question', one: 'New question', many: 'New question', rate: 'New question', num: 'New question', date: 'New date', text: 'New question' };
 const newId = () => `f${Math.random().toString(36).slice(2, 10)}`;
@@ -92,20 +95,21 @@ export const answersOf = (f: FormField) => f.answers || ANSWERS;
 export const checkText = (f: FormField, v: string) => (f.answers?.some((x) => x.t === v) ? v : CHECK[v] || v);
 
 /** A column of the answers: a field, or one item of a checklist. */
-export interface Col { key: string; f: FormField; item?: string; label: string }
+export interface Col { key: string; f: FormField; item?: string; /** the reason of the answer */ note?: true; label: string }
 export const columnsOf = (form: FormField[], rows: ProjectAnswer[] = []): Col[] => form.filter((f) => !['name', 'mid', 'branch', 'when'].includes(f.t) && !(f.t === 'merchant' && !f.scan)).flatMap((f): Col[] => {
   if (f.t === 'merchant') return [{ key: f.id, f, label: 'Scan KHQR' }];
-  if (f.t !== 'check') return [{ key: f.id, f, label: f.label }];
+  if (f.t !== 'check') return [{ key: f.id, f, label: f.label }, ...(f.notes || rows.some((r) => r.a?.[`${f.id}_note`]) ? [{ key: `${f.id}_note`, f, note: true as const, label: `Reason: ${f.label}` }] : [])];
   const had = rows.flatMap((r) => Object.keys((r.a?.[f.id] as object) || {}));   // an item that was taken out keeps its answers
   return [...new Set([...(f.items || []), ...had])].map((item) => ({ key: `${f.id}:${item}`, f, item, label: item }));
 });
 type Check = Record<string, { v: string; note?: string }>;
 /** The KHQR that staff scanned at the shop; other: its MID is not the MID of the list. */
 const scanOf = (r: ProjectAnswer, c: Col) => { const s = c.f.t === 'merchant' ? (r.a?.[c.f.id] as { scan?: { name: string; mid: string } } | undefined)?.scan : undefined; return s && { ...s, other: s.mid !== r.mid }; };
-export const isProblem = (r: ProjectAnswer, c: Col) => !!scanOf(r, c)?.other || !!c.item && ((r.a?.[c.f.id] as Check)?.[c.item]?.note);
+export const isProblem = (r: ProjectAnswer, c: Col) => !!scanOf(r, c)?.other || !!r.a?.[`${c.f.id}_note`] || !!c.item && ((r.a?.[c.f.id] as Check)?.[c.item]?.note);
 export const photosOf = (r: ProjectAnswer, c: Col): string[] => ((c.f.t === 'photo' || c.f.t === 'sign') && Array.isArray(r.a?.[c.f.id]) ? (r.a![c.f.id] as string[]) : []);
 export const mapOf = (r: ProjectAnswer, c: Col) => { const g = c.f.t === 'gps' ? (r.a?.[c.f.id] as { lat: number; lng: number } | undefined) : undefined; return g ? `https://www.google.com/maps?q=${g.lat},${g.lng}` : ''; };
 export function answerText(r: ProjectAnswer, c: Col): string {
+  if (c.note) return String(r.a?.[c.key] ?? '');
   const v = r.a?.[c.f.id];
   if (v === undefined || v === null) return '';
   if (c.item) { const x = (v as Check)[c.item]; return x ? `${checkText(c.f, x.v)}${x.note ? `: ${x.note}` : ''}` : ''; }
