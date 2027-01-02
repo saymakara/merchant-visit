@@ -40,7 +40,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     (byAnswer ? fetchAnswers(id, answerFilter(filter), start, pageSize) : fetchTasks(id, filter, start, pageSize).then((r): Lines => ({ total: r.total, rows: r.rows.map(asLine) }))).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
   }, [id, filter, start, pageSize, again, byAnswer]);
   useEffect(() => { setPicked(new Set()); setOpen(''); setMore({}); }, [id, filter, start, pageSize, again]);
-  const rows = useMemo(() => data?.rows || [], [data]), cols = useMemo(() => columnsOf(form, rows), [form, rows]), can = rows.filter((t) => stOf(t) !== 'DONE'), all = can.length > 0 && can.every((t) => picked.has(t.id));
+  const rows = useMemo(() => data?.rows || [], [data]), shown = useMemo(() => columnsOf(form, rows), [form, rows]), remark = shown.find((c) => c.f.t === 'text' && /^remarks?$/i.test(c.label.trim())), cols = shown.filter((c) => c !== remark), can = rows.filter((t) => stOf(t) !== 'DONE'), all = can.length > 0 && can.every((t) => picked.has(t.id));
   /** What the answer does not carry (phone, remark, the other columns of the file) is read when somebody opens the line. */
   const details = (t: Line) => {
     if (open === keyOf(t)) { setOpen(''); return; }
@@ -78,7 +78,12 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     if (map) return <a href={map} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open map</a>;
     return v ? <span className={`inline-block max-w-64 truncate align-bottom ${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <Dash title="Not filled in" />;
   };
-  const width = (edit ? 1 : 0) + 6 + cols.length;
+  /** One Remark for each line: why it is on Hold & Delay, else what staff wrote in the Remark of the form. */
+  const remarkOf = (t: Line) => {
+    if (stOf(t) === 'HOLD' && t.hold) return <span className="inline-block max-w-64 break-words text-[#8a5c0c]">{t.hold.reason}{t.hold.note ? `: ${t.hold.note}` : ''}</span>;
+    return t.answer && remark ? answer(t, remark) : <Dash title="No remark" />;
+  };
+  const width = (edit ? 1 : 0) + 7 + cols.length;
   return (
     <>
       <div className="p-4 flex flex-wrap items-center gap-3">
@@ -101,7 +106,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         <table className="w-full text-left" aria-label="Merchants">
           <thead><tr>
             {edit && <th className={`${th} w-10`}><input type="checkbox" aria-label="Choose all on this page" checked={all} disabled={!can.length} onChange={() => setPicked(all ? new Set() : new Set(can.map((r) => r.id)))} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" /></th>}
-            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th>{!own && <th className={th}>Address</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th>{own && <th className={`${th} text-center`}>Submitted</th>}{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Action</th>
+            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th>{!own && <th className={th}>Address</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th><th className={`${th} text-center`}>Remark</th>{own && <th className={`${th} text-center`}>Submitted</th>}{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Action</th>
           </tr></thead>
           <tbody>
             {rows.map((t) => {
@@ -114,7 +119,8 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
                     {!own && <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>}
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
                     <td className={`${td} text-center`}>{edit && !finished && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
-                    <td className={`${td} text-center`}><StatusTag s={stOf(t)} hold={t.hold} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
+                    <td className={`${td} text-center`}><StatusTag s={stOf(t)} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
+                    <td className={`${td} text-center`}>{remarkOf(t)}</td>
                     {own && <td className={`${td} text-center font-figure whitespace-nowrap`}>{t.answer ? sentAt(t) : <Dash title="Not submitted yet" />}</td>}
                     {cols.map((c) => <td key={c.key} className={`${td} text-center`}>{answer(t, c)}</td>)}
                     <td className={`${td} text-center whitespace-nowrap`}><button type="button" className={btnRow} aria-expanded={open === k} aria-label={`Details of ${t.name || t.mid}`} onClick={() => details(t)}>{open === k ? 'Close' : 'Details'}</button>{edit && t.answer && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button>}</td>
