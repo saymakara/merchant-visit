@@ -24,7 +24,7 @@ export interface ProjectTask {
   id: number; row: number | null; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; extra: Record<string, string>;
   branch_id: string | null; branch: string; from: string | null; staff_id: string | null; staff: string; done_at: string | null; done_by: string; st?: WorkStatus; hold?: Hold | null;
 }
-export type TaskStatus = '' | WorkStatus | 'OPEN' | 'NOBRANCH' | 'NOSTAFF';
+export type TaskStatus = '' | WorkStatus | 'OPEN' | 'NOBRANCH' | 'NOSTAFF' | 'PROBLEM';
 export interface TaskFilter { q: string; branch: string; staff: string; status: TaskStatus; /** of Hold & Delay */ reason?: string }
 export interface MerchantRow { row: number; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; branch: string; extra: Record<string, string> }
 export interface ProjectInput { id?: number; name: string; work: string; start: string; end: string; note: string; type?: string; kpi_by?: KpiBasis; points?: number }

@@ -1,55 +1,92 @@
-/** (31 Dec 2026) The merchants of a project, read page by page. */
-import React, { useEffect, useRef, useState } from 'react';
+/** (31 Dec 2026, one table since 2 Jan 2027) The merchants of a project, read page by page. With an own form every field stands in the same line: its answer, or Pending. */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FileSpreadsheet, Pencil } from 'lucide-react';
-import { fetchAllTasks, fetchTasks, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
-import { projectKind } from '../../utils/projectForm';
-import { REASONS, StatusTag, WORK, WORKS } from '../../utils/projectStatus';
+import { fetchAllAnswers, fetchAllTasks, fetchAnswers, fetchSummary, fetchTasks, photoUrls, takeBack, type AnswerFilter, type ProjectAnswer, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
+import { answerText, columnsOf, isProblem, mapOf, ownForm, photosOf, projectKind, sentAt, summaryRows, type Col } from '../../utils/projectForm';
+import { REASONS, StatusTag, WORK, WORKS, notStarted } from '../../utils/projectStatus';
 import { branchLabel } from '../../utils/resourcePlan';
 import { stampPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
-import { downloadXlsx, type XRow } from '../../utils/xlsx';
-import { BusyLabel, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
+import { downloadXlsx, type XCell, type XRow } from '../../utils/xlsx';
+import { BusyLabel, MaterialDialog, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
 import { useKept } from '../../utils/keptView';
 import { Pager } from '../Pager';
 import { Empty, SearchBox, field, td, th } from '../resource/rmUi';
-import { GiveDialog, merchants } from './ProjectDialogs';
+import { ConfirmDialog, GiveDialog, Note, merchants } from './ProjectDialogs';
 
 const STATUS: Array<{ id: TaskStatus; label: string }> = [{ id: '', label: 'All statuses' }, ...WORKS.map((id) => ({ id, label: WORK[id].label })), { id: 'OPEN', label: 'Not completed' }, { id: 'NOBRANCH', label: 'Needs a branch' }, { id: 'NOSTAFF', label: 'No staff member' }];
-const stOf = (t: ProjectTask) => t.st || (t.done_at ? 'DONE' : 'NEW');
+/** One line of the table: the merchant, and what was submitted for it when the project has an own form. */
+type Line = ProjectAnswer & Partial<ProjectTask>;
+interface Lines { total: number; rows: Line[] }
+const stOf = (t: Line) => (t.answer ? 'DONE' : t.st || (t.done_at ? 'DONE' : 'NEW'));
+const keyOf = (t: Line) => `${t.id}-${t.answer || 0}`;
+const asLine = (t: ProjectTask): Line => ({ ...t, answer: null, at: null, problem: null, a: null });
+/** These are only known for the list itself, and none of them has a submission. */
+const fromList = (f: TaskFilter) => f.status === 'OPEN' || f.status === 'NOBRANCH' || f.status === 'NOSTAFF' || (f.status === 'HOLD' && !!f.reason);
+const answerFilter = ({ q, branch, staff, status }: TaskFilter) => ({ q, branch, staff, status }) as AnswerFilter;
+const num = (v: number): XCell => ({ n: v });
 /** Only a web address or a plain position opens; anything else in the file is shown as nothing. */
 const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com)\/\S+/.exec(s), p = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(s); return l ? l[0] : p ? `https://www.google.com/maps?q=${p[1]},${p[2]}` : ''; };
 
 export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; setFilter: (f: TaskFilter) => void; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, filter, setFilter, again, onSaved, triggerToast }) => {
-  const id = page.project.id, [q, setQ] = useState(filter.q), [data, setData] = useKept<{ total: number; rows: ProjectTask[] } | null>(`pj.${id}.tasks`, null, JSON.stringify(filter)), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [open, setOpen] = useState(0), seq = useRef(0);
-  const edit = page.can_edit && page.project.state !== 'CLOSED';
+  const p = page.project, id = p.id, form = useMemo(() => (ownForm(p) ? p.form || [] : []), [p]), own = form.length > 0, [q, setQ] = useState(filter.q), [data, setData] = useKept<Lines | null>(`pj.${id}.tasks`, null, JSON.stringify(filter)), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [finding, setFinding] = useState(false), [open, setOpen] = useState(''), [more, setMore] = useState<Record<number, ProjectTask>>({}), [photos, setPhotos] = useState<{ name: string; paths: string[] } | null>(null), [back, setBack] = useState<Line | null>(null), seq = useRef(0);
+  const edit = page.can_edit && p.state !== 'CLOSED', byAnswer = own && !fromList(filter);
   useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
   const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status, filter.reason], '', `pj.${id}.tasks`), { start, pageSize } = pg;
   useEffect(() => {
     const my = ++seq.current; setBusy(true);
-    fetchTasks(id, filter, start, pageSize).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
-  }, [id, filter, start, pageSize, again]);
-  useEffect(() => { setPicked(new Set()); setOpen(0); }, [id, filter, start, pageSize, again]);
-  const rows = data?.rows || [], can = rows.filter((r) => !r.done_at), all = can.length > 0 && can.every((r) => picked.has(r.id));
+    (byAnswer ? fetchAnswers(id, answerFilter(filter), start, pageSize) : fetchTasks(id, filter, start, pageSize).then((r): Lines => ({ total: r.total, rows: r.rows.map(asLine) }))).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
+  }, [id, filter, start, pageSize, again, byAnswer]);
+  useEffect(() => { setPicked(new Set()); setOpen(''); setMore({}); }, [id, filter, start, pageSize, again]);
+  const rows = useMemo(() => data?.rows || [], [data]), cols = useMemo(() => columnsOf(form, rows), [form, rows]), can = rows.filter((t) => stOf(t) !== 'DONE'), all = can.length > 0 && can.every((t) => picked.has(t.id));
+  /** What the answer does not carry (phone, remark, the other columns of the file) is read when somebody opens the line. */
+  const details = (t: Line) => {
+    if (open === keyOf(t)) { setOpen(''); return; }
+    setOpen(keyOf(t));
+    if (t.extra || more[t.id]) return;
+    fetchTasks(id, { q: t.mid, branch: '', staff: '', status: '' }, 0, 50).then((r) => { const x = r.rows.find((y) => y.id === t.id); if (x) setMore((o) => ({ ...o, [t.id]: x })); }).catch((e) => triggerToast?.(String(e?.message || e)));
+  };
+  const giveAll = async () => {
+    setFinding(true);
+    try { const list = await fetchAllTasks(id, { q: '', branch: '', staff: filter.staff, status: 'OPEN' }); if (list.length) setGive({ ids: list.map((t) => t.id), start: 'staff', from: filter.staff, near: page.staff.find((s) => s.id === filter.staff)?.branch_id || undefined }); else triggerToast?.('Every merchant of this person is completed'); } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setFinding(false); }
+  };
   const excel = async () => {
     setExporting(true);
     try {
-      const list = await fetchAllTasks(id, filter), extras = [...new Set(list.flatMap((t) => Object.keys(t.extra)))];
-      downloadXlsx(`${page.project.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [page.project.name] }, { s: 8, c: [`${projectKind(page.project)}, ${merchants(list.length)}`] }, { c: [''] },
-        { s: 2, c: ['No.', 'Merchant Name', 'MID', ...(page.can_edit ? ['Contact Number'] : []), 'Location', 'Address', 'Google Map', 'Remark', ...extras, 'Branch', 'Staff ID', 'Staff', 'Status', 'Hold Reason', 'Hold Remark', 'Completed At', 'Completed By'] },
-        ...list.map((t, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.name, t.mid, ...(page.can_edit ? [t.phone] : []), t.place, t.address, t.map, t.remark, ...extras.map((k) => t.extra[k] || ''), t.branch_id ? branchLabel(t.branch, t.branch_id) : '', t.staff_id || '', t.staff, WORK[stOf(t)].label, t.hold?.reason || '', t.hold?.note || '', t.done_at ? stampPP(new Date(t.done_at)) : '', t.done_by] }))],
-        widths: [7, 30, 19, ...(page.can_edit ? [16] : []), 20, 32, 26, 26, ...extras.map(() => 16), 24, 11, 24, 16, 18, 30, 17, 24], freeze: 4, filter: true, filterRow: 4 }]);
+      const [tasks, answers, sum] = await Promise.all([fetchAllTasks(id, own && !fromList(filter) ? { ...filter, q: '', staff: '', status: '' } : filter), byAnswer ? fetchAllAnswers(id, answerFilter(filter)) : null, own ? fetchSummary(id) : null]);
+      const info = new Map(tasks.map((t) => [t.id, t])), list: Line[] = answers ? answers.map((r) => ({ ...info.get(r.id), ...r })) : tasks.map(asLine), c = columnsOf(form, list), extras = [...new Set(list.flatMap((t) => Object.keys(t.extra || {})))];
+      const cell = (t: Line, x: Col): XCell => { if (!t.answer) return x.note ? '' : 'Pending'; const v = answerText(t, x); return !x.note && (x.f.t === 'num' || x.f.t === 'rate') && v !== '' ? { n: Number(v) } : v; };
+      const lead = (title: string, cells: XCell[]): XRow[] => [{ s: 1, c: [title] }, { s: 8, c: [`${projectKind(p)}, ${merchants(p.total)}`] }, { c: [''] }, { s: 2, c: cells }], names = new Map([...page.all_branches, ...page.branches].map((b) => [b.id, b.name]));
+      const COUNT = ['Merchants', ...WORKS.map((w) => WORK[w].label), 'Progress %'], count = (x: { total: number; done: number; progress?: number; hold?: number }) => [x.total, notStarted(x), x.progress || 0, x.hold || 0, x.done, x.total ? Math.round((x.done / x.total) * 100) : 0].map(num);
+      downloadXlsx(`${p.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [p.name] }, { s: 8, c: [`${projectKind(p)}, ${merchants(new Set(list.map((t) => t.id)).size)}`] }, { c: [''] },
+        { s: 2, c: ['No.', 'Merchant Name', 'MID', ...(page.can_edit ? ['Contact Number'] : []), 'Location', 'Address', 'Google Map', 'Remark'].map((x, i) => (own && i > 2 ? `${x} (list)` : x)).concat(extras, 'Branch', 'Staff ID', 'Staff', 'Status', 'Hold Reason', 'Hold Remark', own ? 'Submitted At' : 'Completed At', ...(own ? [] : ['Completed By']), ...c.map((x) => (x.item ? `${x.f.label}: ${x.item}` : x.label))) },
+        ...list.map((t, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.name, t.mid, ...(page.can_edit ? [t.phone || ''] : []), t.place, t.address, t.map || '', t.remark || '', ...extras.map((k) => t.extra?.[k] || ''), t.branch_id ? branchLabel(t.branch, t.branch_id) : '', t.staff_id || '', t.staff, WORK[stOf(t)].label, t.hold?.reason || '', t.hold?.note || '', own ? sentAt(t) : t.done_at ? stampPP(new Date(t.done_at)) : '', ...(own ? [] : [t.done_by || '']), ...c.map((x) => cell(t, x))] }))],
+        widths: [7, 30, 19, ...(page.can_edit ? [16] : []), 20, 32, 26, 26, ...extras.map(() => 16), 24, 11, 24, 16, 18, 30, 17, ...(own ? [] : [24]), ...c.map((x) => (x.note || x.f.t === 'text' || x.f.t === 'gps' ? 40 : 22))], freeze: 4, filter: true, filterRow: 4 },
+      { name: 'Branches', rows: [...lead('Progress by branch', ['Branch', 'Zone-Lead', ...COUNT]), ...page.branches.map((b): XRow => ({ s: 12, c: [branchLabel(b.name, b.id), b.lead, ...count(b)] }))], widths: [30, 26, 12, 16, 14, 14, 14, 12], freeze: 4, filter: true, filterRow: 4 },
+      { name: 'Staff', rows: [...lead('Progress by staff', ['Staff ID', 'Staff', 'Branch', ...COUNT, 'Last Completed']), ...page.staff.map((s): XRow => ({ s: 12, c: [s.id, s.name, s.branch_id ? branchLabel(names.get(s.branch_id) || s.branch_id, s.branch_id) : '', ...count(s), s.last ? stampPP(new Date(s.last)) : ''] }))], widths: [12, 28, 28, 12, 16, 14, 14, 14, 12, 18], freeze: 4, filter: true, filterRow: 4 },
+      ...(sum && Object.keys(sum).length ? [{ name: 'Summary', rows: [...lead('Summary of answers', ['Question', 'Answer', 'Count']), ...summaryRows(form, sum).map((x): XRow => ({ s: 12, c: [x[0], x[1], typeof x[2] === 'number' ? num(x[2]) : x[2]] }))], widths: [44, 30, 30], freeze: 4, filter: true, filterRow: 4 }] : [])]);
       triggerToast?.('Excel downloaded');
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setExporting(false); }
   };
+  /** One field of the form in the line of its merchant. */
+  const answer = (t: Line, c: Col) => {
+    if (!t.answer) return c.note ? null : <span className="text-slate-400">Pending</span>;
+    const ph = photosOf(t, c), map = mapOf(t, c), v = answerText(t, c);
+    if (ph.length) return <button type="button" className={btnRow} aria-label={`${c.label} of ${t.name || t.mid}`} onClick={() => setPhotos({ name: `${t.name || t.mid}, ${c.label}`, paths: ph })}>{v}</button>;
+    if (map) return <a href={map} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open map</a>;
+    return v ? <span className={`inline-block max-w-64 truncate align-bottom ${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <span className="text-slate-400" title="Not filled in">–</span>;
+  };
+  const width = (edit ? 1 : 0) + 6 + cols.length;
   return (
     <>
       <div className="p-4 flex flex-wrap items-center gap-3">
-        <SearchBox value={q} set={setQ} hint={page.can_edit ? 'Search name, MID or phone' : 'Search name or MID'} className="w-full sm:w-64" />
-        <select className={`${field} !w-auto`} aria-label="Status" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as TaskStatus, reason: '' })}>{STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+        <SearchBox value={q} set={setQ} hint={!page.can_edit ? 'Search name or MID' : byAnswer ? 'Search name, MID or answer' : 'Search name, MID or phone'} className="w-full sm:w-64" />
+        <select className={`${field} !w-auto`} aria-label="Status" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as TaskStatus, reason: '' })}>{[...STATUS, ...(own ? [{ id: 'PROBLEM' as const, label: 'Has a problem' }] : [])].map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
         {filter.status === 'HOLD' && <select className={`${field} !w-auto`} aria-label="Reason" value={filter.reason || ''} onChange={(e) => setFilter({ ...filter, reason: e.target.value })}><option value="">All reasons</option>{REASONS.map((r) => <option key={r} value={r}>{r}{page.holds?.[r] ? ` (${page.holds[r]})` : ''}</option>)}</select>}
         <select className={`${field} !w-auto max-w-full`} aria-label="Branch" value={filter.branch} onChange={(e) => setFilter({ ...filter, branch: e.target.value, staff: '' })}><option value="">All branches</option>{page.branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>
         <select className={`${field} !w-auto max-w-full`} aria-label="Staff" value={filter.staff} onChange={(e) => setFilter({ ...filter, staff: e.target.value })}><option value="">All staff</option>{page.staff.filter((s) => !filter.branch || s.branch_id === filter.branch || s.id === filter.staff).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        {edit && filter.staff && <button type="button" className={btnLight} disabled={finding} onClick={() => void giveAll()}>{finding ? 'Loading…' : 'Reassign all'}</button>}
         <button type="button" className={`${btnLight} lg:ml-auto`} disabled={exporting || !data?.total} onClick={() => void excel()}><BusyLabel busy={exporting}>{!exporting && <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />}Export Excel</BusyLabel></button>
       </div>
       {edit && picked.size > 0 && (
@@ -63,23 +100,25 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         <table className="w-full text-left" aria-label="Merchants">
           <thead><tr>
             {edit && <th className={`${th} w-10`}><input type="checkbox" aria-label="Choose all on this page" checked={all} disabled={!can.length} onChange={() => setPicked(all ? new Set() : new Set(can.map((r) => r.id)))} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" /></th>}
-            <th className={th}>Merchant Name</th><th className={th}>Address</th><th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th><th className={`${th} text-center`}>Action</th>
+            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th>{!own && <th className={th}>Address</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th>{own && <th className={`${th} text-center`}>Submitted</th>}{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Action</th>
           </tr></thead>
           <tbody>
             {rows.map((t) => {
-              const url = mapUrl(t.map), more = [...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : []), ['Contact number', t.phone], ['Location', t.place], ['Remark', t.remark], ...Object.entries(t.extra), ['Row in the file', String(t.row || '')], ['Branch found from', t.from === 'FILE' ? 'The file' : t.from === 'PLACE' ? 'The Location' : t.from === 'MID' ? 'Earlier records of the MID' : t.from === 'MAP' ? 'The map position' : t.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]);
+              const k = keyOf(t), d: Line = t.extra ? t : { ...t, ...more[t.id], answer: t.answer }, url = mapUrl(d.map || ''), finished = stOf(t) === 'DONE', lines = [...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : []), ['Contact number', d.phone], ...(own ? [['Address', d.address]] : []), ['Location', t.place], ['Remark', d.remark], ...Object.entries(d.extra || {}), ['Row in the file', String(d.row || '')], ['Branch found from', d.from === 'FILE' ? 'The file' : d.from === 'PLACE' ? 'The Location' : d.from === 'MID' ? 'Earlier records of the MID' : d.from === 'MAP' ? 'The map position' : d.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]) as string[][];
               return (
-                <React.Fragment key={t.id}>
-                  <tr className="border-t border-slate-100 hover:bg-slate-50">
-                    {edit && <td className={td}>{!t.done_at && <input type="checkbox" aria-label={`Choose ${t.name || t.mid}`} checked={picked.has(t.id)} onChange={() => setPicked((p) => { const x = new Set(p); if (!x.delete(t.id)) x.add(t.id); return x; })} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" />}</td>}
-                    <td className={td}><span className="block max-w-64 truncate" title={t.name}>{t.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{t.mid}</span></td>
-                    <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>
+                <React.Fragment key={k}>
+                  <tr className="group border-t border-slate-100 hover:bg-slate-50">
+                    {edit && <td className={td}>{!finished && <input type="checkbox" aria-label={`Choose ${t.name || t.mid}`} checked={picked.has(t.id)} onChange={() => setPicked((p) => { const x = new Set(p); if (!x.delete(t.id)) x.add(t.id); return x; })} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" />}</td>}
+                    <td className={`${td} sticky left-0 z-10 bg-white group-hover:bg-slate-50`}><span className="block max-w-64 truncate" title={t.name}>{t.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{t.mid}</span></td>
+                    {!own && <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>}
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
-                    <td className={`${td} text-center`}>{edit && !t.done_at && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
+                    <td className={`${td} text-center`}>{edit && !finished && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
                     <td className={`${td} text-center`}><StatusTag s={stOf(t)} hold={t.hold} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
-                    <td className={`${td} text-center`}><button type="button" className={btnRow} aria-expanded={open === t.id} aria-label={`Details of ${t.name || t.mid}`} onClick={() => setOpen(open === t.id ? 0 : t.id)}>{open === t.id ? 'Close' : 'Details'}</button></td>
+                    {own && <td className={`${td} text-center font-figure whitespace-nowrap`}>{t.answer ? sentAt(t) : <span className="text-slate-400 font-sans">Pending</span>}</td>}
+                    {cols.map((c) => <td key={c.key} className={`${td} text-center`}>{answer(t, c)}</td>)}
+                    <td className={`${td} text-center whitespace-nowrap`}><button type="button" className={btnRow} aria-expanded={open === k} aria-label={`Details of ${t.name || t.mid}`} onClick={() => details(t)}>{open === k ? 'Close' : 'Details'}</button>{edit && t.answer && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button>}</td>
                   </tr>
-                  {open === t.id && <tr className="bg-slate-50/70"><td colSpan={edit ? 7 : 6} className="px-4 pb-4 pt-2"><dl className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">{more.map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-sm text-slate-800 break-words">{v}</dd></div>)}</dl></td></tr>}
+                  {open === k && <tr className="bg-slate-50/70"><td colSpan={width} className="px-4 pb-4 pt-2">{!d.extra ? <div className="skeleton h-9 rounded-xl" aria-label="Loading" /> : <dl className="sticky left-4 max-w-5xl grid sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">{lines.map(([x, v]) => <div key={x}><dt className="text-xs text-slate-500">{x}</dt><dd className="text-sm text-slate-800 break-words">{v}</dd></div>)}{own && url && <div><dt className="text-xs text-slate-500">Map</dt><dd className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a></dd></div>}</dl>}</td></tr>}
                 </React.Fragment>
               );
             })}
@@ -89,7 +128,19 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         {!data && !error && <div className="p-5 flex flex-col gap-3" aria-label="Loading"><div className="skeleton h-9 rounded-xl" /><div className="skeleton h-9 rounded-xl" /><div className="skeleton h-9 rounded-xl" /></div>}
       </div>
       <Pager pg={pg} label="merchants" />
+      {photos && <PhotoDialog {...photos} onClose={() => setPhotos(null)} />}
+      {back && <ConfirmDialog title="Ask again" action="Ask again" onClose={() => setBack(null)} run={async () => { await takeBack(id, back.answer!); setBack(null); onSaved('The merchant is open again'); }} text={`The submission of ${back.staff} for ${back.name || back.mid} is taken back with its KPI points, and the form opens again for the staff member. The old answers stay in the database.`} />}
       {give && <GiveDialog page={page} {...give} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onSaved(t); }} />}
     </>
+  );
+};
+
+const PhotoDialog: React.FC<{ name: string; paths: string[]; onClose: () => void }> = ({ name, paths, onClose }) => {
+  const [urls, setUrls] = useState<string[] | null>(null), [error, setError] = useState('');
+  useEffect(() => { let on = true; photoUrls(paths).then((u) => { if (on) setUrls(u); }).catch((e) => { if (on) setError(String(e?.message || e)); }); return () => { on = false; }; }, [paths]);
+  return (
+    <MaterialDialog open title="Photos" sub={name} wide onClose={onClose}>
+      <div className="flex flex-col gap-4">{error && <Note>{error}</Note>}{urls ? urls.map((u, i) => (u ? <a key={i} href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt={`${name} ${i + 1}`} className="w-full rounded-2xl border border-slate-200 bg-white" /></a> : <Note key={i}>Photo {i + 1} was not found.</Note>)) : !error && <div className="skeleton h-72 rounded-2xl" aria-label="Loading" />}</div>
+    </MaterialDialog>
   );
 };

@@ -1,5 +1,5 @@
 /** (2 Jan 2027, SQL 133) The own form of a project: the kinds of field, ready forms of the existing items to start from, and how an answer reads. */
-import type { CheckAnswer, FieldKind, FormField, Project, ProjectAnswer } from '../services/projectService';
+import type { AnswerSummary, CheckAnswer, FieldKind, FormField, Project, ProjectAnswer } from '../services/projectService';
 import { workLabel } from './projectFile';
 import { stampPP } from './time';
 
@@ -120,3 +120,19 @@ export function answerText(r: ProjectAnswer, c: Col): string {
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 export const sentAt = (r: ProjectAnswer) => (r.at ? stampPP(new Date(r.at)) : '');
+/** The totals of each question, as lines for Excel: question, answer, count. */
+export function summaryRows(form: FormField[], sum: AnswerSummary): Array<[string, string, number | string]> {
+  return form.flatMap((f): Array<[string, string, number | string]> => {
+    const s = sum[f.id];
+    if (!s?.n) return [];
+    if (f.t === 'check') return [...new Set([...(f.items || []), ...Object.keys(s.i || {})])].filter((i) => s.i?.[i]).flatMap((i) => {
+      const t = new Map(answersOf(f).map((x) => [x.t, 0]));
+      Object.entries(s.i![i]).forEach(([v, c]) => { const w = checkText(f, v); t.set(w, (t.get(w) || 0) + c); });
+      return [...t].map(([w, c]): [string, string, number] => [`${f.label}: ${i}`, w, c]);
+    });
+    if (f.t === 'num') return [[f.label, 'Average', s.avg || 0], [f.label, 'Lowest', s.min || 0], [f.label, 'Highest', s.max || 0]];
+    if (f.t !== 'yesno' && f.t !== 'one' && f.t !== 'many' && f.t !== 'rate') return [];
+    const list = f.t === 'yesno' ? ['Yes', 'No'] : f.t === 'rate' ? ['5', '4', '3', '2', '1'] : f.items || [];
+    return [...new Set([...list, ...Object.keys(s.c || {})])].map((x): [string, string, number] => [f.label, x, s.c?.[x] || 0]);
+  });
+}
