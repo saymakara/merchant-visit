@@ -10,11 +10,11 @@ export const WORKS: Array<{ id: string; label: string }> = [
 ];
 export const workLabel = (id: string) => WORKS.find((w) => w.id === id)?.label || id;
 
-export const FILE_COLUMNS = ['Number', 'Merchant Name', 'MID', 'Contact Number', 'Branch Code', 'Location', 'Address', 'Google Map', 'Remark'] as const;
-type Key = 'no' | 'name' | 'mid' | 'phone' | 'branch' | 'place' | 'address' | 'map' | 'remark';
+export const FILE_COLUMNS = ['No.', 'Merchant Name', 'MID', 'Address', 'Location', 'Region', 'Contact Number', 'Google Map', 'Branch Code', 'Remark'] as const;
+type Key = 'region' | 'lat' | 'lng' | 'no' | 'name' | 'mid' | 'phone' | 'branch' | 'place' | 'address' | 'map' | 'remark';
 const NAMES: Record<Key, RegExp> = {
   no: /^(no|number|n|nº|#|item)$/, mid: /^(mid|merchantid|merchantidmid|merchantno|merchantnumber)$/, name: /^(merchantname|name|merchant|shopname|outletname|businessname)$/,
-  phone: /^(contactnumber|contact|contactno|phone|phonenumber|phoneno|tel|telephone|mobile)$/, branch: /^(branchcode|branch|branchname|branchid)$/, place: /^(location|area|khan)$/, address: /^(address|fulladdress|merchantaddress)$/,
+  phone: /^(contactnumber|contact|contactno|phone|phonenumber|phoneno|tel|telephone|mobile)$/, branch: /^(branchcode|branch|branchname|branchid)$/, place: /^(location|area|city|province)$/, region: /^(region|khan|district|khandistrict)$/, lat: /^(lat|latitude)$/, lng: /^(lng|long|lon|longitude)$/, address: /^(address|fulladdress|merchantaddress)$/,
   map: /^(googlemap|googlemaps|map|maplink|googlemaplink|coordinates?|gps|latlong|latlng)$/, remark: /^(remarks?|note|notes|comment)$/,
 };
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z#º]/g, '');
@@ -57,9 +57,9 @@ export function readMerchantRows(table: string[][]): MerchantFile {
     const m = midOf(get('mid')), problem = m.problem || (seen.has(m.mid) ? `Same MID as row ${seen.get(m.mid)}` : '');
     if (problem) { out.bad.push({ row, mid: m.mid, name, problem }); return; }
     seen.set(m.mid, row);
-    const map = get('map'), more: Record<string, string> = {};
+    const map = get('map') || (get('lat') && get('lng') ? `${get('lat')}, ${get('lng')}` : ''), more: Record<string, string> = {};
     extras.forEach(([j, label]) => { const v = (r[j] || '').trim(); if (v) more[label] = v.slice(0, 200); });
-    out.rows.push({ row, mid: m.mid, name, phone: phoneOf(get('phone')), place: get('place'), address: get('address'), map, remark: get('remark'), branch: get('branch'), extra: more });
+    out.rows.push({ row, mid: m.mid, name, phone: phoneOf(get('phone')), place: get('place'), region: get('region'), address: get('address'), map, remark: get('remark'), branch: get('branch'), extra: more });
     if (get('branch')) out.withBranch++;
     if (/-?\d{1,2}\.\d+\s*(,|%2C|!4d)\s*-?\d{1,3}\.\d+/i.test(map)) out.withPoint++; else if (/goo\.gl\//i.test(map)) out.shortLinks++;
   });

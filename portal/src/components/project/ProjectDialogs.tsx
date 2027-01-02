@@ -10,16 +10,21 @@ import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { readXlsxRows } from '../../utils/xlsxRead';
 import { BASIS, TYPES, ownForm } from '../../utils/projectForm';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
+import { Instruction } from './Instruction';
 import { Seg, field, label } from '../resource/rmUi';
 
 export const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{children}</p>;
 const n = (x: number) => x.toLocaleString('en-US');
 export const merchants = (x: number) => `${n(x)} ${x === 1 ? 'merchant' : 'merchants'}`;
 
+/** The Telegram groups of the Merchant Visit app, by category. */
+const GROUPS: Array<[string, string]> = [['POS', 'POS Terminal'], ['SB', 'Sound Box'], ['CC', 'Credit Card'], ['VISIT', 'Merchant Visit (KHQR and other)'], ['', 'Do not post']];
+const groupOf = (type: string) => (type === 'POS Terminal' ? 'POS' : type === 'Sound Box' ? 'SB' : type === 'Credit Card' ? 'CC' : 'VISIT');
+
 export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: () => void; onSaved: (id: number) => void }> = ({ project, today, onClose, onSaved }) => {
   const [v, setV] = useState({ name: project?.name || '', work: project?.work || 'FORM', start: project?.start || today, end: project?.end || addDaysYmd(today, 30), note: project?.note || '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), started = !!project && project.state !== 'DRAFT', own = ownForm(v);
-  const [type, setType] = useState(project?.type && !TYPES.includes(project.type) ? 'Other' : project?.type || ''), [other, setOther] = useState(project?.type && !TYPES.includes(project.type) ? project.type : ''), [by, setBy] = useState<KpiBasis>(project?.kpi_by || 'OUTLET'), [points, setPoints] = useState(String(project?.points || 0));
+  const [type, setType] = useState(project?.type && !TYPES.includes(project.type) ? 'Other' : project?.type || ''), [other, setOther] = useState(project?.type && !TYPES.includes(project.type) ? project.type : ''), [by, setBy] = useState<KpiBasis>(project?.kpi_by || 'OUTLET'), [points, setPoints] = useState(String(project?.points || 0)), [tg, setTg] = useState<string | null>(project && ownForm(project) ? project.tg ?? '' : null), group = tg ?? groupOf(type);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const save = async () => {
     if (v.name.trim().length < 2) { setError('Please write the project name.'); return; }
@@ -27,7 +32,7 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
     if (own && (type === 'Other' ? other.trim().length < 2 : !type)) { setError(type ? 'Please write the project type.' : 'Please choose the project type.'); return; }
     if (own && !(Number(points || 0) >= 0 && Number(points || 0) <= 1000)) { setError('KPI points must be between 0 and 1,000.'); return; }
     setBusy(true); setError('');
-    try { onSaved((await saveProject({ ...(project ? { id: project.id } : {}), ...v, ...(own ? { type: type === 'Other' ? other.trim() : type, kpi_by: by, points: Number(points || 0) } : {}) })).id); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
+    try { onSaved((await saveProject({ ...(project ? { id: project.id } : {}), ...v, ...(own ? { type: type === 'Other' ? other.trim() : type, kpi_by: by, points: Number(points || 0), tg: group } : {}) })).id); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
   };
   return (
     <MaterialDialog open title={project ? 'Edit project' : 'New project'} busy={busy} onClose={onClose} footer={(
@@ -36,7 +41,7 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
       <div className="flex flex-col gap-4">
         <label className={label}>Project name<input className={field} value={v.name} maxLength={100} onChange={set('name')} placeholder="POS Monthly Maintenance" /></label>
         <div className={label}>Form<Seg id="pjform" name="Form" fill items={[{ id: 'FORM', label: 'My own form' }, { id: 'OLD', label: 'Existing form' }]} value={own ? 'FORM' : 'OLD'} onChange={(x) => { if (!started) setV({ ...v, work: x === 'FORM' ? 'FORM' : own ? '' : v.work }); }} />
-          <span className="font-normal text-slate-500">{own ? 'You choose the fields. Answers and photos go to this page only.' : 'Staff use the usual form of the Merchant Visit app.'}</span></div>
+          <span className="font-normal text-slate-500">{own ? 'You choose the fields. Answers and photos are saved on this page.' : 'Staff use the usual form of the Merchant Visit app.'}</span></div>
         {own && (
           <>
             <label className={label}>Project type<select className={field} value={type} onChange={(e) => setType(e.target.value)}><option value="">Choose…</option>{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}<option value="Other">Other</option></select></label>
@@ -56,7 +61,9 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
             <span className="col-span-2 -mt-1.5 text-xs text-slate-500">{BASIS[by].text}.{Number(points || 0) ? '' : ' With 0, the project gives no KPI points.'}</span>
           </div>
         )}
-        <label className={label}>Instruction (optional)<textarea className={`${field} min-h-24`} value={v.note} maxLength={500} onChange={set('note')} /></label>
+        {own && <label className={label}>Post to Telegram group<select className={field} value={group} onChange={(e) => setTg(e.target.value)}>{GROUPS.map(([x, t]) => <option key={x} value={x}>{t}</option>)}</select></label>}
+        <label className={label}>Instruction (optional)<textarea className={`${field} min-h-36 leading-relaxed`} value={v.note} maxLength={2000} onChange={set('note')} placeholder={'One step on each line\nVisit the merchant and check the device\nTake one photo of the shop front'} /></label>
+        <Instruction note={v.note} className="-mt-1" />
         {error && <Note>{error}</Note>}
       </div>
     </MaterialDialog>
@@ -64,9 +71,9 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
 };
 
 const template = () => downloadXlsx('Project_Merchants_Template.xlsx', [
-  { name: 'Merchants', rows: [{ s: 2, c: [...FILE_COLUMNS] }, { s: 12, c: ['1', 'Sample Merchant', '000000000000001', '012345678', '105', 'Toul Kork', 'Street 271', '11.5564, 104.9282', 'Example, please replace'] }], widths: [9, 30, 19, 17, 13, 20, 34, 26, 30], freeze: 1 },
-  { name: 'How to fill', rows: [{ s: 2, c: ['Column', 'What to write'] }, ...([['MID', 'Required, 15 or 9 digits. Format the column as Text'], ['Merchant Name', 'Required'], ['Branch Code', 'Best way to find the team, for example 105. If empty, the branch is found from the MID, the map position or the Location'],
-    ['Google Map', 'Coordinates such as 11.5564, 104.9282, or a long Google Map link'], ['Other columns', 'Any other column is kept and shown with the merchant (up to 12)']].map((r): XRow => ({ s: 12, c: r })))], widths: [20, 95] }]);
+  { name: 'Merchants', rows: [{ s: 2, c: [...FILE_COLUMNS] }, { s: 12, c: ['1', 'Sample Merchant', '000000000000001', 'Street 271', 'Phnom Penh', 'Tuol Kouk', '012345678', '11.5564, 104.9282', '105', 'Example, please replace'] }], widths: [7, 30, 19, 34, 18, 20, 17, 30, 13, 30], freeze: 1 },
+  { name: 'How to fill', rows: [{ s: 2, c: ['Column', 'What to write'] }, ...([['MID', 'Required, 15 or 9 digits. Format the column as Text'], ['Merchant Name', 'Required'], ['Google Map', 'First choice to find the branch: a Google Map link, or coordinates such as 11.5564, 104.9282'], ['Branch Code', 'Second choice, used when there is no Google Map, for example 105'], ['Region', 'Third choice: the Khan, for example Tuol Kouk. It is shared evenly between the branches of that Khan'],
+    ['Other columns', 'Any other column is kept and shown with the merchant (up to 12)']].map((r): XRow => ({ s: 12, c: r })))], widths: [20, 95] }]);
 
 export const UploadDialog: React.FC<{ project: Project; onClose: () => void; onSaved: (text: string) => void }> = ({ project, onClose, onSaved }) => {
   const [file, setFile] = useState<MerchantFile | null>(null), [name, setName] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(''), [sent, setSent] = useState(0), pick = useRef<HTMLInputElement | null>(null);
@@ -103,11 +110,11 @@ export const UploadDialog: React.FC<{ project: Project; onClose: () => void; onS
         {error && <Note>{error}</Note>}
         {file && (
           <ul className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100" aria-label="Check of the file">
-            {line('Ready to add', n(file.rows.length))}{line('To correct', n(file.bad.length))}{line('With a branch code', n(file.withBranch))}{line('With a map position', n(file.withPoint))}
-            {file.shortLinks > 0 && line('Short map link only', n(file.shortLinks))}{file.extras.length > 0 && line('Other columns kept', file.extras.join(', '))}
+            {line('Ready to add', n(file.rows.length))}{line('To correct', n(file.bad.length))}{line('With a map position', n(file.withPoint))}
+            {file.shortLinks > 0 && line('With a short map link', n(file.shortLinks))}{line('With a branch code', n(file.withBranch))}{file.extras.length > 0 && line('Other columns kept', file.extras.join(', '))}
           </ul>
         )}
-        {file && file.rows.length > file.withBranch && <p className="text-xs text-slate-500">Without a branch code, the branch is found from the earlier records of the MID, then the map position, then the Location. The rest waits under “Needs a branch”.</p>}
+        {file && <p className="text-xs text-slate-500">The branch is found from the Google Map, then the Branch Code, then the Khan in Region.{file.shortLinks > 0 ? ' Short map links are opened in the next minutes. Share to staff after that.' : ''}</p>}
         {file && file.bad.length > 0 && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-700">To correct</span><button type="button" className={btnLight} onClick={problems}><Download className="w-3.5 h-3.5" aria-hidden />Download list</button></div>

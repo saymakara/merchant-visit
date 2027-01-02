@@ -11,6 +11,7 @@ import { daysBetween, restDay } from '../../utils/resourcePlan';
 import { btnLight, btnPrimary } from '../MaterialsUi';
 import { Empty, Figure, Seg, card } from '../resource/rmUi';
 import { FormBuilder } from './FormBuilder';
+import { Instruction } from './Instruction';
 import { MerchantList } from './MerchantList';
 import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
 
@@ -36,7 +37,6 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
           <div className="min-w-0 flex-1 basis-72">
             <h2 className="text-xl font-semibold flex flex-wrap items-center gap-2.5">{p.name}<StatusTag s={projectStatus(p)} /></h2>
             <p className="mt-1 text-sm text-slate-600">{projectKind(p)}, {rangeLong(p.start, p.end)}{own && p.points ? `, ${n(p.points)} KPI ${p.points === 1 ? 'point' : 'points'} for each ${BASIS[p.kpi_by || 'OUTLET'].label.toLowerCase()}` : ''}</p>
-            {p.note && <p className="mt-2 text-sm text-slate-700 whitespace-pre-line max-w-3xl">{p.note}</p>}
           </div>
           {page.can_edit && (
             <div className="flex flex-wrap gap-2">
@@ -50,6 +50,8 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             </div>
           )}
         </div>
+        {p.note && <Instruction note={p.note} />}
+        {editable && !!p.links && <p role="status" className="rounded-xl bg-[#eef5fa] text-[#23618b] px-4 py-2.5 text-sm">{p.links === 1 ? '1 Google Map link is' : `${n(p.links)} Google Map links are`} being opened to find the branch. Please share to staff after that.</p>}
         {editable && p.state === 'ACTIVE' && p.no_staff > 0 && (
           <div role="status" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-2.5 flex flex-wrap items-center gap-3 text-sm"><span className="flex-1 basis-60">{p.no_staff === 1 ? '1 merchant has' : `${n(p.no_staff)} merchants have`} no staff member, so nobody sees {p.no_staff === 1 ? 'it' : 'them'} in the Merchant Visit app.</span><button type="button" className={btnLight} onClick={() => setDlg('share')}>Share now</button></div>
         )}
