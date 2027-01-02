@@ -29,7 +29,7 @@ const asLine = (t: ProjectTask): Line => ({ ...t, answer: null, at: null, proble
 const fromList = (f: TaskFilter) => f.status === 'OPEN' || f.status === 'NOBRANCH' || f.status === 'NOSTAFF' || (f.status === 'HOLD' && !!f.reason);
 const answerFilter = ({ q, branch, staff, status }: TaskFilter) => ({ q, branch, staff, status }) as AnswerFilter;
 const Dash: React.FC<{ title: string }> = ({ title }) => <span className="text-slate-300" title={title}>–</span>;
-const FROM: Record<string, string> = { MAP: 'Google Map', FILE: 'Branch Code', KHAN: 'Khan', MID: 'Earlier records of the MID', PLACE: 'Location', HAND: 'Chosen by an Admin' };
+const FROM: Record<string, string> = { MAP: 'Google Map', FILE: 'Branch Code', KHAN: 'Khan', MID: 'Earlier records of the MID', PLACE: 'Location', HAND: 'Chosen by an Admin', STAFF: 'Station of the staff member' };
 const digits = (s: unknown) => String(s ?? '').replace(/\D/g, '').replace(/^(?:855|0)/, '');
 const num = (v: number): XCell => ({ n: v });
 /** Only a web address or a plain position opens; anything else in the file is shown as nothing. */
