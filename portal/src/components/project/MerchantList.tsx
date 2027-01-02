@@ -9,6 +9,7 @@ import { stampPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { BusyLabel, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
+import { useKept } from '../../utils/keptView';
 import { Pager } from '../Pager';
 import { Empty, SearchBox, field, td, th } from '../resource/rmUi';
 import { GiveDialog, merchants } from './ProjectDialogs';
@@ -19,11 +20,11 @@ const stOf = (t: ProjectTask) => t.st || (t.done_at ? 'DONE' : 'NEW');
 const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com)\/\S+/.exec(s), p = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(s); return l ? l[0] : p ? `https://www.google.com/maps?q=${p[1]},${p[2]}` : ''; };
 
 export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; setFilter: (f: TaskFilter) => void; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, filter, setFilter, again, onSaved, triggerToast }) => {
-  const id = page.project.id, [q, setQ] = useState(filter.q), [data, setData] = useState<{ total: number; rows: ProjectTask[] } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const id = page.project.id, [q, setQ] = useState(filter.q), [data, setData] = useKept<{ total: number; rows: ProjectTask[] } | null>(`pj.${id}.tasks`, null, JSON.stringify(filter)), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [open, setOpen] = useState(0), seq = useRef(0);
   const edit = page.can_edit && page.project.state !== 'CLOSED';
   useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
-  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status, filter.reason]), { start, pageSize } = pg;
+  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status, filter.reason], '', `pj.${id}.tasks`), { start, pageSize } = pg;
   useEffect(() => {
     const my = ++seq.current; setBusy(true);
     fetchTasks(id, filter, start, pageSize).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });

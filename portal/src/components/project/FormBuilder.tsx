@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Camera, EyeOff, MapPin, PenLine, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { fetchProjects, saveForm, type CheckAnswer, type FormField, type Project } from '../../services/projectService';
+import { useKept } from '../../utils/keptView';
 import { ANSWERS, KINDS, READY, answersOf, choicesOf, copyForm, filledIn, hasItems, kindOf, newField, ownForm, photosLeft, readyForm } from '../../utils/projectForm';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { field, label } from '../resource/rmUi';
@@ -15,9 +16,9 @@ const Switch: React.FC<{ on: boolean; set: (v: boolean) => void; name: string; d
 );
 
 export const FormBuilder: React.FC<{ project: Project; edit: boolean; onSaved: (text: string) => void; onDirty: (v: boolean) => void }> = ({ project, edit, onSaved, onDirty }) => {
-  const saved = useMemo(() => project.form || [], [project.form]), [form, setForm] = useState<FormField[]>(saved), [busy, setBusy] = useState(false), [error, setError] = useState(''), [others, setOthers] = useState<Project[]>([]), [swap, setSwap] = useState<{ name: string; form: FormField[] } | null>(null);
+  const text = JSON.stringify(project.form || []), saved = useMemo<FormField[]>(() => JSON.parse(text), [text]), /* a form that is not saved yet is still there after a visit to another page */ [form, setForm] = useKept<FormField[]>(`pj.${project.id}.form`, saved, text), was = useRef(saved), [busy, setBusy] = useState(false), [error, setError] = useState(''), [others, setOthers] = useState<Project[]>([]), [swap, setSwap] = useState<{ name: string; form: FormField[] } | null>(null);
   const kept = useMemo(() => new Set((project.answers || 0) > 0 ? saved.map((f) => f.id) : []), [project.answers, saved]), dirty = JSON.stringify(form) !== JSON.stringify(saved), left = photosLeft(form);
-  useEffect(() => { setForm(saved); }, [saved]);
+  useEffect(() => { if (was.current !== saved) { was.current = saved; setForm(saved); } }, [saved, setForm]);
   useEffect(() => { setError(''); }, [form]);   // a warning goes away as soon as the form is changed
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   useEffect(() => { if (edit) fetchProjects().then((r) => setOthers(r.projects.filter((p) => p.id !== project.id && ownForm(p) && p.form?.length))).catch(() => {}); }, [edit, project.id]);
