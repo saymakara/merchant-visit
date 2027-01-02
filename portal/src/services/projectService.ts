@@ -17,7 +17,7 @@ export interface Project {
 export interface ProjectBranch { id: string; name: string; total: number; done: number; progress?: number; hold?: number; no_staff: number; lead: string }
 export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; progress?: number; hold?: number; last: string | null; /** not done in all projects that are not closed */ load: number }
 export interface ProjectPage {
-  can_edit: boolean; today: string; project: Project; /** how the branches were found */ from: Partial<Record<'FILE' | 'MID' | 'MAP' | 'PLACE' | 'HAND' | 'NONE', number>>;
+  can_edit: boolean; today: string; project: Project; /** how the branches were found */ from: Partial<Record<'FILE' | 'MID' | 'MAP' | 'PLACE' | 'HAND' | 'KHAN' | 'STAFF' | 'NONE', number>>;
   /** merchants on hold for each reason */ holds?: Record<string, number>; branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; /** everyone in the staff list, also Zone-Leads and managers (SQL 132) */ people?: Array<{ id: string; name: string; branch_id: string | null; role: string; load: number }>; field_staff: Array<{ id: string; name: string; branch_id: string; load: number }>;
 }
 export interface ProjectTask {
