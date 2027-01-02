@@ -12,6 +12,7 @@ import { btnLight, btnPrimary } from '../MaterialsUi';
 import { Empty, Figure, Seg, card } from '../resource/rmUi';
 import { FormBuilder } from './FormBuilder';
 import { Instruction } from './Instruction';
+import { StatusDonut } from './StatusDonut';
 import { MerchantList } from './MerchantList';
 import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
 
@@ -50,7 +51,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             </div>
           )}
         </div>
-        {p.note && <Instruction note={p.note} />}
+        {(p.note || p.total > 0) && <div className={`grid gap-4 ${p.note && p.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_21rem]' : p.note ? '' : 'max-w-[21rem]'}`}>{p.note && <Instruction note={p.note} />}{p.total > 0 && <StatusDonut project={p} onPick={(s) => show({ status: s })} />}</div>}
         {editable && !!p.links && <p role="status" className="rounded-xl bg-[#eef5fa] text-[#23618b] px-4 py-2.5 text-sm">{p.links === 1 ? '1 Google Map link is' : `${n(p.links)} Google Map links are`} being opened to find the branch. Please share to staff after that.</p>}
         {editable && p.state === 'ACTIVE' && p.no_staff > 0 && (
           <div role="status" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-2.5 flex flex-wrap items-center gap-3 text-sm"><span className="flex-1 basis-60">{p.no_staff === 1 ? '1 merchant has' : `${n(p.no_staff)} merchants have`} no staff member, so nobody sees {p.no_staff === 1 ? 'it' : 'them'} in the Merchant Visit app.</span><button type="button" className={btnLight} onClick={() => setDlg('share')}>Share now</button></div>

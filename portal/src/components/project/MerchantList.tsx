@@ -29,16 +29,15 @@ const asLine = (t: ProjectTask): Line => ({ ...t, answer: null, at: null, proble
 const fromList = (f: TaskFilter) => f.status === 'OPEN' || f.status === 'NOBRANCH' || f.status === 'NOSTAFF' || (f.status === 'HOLD' && !!f.reason);
 const answerFilter = ({ q, branch, staff, status }: TaskFilter) => ({ q, branch, staff, status }) as AnswerFilter;
 const Dash: React.FC<{ title: string }> = ({ title }) => <span className="text-slate-300" title={title}>–</span>;
-/** These stand in the opened line only. The contact number in the table is the one of the uploaded list. */
-const BELOW = new Set(['merchant', 'phone', 'gps', 'photo', 'sign']);
 const FROM: Record<string, string> = { MAP: 'Google Map', FILE: 'Branch Code', KHAN: 'Khan', MID: 'Earlier records of the MID', PLACE: 'Location', HAND: 'Chosen by an Admin' };
 const digits = (s: unknown) => String(s ?? '').replace(/\D/g, '').replace(/^(?:855|0)/, '');
 const num = (v: number): XCell => ({ n: v });
 /** Only a web address or a plain position opens; anything else in the file is shown as nothing. */
 const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com)\/\S+/.exec(s), p = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(s); return l ? l[0] : p ? `https://www.google.com/maps?q=${p[1]},${p[2]}` : ''; };
 
-const Detail: React.FC<{ k: string; wide?: boolean; children: React.ReactNode }> = ({ k, wide, children }) => <div className={`grid gap-4 py-1.5 ${wide ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)]'}`}><dt className="text-slate-500 break-words">{k}</dt><dd className="break-words text-slate-800">{children}</dd></div>;
-const Part: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <section aria-label={title} className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5"><h4 className="mb-1.5 text-sm font-semibold text-[#155484]">{title}</h4>{children}</section>;
+/** The opened line: short fields side by side, the name above its value. */
+const Detail: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }) => <div className="min-w-0"><dt className="text-xs text-slate-500 leading-snug break-words">{k}</dt><dd className="mt-0.5 text-[13px] text-slate-800 leading-snug break-words">{children}</dd></div>;
+const Part: React.FC<{ title: string; tools?: React.ReactNode; children: React.ReactNode }> = ({ title, tools, children }) => <section aria-label={title} className="px-5 py-3.5"><div className="flex items-center justify-between gap-3 min-h-7 mb-1.5"><h4 className="text-sm font-semibold text-[#155484]">{title}</h4>{tools && <div className="flex gap-2">{tools}</div>}</div><dl className="grid grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6 gap-x-8 gap-y-3">{children}</dl></section>;
 const MapLink: React.FC<{ url: string }> = ({ url }) => <a href={url} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open map</a>;
 /** A click on the line opens it; a button or a link in the line, and marking a text, do their own work. */
 const onLine = (e: React.MouseEvent) => !(e.target as HTMLElement).closest('button,a,input') && !window.getSelection()?.toString();
@@ -57,7 +56,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
   }, [id, filter, start, pageSize, again, byAnswer]);
   useEffect(() => { setOpen(''); setMore({}); }, [id, filter, start, pageSize, again]);
   useEffect(() => { setPicked(new Map()); }, [id, filter, again]);
-  const rows = useMemo(() => data?.rows || [], [data]), shown = useMemo(() => columnsOf(form, rows), [form, rows]), remark = shown.find((c) => c.f.t === 'text' && /^remarks?$/i.test(c.label.trim())), cols = shown.filter((c) => c !== remark && !BELOW.has(c.f.t)), all = rows.length > 0 && rows.every((t) => picked.has(keyOf(t))), moving = [...new Set(picked.values())].filter(Boolean);
+  const rows = useMemo(() => data?.rows || [], [data]), shown = useMemo(() => columnsOf(form, rows), [form, rows]), remark = shown.find((c) => c.f.t === 'text' && /^remarks?$/i.test(c.label.trim())), all = rows.length > 0 && rows.every((t) => picked.has(keyOf(t))), moving = [...new Set(picked.values())].filter(Boolean);
   /** Every line can be ticked, on any page. The value is the merchant that can still change hands; 0 for a completed one, which stays with the staff member who did it. */
   const tick = (list: Line[], on: boolean) => setPicked((o) => { const n = new Map(o); list.forEach((t) => { if (on) n.set(keyOf(t), stOf(t) === 'DONE' ? 0 : t.id); else n.delete(keyOf(t)); }); return n; });
   /** What the answer does not carry (remark, map, the other columns of the file) is read when somebody opens the line. */
@@ -90,19 +89,19 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setExporting(false); }
   };
   /** One field of the form in the line of its merchant. */
-  const answer = (t: Line, c: Col, full = false) => {
+  const answer = (t: Line, c: Col) => {
     if (!t.answer) return c.note ? null : <Dash title="Not submitted yet" />;
     const ph = photosOf(t, c), map = mapOf(t, c), v = answerText(t, c);
     if (ph.length) return <button type="button" className={btnRow} aria-label={`${c.label} of ${t.name || t.mid}`} onClick={() => setPhotos({ name: `${t.name || t.mid}, ${c.label}`, paths: ph })}>{v}</button>;
     if (map) return <a href={map} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open map</a>;
-    return v ? <span className={`${full ? '' : 'inline-block max-w-64 truncate align-bottom'} ${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <Dash title="Not filled in" />;
+    return v ? <span className={`${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <Dash title="Not filled in" />;
   };
   /** One Remark for each line: why it is on Hold & Delay, else what staff wrote in the Remark of the form. */
   const remarkOf = (t: Line) => {
     if (stOf(t) === 'HOLD' && t.hold) return <span className="inline-block max-w-64 break-words">{t.hold.reason}{t.hold.note ? `: ${t.hold.note}` : ''}</span>;
     return t.answer && remark ? answer(t, remark) : <Dash title="No remark" />;
   };
-  const width = 9 + (page.can_edit ? 1 : 0) + cols.length;
+  const width = 9 + (page.can_edit ? 1 : 0);
   return (
     <>
       <div className="p-4 flex flex-wrap items-center gap-3">
@@ -126,12 +125,12 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         <table className="w-full text-left" aria-label="Merchants">
           <thead><tr>
             <th className={`${th} w-[76px]`}><NoCell header box={edit && rows.length > 0 && <SelectBox light checked={all} onChange={() => tick(rows, !all)} label={all ? 'Unselect this page' : 'Select this page'} />} onBoxClick={edit && rows.length > 0 ? () => tick(rows, !all) : undefined}>No.</NoCell></th>
-            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th><th className={`${th} text-center`}>MID</th><th className={`${th} text-center`}>Location</th>{page.can_edit && <th className={`${th} text-center`}>Contact Number</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th>{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Remark</th><th className={`${th} w-10 sticky right-0 z-20`}><span className="sr-only">Open</span></th>
+            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th><th className={`${th} text-center`}>MID</th><th className={`${th} text-center`}>Location</th>{page.can_edit && <th className={`${th} text-center`}>Contact Number</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th><th className={`${th} text-center`}>Remark</th><th className={`${th} w-10 sticky right-0 z-20`}><span className="sr-only">Open</span></th>
           </tr></thead>
           <tbody>
             {rows.map((t, i) => {
-              const k = keyOf(t), on = picked.has(k), d: Line = t.extra ? t : { ...t, ...more[t.id], answer: t.answer }, url = mapUrl(d.map || ''), finished = stOf(t) === 'DONE', lines = [['Address', d.address], ['Region', d.region], ['Google Map', url], ['Remark in the file', d.remark], ...Object.entries(d.extra || {}), ['Branch found from', FROM[d.from || ''] || ''], ['Branch Code in the file', d.branch_in && !d.branch_in.includes(t.branch_id || '-') ? d.branch_in : ''], ...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : [])].filter((x) => x[1]) as string[][],
-                seen = t.answer ? shown.filter((c) => !['gps', 'photo', 'sign'].includes(c.f.t) && (!c.note || answerText(t, c)) && !(c.f.t === 'phone' && digits(answerText(t, c)) === digits(t.phone)) && !(c.f.t === 'merchant' && !answerText(t, c))) : [], spot = t.answer ? shown.filter((c) => mapOf(t, c)) : [], pics = t.answer ? shown.flatMap((c) => photosOf(t, c).map((path) => ({ path, name: c.label }))) : [];
+              const k = keyOf(t), on = picked.has(k), d: Line = t.extra ? t : { ...t, ...more[t.id], answer: t.answer }, url = mapUrl(d.map || ''), finished = stOf(t) === 'DONE', lines = [['Address', d.address], ['Region', d.region], ['Google Map', url], ['Remark in the file', d.remark], ...Object.entries(d.extra || {}), ['Branch found from', FROM[d.from || ''] || ''], ['Branch Code in the file', d.branch_in && !d.branch_in.includes(t.branch_id || '-') ? d.branch_in : ''], ...(t.hold ? [['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : [])].filter((x) => x[1]) as string[][],
+                seen = t.answer ? shown.filter((c) => c !== remark && !(c.f.t === 'photo' && (t.post || !photosOf(t, c).length)) && (!c.note || answerText(t, c)) && !(c.f.t === 'phone' && digits(answerText(t, c)) === digits(t.phone)) && !(c.f.t === 'merchant' && !answerText(t, c))) : [];
               return (
                 <React.Fragment key={k}>
                   <tr onClick={(e) => { if (onLine(e)) details(t); }} className={`group border-t border-slate-100 cursor-pointer ${on ? 'bg-[#eaf0ed]' : 'hover:bg-slate-50'}`}>
@@ -143,21 +142,19 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
                     <td className={`${td} text-center`}>{edit && !finished && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
                     <td className={`${td} text-center`}><StatusTag s={stOf(t)} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
-                    {cols.map((c) => <td key={c.key} className={`${td} text-center`}>{answer(t, c)}</td>)}
-                    <td className={`${td} text-center`}>{remarkOf(t)}</td>
+                    <td className={`${td} !whitespace-normal min-w-36 text-center`}>{remarkOf(t)}</td>
                     <td className={`${td} sticky right-0 z-10 ${on ? 'bg-[#eaf0ed]' : 'bg-white group-hover:bg-slate-50'}`}><button type="button" className="flex p-1 rounded-md cursor-pointer" aria-expanded={open === k} aria-label={`Details of ${t.name || t.mid}`} onClick={() => details(t)}><ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open === k ? 'rotate-180' : ''}`} aria-hidden /></button></td>
                   </tr>
                   <AnimatePresence initial={false}>
                     {open === k && (
                       <motion.tr key="d" initial="initial" animate="animate" exit="exit"><td colSpan={width} className="p-0 bg-[#f6f9fb]">
-                        <motion.div variants={ACCORDION_EXPAND_VARIANTS} style={{ width: wide || undefined }} className="sticky left-0 px-5 py-4 text-[13px] leading-relaxed text-slate-700 whitespace-normal">
-                          <div className={`grid gap-4 items-start ${t.answer ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]' : 'max-w-2xl'}`}>
-                            <div className="grid gap-4"><Part title="Merchant list"><dl className="divide-y divide-slate-100">{lines.map(([x, v]) => <Detail key={x} k={x}>{x === 'Google Map' ? <MapLink url={v} /> : v}</Detail>)}</dl>{!d.extra ? <div className="skeleton h-5 rounded-lg" aria-label="Loading" /> : !lines.length && <p className="text-slate-500">Nothing more in the list.</p>}</Part>
-                            {pics.length > 0 && <Part title="Photos"><Thumbs list={pics} onOpen={(name, path) => setPhotos({ name: `${t.name || t.mid}, ${name}`, paths: [path] })} /></Part>}</div>
+                        <motion.div variants={ACCORDION_EXPAND_VARIANTS} style={{ width: wide || undefined }} className="sticky left-0 px-5 py-3 text-[13px] leading-relaxed text-slate-700 whitespace-normal">
+                          <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
+                            <Part title="Merchant details">{lines.map(([x, v]) => <Detail key={x} k={x}>{x === 'Google Map' ? <MapLink url={v} /> : v}</Detail>)}{!d.extra ? <div className="skeleton h-5 rounded-lg" aria-label="Loading" /> : !lines.length && <Detail k="Uploaded list">Nothing more</Detail>}</Part>
                             {t.answer && (
-                              <Part title="Visit">
-                                <dl className="divide-y divide-slate-100"><Detail wide k="Submitted">{sentAt(t)}</Detail>{t.edited_at && <Detail wide k="Edited">{stampPP(new Date(t.edited_at))}, {t.edited_by}</Detail>}{spot.map((c) => <Detail wide key={c.key} k="Google Map"><MapLink url={mapOf(t, c)} /></Detail>)}{seen.map((c) => <Detail wide key={c.key} k={c.f.t === 'phone' ? 'New contact number' : c.label}>{answer(t, c, true)}</Detail>)}</dl>
-                                {edit && <div className="flex flex-wrap gap-2 pt-3">{canEdit(form) && <button type="button" className={btnRow} aria-label={`Edit the answers of ${t.name || t.mid}`} onClick={() => setFix(t)}>Edit answers</button>}<button type="button" className={btnRow} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button></div>}
+                              <Part title="Visit result" tools={edit && <>{canEdit(form) && <button type="button" className={btnRow} aria-label={`Edit the answers of ${t.name || t.mid}`} onClick={() => setFix(t)}>Edit answers</button>}<button type="button" className={btnRow} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button></>}>
+                                <Detail k="Submitted">{sentAt(t)}</Detail>{t.edited_at && <Detail k="Edited">{stampPP(new Date(t.edited_at))}, {t.edited_by}</Detail>}{t.post && <Detail k="Telegram"><a href={t.post} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open post</a></Detail>}
+                                {seen.map((c) => <Detail key={c.key} k={c.f.t === 'phone' ? 'New contact number' : c.f.t === 'gps' ? 'Google Map' : c.label}>{answer(t, c)}</Detail>)}
                               </Part>
                             )}
                           </div>
@@ -180,13 +177,6 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
       {give && <GiveDialog page={page} {...give} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onSaved(t); }} />}
     </>
   );
-};
-
-/** Small pictures in the opened line; a click shows the photo large. */
-const Thumbs: React.FC<{ list: Array<{ path: string; name: string }>; onOpen: (name: string, path: string) => void }> = ({ list, onOpen }) => {
-  const key = list.map((x) => x.path).join('|'), [urls, setUrls] = useState<string[] | null>(null);
-  useEffect(() => { let on = true; photoUrls(key.split('|')).then((u) => { if (on) setUrls(u); }).catch(() => { if (on) setUrls([]); }); return () => { on = false; }; }, [key]);
-  return <div className="grid grid-cols-3 gap-2.5 pt-1">{list.map((x, i) => !urls ? <div key={x.path} className="skeleton aspect-[4/3] rounded-xl" aria-label="Loading" /> : urls[i] ? <button key={x.path} type="button" className="text-left cursor-pointer group/p" aria-label={`Open ${x.name} ${i + 1}`} onClick={() => onOpen(x.name, x.path)}><img src={urls[i]} alt="" loading="lazy" className="w-full aspect-[4/3] object-cover rounded-xl border border-slate-200 bg-slate-50 group-hover/p:border-[#9fbfd4]" /><span className="block mt-1 text-xs text-slate-500 truncate">{x.name}</span></button> : <p key={x.path} className="text-slate-500">{x.name} was not found.</p>)}</div>;
 };
 
 const PhotoDialog: React.FC<{ name: string; paths: string[]; onClose: () => void }> = ({ name, paths, onClose }) => {
