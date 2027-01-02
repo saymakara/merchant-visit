@@ -114,7 +114,7 @@ export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onS
       <><button type="button" className={btnLight} disabled={step >= 0} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={step >= 0} onClick={() => void go()}><BusyLabel busy={step >= 0}>{step >= 0 ? `Branch ${Math.min(step + 1, open.length)} of ${open.length}` : 'Share evenly'}</BusyLabel></button></>
     )}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-slate-600">Staff with fewer merchants in all projects get more, so the totals become as even as possible. Managers and Zone-Leads are not included. You can move merchants later.</p>
+        <p className="text-sm text-slate-600">Staff with fewer merchants in all projects get more, so the totals become as even as possible. Managers and Zone-Leads are not included, but you can reassign merchants to them later.</p>
         {error && <Note>{error}</Note>}
         <table className="w-full text-sm rounded-2xl border border-slate-200 bg-white overflow-hidden border-separate border-spacing-0" aria-label="Merchants of each person, all projects">
           <thead><tr className="text-slate-500"><th className="px-4 py-2.5 text-left font-medium">Not done, all projects</th><th className="px-2 py-2.5 w-16 text-center font-medium">Now</th><th className="px-2 py-2.5 w-20 text-center font-medium">After</th></tr></thead>
@@ -136,12 +136,15 @@ export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onS
 /** from: the staff member who has the merchants now (not offered again). near: this branch is listed first. */
 export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string; onClose: () => void; onSaved: (text: string) => void }> = ({ page, ids, start, from, near, onClose, onSaved }) => {
   const [to, setTo] = useState(start), [staff, setStaff] = useState(''), [branch, setBranch] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const names = new Map(page.all_branches.map((b) => [b.id, b.name])), ready = to === 'staff' ? !!staff : !!branch;
-  // Head Office has staff, but is not a branch that merchants can be given to
-  const groups = [...page.all_branches, ...[...new Set(page.field_staff.map((s) => s.branch_id))].filter((id) => !names.has(id)).map((id) => ({ id, name: id === '100' ? 'Head Office' : id }))].sort((a, b) => Number(b.id === near) - Number(a.id === near));
+  const [q, setQ] = useState(''), ready = to === 'staff' ? !!staff : !!branch;
+  const people = page.people || page.field_staff.map((s) => ({ ...s, role: '' })), names = new Map(page.all_branches.map((b) => [b.id, b.name]));
+  const place = (id: string | null) => (!id ? 'No branch' : branchLabel(names.get(id) || (id === '100' ? 'Head Office' : id), id)), words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // the person who was chosen stays in the list, whatever is searched
+  const found = people.filter((s) => s.id !== from && (s.id === staff || words.every((w) => `${s.name} ${s.id} ${place(s.branch_id)} ${s.role}`.toLowerCase().includes(w))));
+  const groups = [...new Set(found.map((s) => s.branch_id))].sort((a, b) => Number(b === near) - Number(a === near) || (a || '').localeCompare(b || ''));
   const save = async () => {
     setBusy(true); setError('');
-    try { const k = await giveAll(page.project.id, ids, to === 'staff' ? { staff_id: staff } : { branch_id: branch }); onSaved(`${merchants(k)} ${to === 'staff' ? `given to ${page.field_staff.find((s) => s.id === staff)?.name || staff}` : 'moved'}`); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
+    try { const k = await giveAll(page.project.id, ids, to === 'staff' ? { staff_id: staff } : { branch_id: branch }); onSaved(`${merchants(k)} ${to === 'staff' ? `given to ${people.find((s) => s.id === staff)?.name || staff}` : 'moved'}`); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
   };
   return (
     <MaterialDialog open title={`Reassign ${merchants(ids.length)}`} busy={busy} onClose={onClose} footer={(
@@ -150,7 +153,26 @@ export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'st
       <div className="flex flex-col gap-4">
         <Seg id="pjgive" name="Reassign to" fill items={[{ id: 'staff', label: 'Staff member' }, { id: 'branch', label: 'Branch' }]} value={to} onChange={setTo} />
         {to === 'staff'
-          ? <label className={label}>Staff member<select className={field} value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Choose…</option>{groups.map((b) => { const l = page.field_staff.filter((s) => s.branch_id === b.id && s.id !== from); return l.length ? <optgroup key={b.id} label={branchLabel(b.name, b.id)}>{l.map((s) => <option key={s.id} value={s.id}>{s.name}, {n(s.load)} not done</option>)}</optgroup> : null; })}</select></label>
+          ? (
+            <div className="flex flex-col gap-3">
+              <label className={label}>Staff member<input type="search" className={field} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, staff ID or branch" autoComplete="off" /></label>
+              <div role="radiogroup" aria-label="Staff member" className="rounded-2xl border border-slate-200 bg-white overflow-y-auto max-h-[calc(100dvh-25rem)] min-h-48">
+                {groups.map((b) => (
+                  <div key={b || 'none'} role="group" aria-label={place(b)}>
+                    <p className="sticky top-0 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 border-b border-slate-100">{place(b)}</p>
+                    {found.filter((s) => s.branch_id === b).map((s) => (
+                      <label key={s.id} className={`flex items-center gap-3 px-4 py-2.5 text-sm border-b border-slate-100 cursor-pointer ${s.id === staff ? 'bg-[#e8f2f9]' : 'hover:bg-slate-50'}`}>
+                        <input type="radio" name="pjgive-staff" value={s.id} checked={s.id === staff} onChange={() => setStaff(s.id)} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" />
+                        <span className="flex-1 min-w-0"><span className="block text-slate-800">{s.name}</span><span className="block text-xs text-slate-500">{s.id}{s.role && `, ${s.role}`}</span></span>
+                        {s.load > 0 && <span className="text-xs text-slate-500 font-figure whitespace-nowrap">{n(s.load)} not done</span>}
+                      </label>
+                    ))}
+                  </div>
+                ))}
+                {!found.length && <p className="px-4 py-6 text-sm text-slate-500 text-center">No staff member found.</p>}
+              </div>
+            </div>
+          )
           : <label className={label}>Branch<select className={field} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select><span className="font-normal text-slate-500">In another branch, the merchant needs a new staff member.</span></label>}
         <p className="text-xs text-slate-500">Merchants that are already done stay as they are.</p>
         {error && <Note>{error}</Note>}
