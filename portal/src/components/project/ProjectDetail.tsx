@@ -6,13 +6,12 @@ import { forget, useKept } from '../../utils/keptView';
 import { workLabel } from '../../utils/projectFile';
 import { BASIS, ownForm, projectKind } from '../../utils/projectForm';
 import { rangeLong } from '../../utils/reportPeriods';
-import { REASONS, StatusTag, WORK, notStarted, projectStatus } from '../../utils/projectStatus';
-import { daysBetween, restDay } from '../../utils/resourcePlan';
+import { REASONS, StatusTag, projectStatus } from '../../utils/projectStatus';
 import { btnLight, btnPrimary } from '../MaterialsUi';
-import { Empty, Figure, Seg, card } from '../resource/rmUi';
+import { Empty, Seg, card } from '../resource/rmUi';
 import { FormBuilder } from './FormBuilder';
 import { Instruction } from './Instruction';
-import { StatusDonut } from './StatusDonut';
+import { StatusDonuts } from './StatusDonuts';
 import { MerchantList } from './MerchantList';
 import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
 
@@ -28,7 +27,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
   const go = (run: () => void) => { if (dirty) setLeave(() => run); else run(); };
   const show = (f: Partial<TaskFilter>) => go(() => { setFilter({ ...NONE, ...f }); setView('merchants'); });
   const done = (text: string) => { setDlg(''); onChanged(text); };
-  const left = p.total - p.done, first = page.today > p.start ? page.today : p.start, days = daysBetween(first, p.end).filter((d) => !restDay(d)).length;
+  const left = p.total - p.done;
   const editable = page.can_edit && p.state !== 'CLOSED';
   return (
     <div className="flex flex-col gap-4">
@@ -51,7 +50,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             </div>
           )}
         </div>
-        {(p.note || p.total > 0) && <div className={`grid gap-4 ${p.note && p.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_21rem]' : p.note ? '' : 'max-w-[21rem]'}`}>{p.note && <Instruction note={p.note} />}{p.total > 0 && <StatusDonut project={p} onPick={(s) => show({ status: s })} />}</div>}
+        {p.note && <Instruction note={p.note} />}
         {editable && !!p.links && <p role="status" className="rounded-xl bg-[#eef5fa] text-[#23618b] px-4 py-2.5 text-sm">{p.links === 1 ? '1 Google Map link is' : `${n(p.links)} Google Map links are`} being opened to find the branch. Please share to staff after that.</p>}
         {editable && p.state === 'ACTIVE' && p.no_staff > 0 && (
           <div role="status" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-2.5 flex flex-wrap items-center gap-3 text-sm"><span className="flex-1 basis-60">{p.no_staff === 1 ? '1 merchant has' : `${n(p.no_staff)} merchants have`} no staff member, so nobody sees {p.no_staff === 1 ? 'it' : 'them'} in the Merchant Visit app.</span><button type="button" className={btnLight} onClick={() => setDlg('share')}>Share now</button></div>
@@ -66,12 +65,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
       )}
       {!p.total ? <section className={`${card} !rounded-2xl`}><Empty title="No merchants yet" text={editable ? 'Upload the Excel list. The branch of each merchant is found for you.' : 'The merchants are not uploaded yet.'} /></section> : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Figure value={n(notStarted(p))} text={WORK.NEW.label} sub={p.state === 'CLOSED' ? 'When the project was closed' : !left ? 'Nothing left' : days ? `About ${n(Math.ceil(left / days))} each working day, ${days} left` : 'The deadline has passed'} tone={WORK.NEW.dot} onClick={() => show({ status: 'NEW' })} />
-            <Figure value={n(p.progress || 0)} text={WORK.PROGRESS.label} sub="Staff opened the form" tone={WORK.PROGRESS.dot} onClick={() => show({ status: 'PROGRESS' })} />
-            <Figure value={n(p.hold || 0)} text={WORK.HOLD.label} sub={REASONS.filter((r) => page.holds?.[r]).map((r) => `${r} ${n(page.holds![r])}`).join(', ') || 'No merchant on hold'} tone={p.hold ? WORK.HOLD.dot : '#cbd5e1'} onClick={() => show({ status: 'HOLD' })} />
-            <Figure value={n(p.done)} text={WORK.DONE.label} sub={`of ${n(p.total)}${p.late ? `, ${n(p.late)} after the deadline` : ''}`} tone={WORK.DONE.dot} onClick={() => show({ status: 'DONE' })} />
-          </div>
+          <StatusDonuts project={p} holds={REASONS.filter((r) => page.holds?.[r]).map((r) => `${r} ${n(page.holds![r])}`).join(', ')} onPick={(s) => show({ status: s })} />
           <section className={`${card} !rounded-2xl overflow-clip`} aria-label="Merchants of the project">
             {own && <div className="p-4 pb-0"><Seg id="pjview" name="View" items={[{ id: 'merchants', label: 'Merchants' }, { id: 'form', label: 'Form' }]} value={view} onChange={(x) => go(() => setView(x))} /></div>}
             {view === 'form' && <FormBuilder project={p} edit={editable} onSaved={onChanged} onDirty={setDirty} />}
