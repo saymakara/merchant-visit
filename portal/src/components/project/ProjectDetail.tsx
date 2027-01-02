@@ -1,7 +1,7 @@
 /** (31 Dec 2026) One project: figures, progress by branch and staff, and its merchants. */
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Pencil, Play, Share2, Upload } from 'lucide-react';
-import { removeProject, setProjectState, type ProjectPage, type TaskFilter } from '../../services/projectService';
+import { fetchAllTasks, removeProject, setProjectState, shareProject, type ProjectPage, type TaskFilter } from '../../services/projectService';
 import { workLabel } from '../../utils/projectFile';
 import { rangeLong } from '../../utils/reportPeriods';
 import { branchLabel, daysBetween, restDay } from '../../utils/resourcePlan';
@@ -10,7 +10,7 @@ import { stampPP } from '../../utils/time';
 import { btnLight, btnPrimary, btnRow } from '../MaterialsUi';
 import { Empty, Figure, Seg, card, field, td, th } from '../resource/rmUi';
 import { MerchantList } from './MerchantList';
-import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
+import { ConfirmDialog, GiveDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
 
 type View = 'branches' | 'staff' | 'merchants';
 const n = (x: number) => x.toLocaleString('en-US');
@@ -21,6 +21,12 @@ const NONE: TaskFilter = { q: '', branch: '', staff: '', status: '' };
 
 export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack: () => void; onChanged: (text: string) => void; onRemoved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onBack, onChanged, onRemoved, triggerToast }) => {
   const p = page.project, [view, setView] = useState<View>('branches'), [filter, setFilter] = useState<TaskFilter>(NONE), [lead, setLead] = useState(''), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
+  const [give, setGive] = useState<{ ids: number[]; from: string; near?: string } | null>(null), [finding, setFinding] = useState('');
+  /** Everything this person has not done yet, to give to somebody else. */
+  const reassign = async (x: { id: string; branch_id: string | null }) => {
+    setFinding(x.id);
+    try { setGive({ ids: (await fetchAllTasks(p.id, { ...NONE, staff: x.id, status: 'OPEN' })).map((t) => t.id), from: x.id, near: x.branch_id || undefined }); } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setFinding(''); }
+  };
   const show = (f: Partial<TaskFilter>) => { setFilter({ ...NONE, ...f }); setView('merchants'); };
   const done = (text: string) => { setDlg(''); onChanged(text); };
   const left = p.total - p.done, first = page.today > p.start ? page.today : p.start, days = daysBetween(first, p.end).filter((d) => !restDay(d)).length;
@@ -54,6 +60,9 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             </div>
           )}
         </div>
+        {editable && p.state === 'ACTIVE' && p.no_staff > 0 && (
+          <div role="status" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-2.5 flex flex-wrap items-center gap-3 text-sm"><span className="flex-1 basis-60">{p.no_staff === 1 ? '1 merchant has' : `${n(p.no_staff)} merchants have`} no staff member, so nobody sees {p.no_staff === 1 ? 'it' : 'them'} in the Merchant Visit app.</span><button type="button" className={btnLight} onClick={() => setDlg('share')}>Share now</button></div>
+        )}
         {p.total > 0 && <div className="flex items-center gap-4"><span className="flex-1"><Bar done={p.done} total={p.total} /></span><span className="font-figure text-sm font-semibold">{percent(p.done, p.total)}%</span></div>}
       </section>
       {!p.total ? <section className={`${card} !rounded-2xl`}><Empty title="No merchants yet" text={editable ? 'Upload the Excel list. The branch of each merchant is found for you.' : 'The merchants are not uploaded yet.'} /></section> : (
@@ -78,7 +87,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             {view === 'staff' && (
               <div className="overflow-x-auto mt-4"><table className="w-full text-left" aria-label="Progress by staff">
                 <thead><tr><SortTh k="name" sort={s.sort} onSort={s.toggle} className={th}>Staff</SortTh><SortTh k="branch" sort={s.sort} onSort={s.toggle} className={th} align="center">Branch</SortTh><SortTh k="total" sort={s.sort} onSort={s.toggle} className={th} align="center">Merchants</SortTh><SortTh k="done" sort={s.sort} onSort={s.toggle} className={th} align="center">Done</SortTh><SortTh k="left" sort={s.sort} onSort={s.toggle} className={th} align="center">Not done</SortTh><SortTh k="pct" sort={s.sort} onSort={s.toggle} className={th}>Progress</SortTh><SortTh k="load" sort={s.sort} onSort={s.toggle} className={th} align="center">Not done, all projects</SortTh><SortTh k="last" sort={s.sort} onSort={s.toggle} className={th} align="center">Last done</SortTh><th className={`${th} text-center`}>Action</th></tr></thead>
-                <tbody>{s.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}><span className="block">{x.name}</span><span className="block text-xs text-slate-500">{x.id}</span></td><td className={`${td} text-center`}>{x.branch_id ? branchLabel(names.get(x.branch_id) || x.branch_id, x.branch_id) : ''}</td>{num(x.total)}{num(x.done)}{num(x.total - x.done)}{progress(x)}{num(x.load)}<td className={`${td} text-center font-figure`}>{x.last ? stampPP(new Date(x.last)) : ''}</td><td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ staff: x.id })}>View</button></td></tr>)}</tbody>
+                <tbody>{s.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}><span className="block">{x.name}</span><span className="block text-xs text-slate-500">{x.id}</span></td><td className={`${td} text-center`}>{x.branch_id ? branchLabel(names.get(x.branch_id) || x.branch_id, x.branch_id) : ''}</td>{num(x.total)}{num(x.done)}{num(x.total - x.done)}{progress(x)}{num(x.load)}<td className={`${td} text-center font-figure`}>{x.last ? stampPP(new Date(x.last)) : ''}</td><td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ staff: x.id })}>View</button>{editable && x.done < x.total && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Reassign the merchants of ${x.name}`} disabled={!!finding} onClick={() => void reassign(x)}>{finding === x.id ? 'Loading…' : 'Reassign'}</button>}</td></tr>)}</tbody>
               </table>{!ss.length && <Empty title="Not shared yet" text={editable ? 'Use “Share to staff” above.' : 'No staff member has a merchant.'} />}</div>
             )}
             {view === 'merchants' && <MerchantList key={`${p.id}`} page={page} filter={filter} setFilter={setFilter} again={again} onSaved={onChanged} triggerToast={triggerToast} />}
@@ -89,8 +98,12 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
       {dlg === 'edit' && <ProjectForm project={p} today={page.today} onClose={() => setDlg('')} onSaved={() => done('Project saved')} />}
       {dlg === 'upload' && <UploadDialog project={p} onClose={() => setDlg('')} onSaved={done} />}
       {dlg === 'share' && <ShareDialog page={page} onClose={() => setDlg('')} onSaved={done} />}
-      {dlg === 'start' && <ConfirmDialog title="Start project" action="Start" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project started'); }}
-        text={`${n(p.total)} merchants. From now on, submitted work since ${rangeLong(p.start, p.start)} is counted.${p.no_branch ? ` ${n(p.no_branch)} still need a branch.` : ''}${p.no_staff ? ` ${n(p.no_staff)} have no staff member.` : ''} The kind of work and the start date cannot change after this.`} />}
+      {dlg === 'start' && <ConfirmDialog title="Start project" action={p.no_staff ? 'Share and start' : 'Start'} onClose={() => setDlg('')} run={async () => {
+        const r = p.no_staff ? await shareProject(p.id, page.branches.filter((x) => x.no_staff > 0).map((x) => x.id), () => {}) : null;
+        await setProjectState(p.id, 'ACTIVE'); done(r ? `Project started, ${n(r.shared)} shared${r.none.length ? `. No field staff at ${r.none.join(', ')}` : ''}` : 'Project started');
+      }}
+        text={`${n(p.total)} merchants. From now on, submitted work since ${rangeLong(p.start, p.start)} is counted.${p.no_branch ? ` ${n(p.no_branch)} still need a branch.` : ''}${p.no_staff ? ` ${n(p.no_staff)} without a staff member are shared evenly in their branch.` : ''} The kind of work and the start date cannot change after this.`} />}
+      {give && <GiveDialog page={page} ids={give.ids} start="staff" from={give.from} near={give.near} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onChanged(t); }} />}
       {dlg === 'close' && <ConfirmDialog title="Close project" action="Close project" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'CLOSED'); done('Project closed'); }} text={`${n(left)} merchants are not done. The figures stay as they are now. You can open the project again.`} />}
       {dlg === 'open' && <ConfirmDialog title="Open again" action="Open again" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project opened again'); }} text="Submitted work is counted again, also the work submitted while the project was closed." />}
       {dlg === 'remove' && <ConfirmDialog title="Delete project" action="Delete project" onClose={() => setDlg('')} run={async () => { await removeProject(p.id); onRemoved('Project deleted'); }} text={`“${p.name}” and its ${n(p.total)} merchants are taken off this page. The work that staff submitted stays.`} />}

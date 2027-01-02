@@ -1,6 +1,6 @@
 /** (31 Dec 2026) The merchants of a project, read page by page. */
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileSpreadsheet } from 'lucide-react';
+import { ExternalLink, FileSpreadsheet, Pencil } from 'lucide-react';
 import { fetchAllTasks, fetchTasks, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
 import { workLabel } from '../../utils/projectFile';
 import { branchLabel } from '../../utils/resourcePlan';
@@ -19,7 +19,7 @@ const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.
 
 export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; setFilter: (f: TaskFilter) => void; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, filter, setFilter, again, onSaved, triggerToast }) => {
   const id = page.project.id, [q, setQ] = useState(filter.q), [data, setData] = useState<{ total: number; rows: ProjectTask[] } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<'staff' | 'branch' | null>(null), [exporting, setExporting] = useState(false), [open, setOpen] = useState(0), seq = useRef(0);
+  const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [open, setOpen] = useState(0), seq = useRef(0);
   const edit = page.can_edit && page.project.state !== 'CLOSED';
   useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
   const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status]), { start, pageSize } = pg;
@@ -52,7 +52,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
       {edit && picked.size > 0 && (
         <div className="mx-4 mb-3 rounded-xl bg-[#e8f2f9] px-3.5 py-2 flex flex-wrap items-center gap-2 text-sm text-[#23618b]" role="status">
           <span className="mr-auto">{merchants(picked.size)} chosen</span>
-          <button type="button" className={btnPrimary} onClick={() => setGive(filter.status === 'NOBRANCH' ? 'branch' : 'staff')}>Move</button><button type="button" className={btnLight} onClick={() => setPicked(new Set())}>Clear</button>
+          <button type="button" className={btnPrimary} onClick={() => setGive({ ids: [...picked], start: filter.status === 'NOBRANCH' ? 'branch' : 'staff', near: filter.branch })}>Reassign</button><button type="button" className={btnLight} onClick={() => setPicked(new Set())}>Clear</button>
         </div>
       )}
       {error && <p role="alert" className="mx-4 mb-3 rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-3 text-sm">{error}</p>}
@@ -72,7 +72,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
                     <td className={td}><span className="block max-w-64 truncate" title={t.name}>{t.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{t.mid}</span></td>
                     <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
-                    <td className={`${td} text-center`}>{t.staff}</td>
+                    <td className={`${td} text-center`}>{edit && !t.done_at && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
                     <td className={`${td} text-center`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>{s.label}</span>{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
                     <td className={`${td} text-center`}><button type="button" className={btnRow} aria-expanded={open === t.id} aria-label={`Details of ${t.name || t.mid}`} onClick={() => setOpen(open === t.id ? 0 : t.id)}>{open === t.id ? 'Close' : 'Details'}</button></td>
                   </tr>
@@ -86,7 +86,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         {!data && !error && <div className="p-5 flex flex-col gap-3" aria-label="Loading"><div className="skeleton h-9 rounded-xl" /><div className="skeleton h-9 rounded-xl" /><div className="skeleton h-9 rounded-xl" /></div>}
       </div>
       <Pager pg={pg} label="merchants" />
-      {give && <GiveDialog page={page} ids={[...picked]} start={give} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onSaved(t); }} />}
+      {give && <GiveDialog page={page} {...give} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onSaved(t); }} />}
     </>
   );
 };
