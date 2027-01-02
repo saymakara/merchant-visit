@@ -1,8 +1,8 @@
 /** (2 Jan 2027) The list of a project with what staff submitted next to it, and the totals of each question. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
-import { fetchAllAnswers, fetchAnswers, fetchSummary, photoUrls, takeBack, type AnswerFilter, type AnswerStatus, type AnswerSummary, type ProjectAnswer, type ProjectPage } from '../../services/projectService';
-import { CHECK, answerText, columnsOf, isProblem, mapOf, photosOf, projectKind, sentAt, type Col } from '../../utils/projectForm';
+import { fetchAllAnswers, fetchAnswers, fetchSummary, photoUrls, takeBack, type AnswerFilter, type AnswerStatus, type AnswerSummary, type FormField, type ProjectAnswer, type ProjectPage } from '../../services/projectService';
+import { answerText, answersOf, checkText, columnsOf, isProblem, mapOf, photosOf, projectKind, sentAt, type Col } from '../../utils/projectForm';
 import { branchLabel } from '../../utils/resourcePlan';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XCell, type XRow } from '../../utils/xlsx';
@@ -83,12 +83,17 @@ export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (
   );
 };
 
-const TONE: Record<string, string> = { OK: '#4c9a88', NO: '#cf9f49', NA: '#a9b4c0' };
+const TONE: Record<string, string> = { OK: '#4c9a88', 'N/A': '#a9b4c0' };
+const checkLines = (f: FormField, had: Record<string, number>): Array<[string, number, string]> => {
+  const list = answersOf(f), sum = new Map(list.map((x) => [x.t, 0]));
+  Object.entries(had).forEach(([v, c]) => { const t = checkText(f, v); sum.set(t, (sum.get(t) || 0) + c); });
+  return [...sum].map(([t, c]) => [t, c, list.find((x) => x.t === t)?.note ? '#cf9f49' : TONE[t] || '#3f7fae']);
+};
 const Summary: React.FC<{ page: ProjectPage; sum: AnswerSummary }> = ({ page, sum }) => {
   const blocks = (page.project.form || []).flatMap((f): Array<{ key: string; title: string; lines: Array<[string, number, string]>; text?: string }> => {
     const s = sum[f.id];
     if (!s?.n) return [];
-    if (f.t === 'check') return [...new Set([...(f.items || []), ...Object.keys(s.i || {})])].filter((i) => s.i?.[i]).map((i) => ({ key: `${f.id}:${i}`, title: i, lines: (Object.keys(CHECK) as Array<keyof typeof CHECK>).map((k) => [CHECK[k], s.i?.[i]?.[k] || 0, TONE[k]]) }));
+    if (f.t === 'check') return [...new Set([...(f.items || []), ...Object.keys(s.i || {})])].filter((i) => s.i?.[i]).map((i) => ({ key: `${f.id}:${i}`, title: i, lines: checkLines(f, s.i![i]) }));
     if (f.t === 'yesno' || f.t === 'one' || f.t === 'many' || f.t === 'rate') { const list = f.t === 'yesno' ? ['Yes', 'No'] : f.t === 'rate' ? ['5', '4', '3', '2', '1'] : f.items || []; return [{ key: f.id, title: f.label, lines: [...new Set([...list, ...Object.keys(s.c || {})])].map((x) => [x, s.c?.[x] || 0, '#3f7fae']) }]; }
     if (f.t === 'num') return [{ key: f.id, title: f.label, lines: [], text: `Average ${n(s.avg || 0)}, from ${n(s.min || 0)} to ${n(s.max || 0)}` }];
     return [];

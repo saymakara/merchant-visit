@@ -1,8 +1,9 @@
 /** (31 Dec 2026, SQL 103) Project page: a list of merchants for one purpose, shared to the branches and their staff. */
 import { supabase } from '../lib/supabase';
 
-export type FieldKind = 'name' | 'mid' | 'branch' | 'phone' | 'place' | 'address' | 'tid' | 'sn' | 'photo' | 'gps' | 'sign' | 'when' | 'check' | 'yesno' | 'one' | 'many' | 'rate' | 'num' | 'date' | 'text';
-export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number }
+export type FieldKind = 'merchant' | 'name' | 'mid' | 'branch' | 'phone' | 'place' | 'address' | 'tid' | 'sn' | 'photo' | 'gps' | 'sign' | 'when' | 'check' | 'yesno' | 'one' | 'many' | 'rate' | 'num' | 'date' | 'text';
+export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number; /** (SQL 134) checklist: own answers in place of OK, Not OK, N/A. note: staff must write a remark, and it counts as a problem */ answers?: CheckAnswer[]; /** merchant: staff can scan the KHQR of the shop */ scan?: boolean }
+export interface CheckAnswer { t: string; note?: boolean }
 export type KpiBasis = 'OUTLET' | 'TERMINAL' | 'VISIT';
 export type ProjectState = 'DRAFT' | 'ACTIVE' | 'CLOSED';
 export interface Project {
@@ -28,7 +29,7 @@ export interface ProjectInput { id?: number; name: string; work: string; start: 
 export interface ProjectAnswer { id: number; row: number | null; mid: string; name: string; place: string; address: string; branch_id: string | null; branch: string; staff_id: string | null; staff: string; answer: number | null; at: string | null; problem: boolean | null; a: Record<string, unknown> | null }
 export type AnswerStatus = '' | 'OPEN' | 'DONE' | 'PROBLEM';
 export interface AnswerFilter { q: string; branch: string; staff: string; status: AnswerStatus }
-export type AnswerSummary = Record<string, { n: number; c?: Record<string, number>; i?: Record<string, Partial<Record<'OK' | 'NO' | 'NA', number>>>; avg?: number; min?: number; max?: number }>;
+export type AnswerSummary = Record<string, { n: number; c?: Record<string, number>; i?: Record<string, Record<string, number>>; avg?: number; min?: number; max?: number }>;
 
 async function call<T>(fn: string, p: object): Promise<T> {
   if (!supabase) throw new Error('The portal is not connected to the database.');
