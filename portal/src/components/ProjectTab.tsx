@@ -4,7 +4,7 @@ import { FolderKanban, Plus, RefreshCw } from 'lucide-react';
 import { fetchProject, fetchProjects, type Project, type ProjectPage } from '../services/projectService';
 import type { UserRole } from '../types';
 import { seesAllBranches } from '../utils/access';
-import { workLabel } from '../utils/projectFile';
+import { projectKind } from '../utils/projectForm';
 import { rangeLong } from '../utils/reportPeriods';
 import { shareRequest, tabDataById } from '../utils/tabData';
 import { diffDaysYmd } from '../utils/time';
@@ -68,7 +68,7 @@ const ProjectCard: React.FC<{ p: Project; today: string; onOpen: () => void }> =
   const d = diffDaysYmd(today, p.end), when = p.state === 'CLOSED' ? '' : p.state === 'ACTIVE' && p.total > 0 && p.done >= p.total ? 'All done' : d < 0 ? `${-d} ${d === -1 ? 'day' : 'days'} after the deadline` : d === 0 ? 'Last day' : `${d} ${d === 1 ? 'day' : 'days'} left`;
   return (
     <button type="button" onClick={onOpen} className={`${card} !rounded-2xl p-5 flex flex-col gap-4 text-left cursor-pointer active:scale-[0.99] hover:!border-[#2f7fb5]/50 transition`}>
-      <span className="flex items-start justify-between gap-3 w-full"><span className="min-w-0"><span className="block text-base font-semibold">{p.name}</span><span className="block mt-0.5 text-sm text-slate-600">{workLabel(p.work)}</span></span><StateTag s={p.state} /></span>
+      <span className="flex items-start justify-between gap-3 w-full"><span className="min-w-0"><span className="block text-base font-semibold">{p.name}</span><span className="block mt-0.5 text-sm text-slate-600">{projectKind(p)}</span></span><StateTag s={p.state} /></span>
       <span className="w-full flex flex-col gap-2"><span className="flex items-baseline justify-between gap-3"><span className="text-sm text-slate-600 font-figure">{p.total ? `${n(p.done)} of ${n(p.total)} done` : 'No merchants yet'}</span><span className="font-figure text-xl font-semibold">{percent(p.done, p.total)}%</span></span><Bar done={p.done} total={p.total} /></span>
       <span className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-slate-500 w-full"><span>{rangeLong(p.start, p.end)}</span><span className={d < 0 && when !== 'All done' ? 'text-[#8a5c0c]' : ''}>{when}</span></span>
       {p.state !== 'CLOSED' && (p.no_branch > 0 || p.no_staff > 0) && <span className="text-xs text-[#8a5c0c]">{[p.no_branch && `${n(p.no_branch)} need a branch`, p.no_staff && `${n(p.no_staff)} without a staff member`].filter(Boolean).join(', ')}</span>}

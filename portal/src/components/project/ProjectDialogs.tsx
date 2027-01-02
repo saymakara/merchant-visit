@@ -1,29 +1,33 @@
 /** (31 Dec 2026) The pop-ups of the Project page: new or changed project, upload of the merchants, and giving merchants to someone. */
 import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
-import { giveAll, saveProject, shareProject, uploadMerchants, type Project, type ProjectPage } from '../../services/projectService';
+import { giveAll, saveProject, shareProject, uploadMerchants, type KpiBasis, type Project, type ProjectPage } from '../../services/projectService';
 import { FILE_COLUMNS, WORKS, readMerchantRows, shareOut, type MerchantFile } from '../../utils/projectFile';
 import { branchLabel } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
 import { addDaysYmd } from '../../utils/time';
 import { downloadXlsx, type XRow } from '../../utils/xlsx';
 import { readXlsxRows } from '../../utils/xlsxRead';
+import { BASIS, TYPES, ownForm } from '../../utils/projectForm';
 import { BusyLabel, MaterialDialog, btnLight, btnPrimary } from '../MaterialsUi';
 import { Seg, field, label } from '../resource/rmUi';
 
-const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{children}</p>;
+export const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-3.5 py-3 text-sm">{children}</p>;
 const n = (x: number) => x.toLocaleString('en-US');
 export const merchants = (x: number) => `${n(x)} ${x === 1 ? 'merchant' : 'merchants'}`;
 
 export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: () => void; onSaved: (id: number) => void }> = ({ project, today, onClose, onSaved }) => {
-  const [v, setV] = useState({ name: project?.name || '', work: project?.work || '', start: project?.start || today, end: project?.end || addDaysYmd(today, 30), note: project?.note || '' });
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), started = !!project && project.state !== 'DRAFT';
+  const [v, setV] = useState({ name: project?.name || '', work: project?.work || 'FORM', start: project?.start || today, end: project?.end || addDaysYmd(today, 30), note: project?.note || '' });
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), started = !!project && project.state !== 'DRAFT', own = ownForm(v);
+  const [type, setType] = useState(project?.type && !TYPES.includes(project.type) ? 'Other' : project?.type || ''), [other, setOther] = useState(project?.type && !TYPES.includes(project.type) ? project.type : ''), [by, setBy] = useState<KpiBasis>(project?.kpi_by || 'OUTLET'), [points, setPoints] = useState(String(project?.points || 0));
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const save = async () => {
     if (v.name.trim().length < 2) { setError('Please write the project name.'); return; }
     if (!v.work) { setError('Please choose the kind of work.'); return; }
+    if (own && (type === 'Other' ? other.trim().length < 2 : !type)) { setError(type ? 'Please write the project type.' : 'Please choose the project type.'); return; }
+    if (own && !(Number(points || 0) >= 0 && Number(points || 0) <= 1000)) { setError('KPI points must be between 0 and 1,000.'); return; }
     setBusy(true); setError('');
-    try { onSaved((await saveProject({ ...(project ? { id: project.id } : {}), ...v })).id); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
+    try { onSaved((await saveProject({ ...(project ? { id: project.id } : {}), ...v, ...(own ? { type: type === 'Other' ? other.trim() : type, kpi_by: by, points: Number(points || 0) } : {}) })).id); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
   };
   return (
     <MaterialDialog open title={project ? 'Edit project' : 'New project'} busy={busy} onClose={onClose} footer={(
@@ -31,12 +35,27 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
     )}>
       <div className="flex flex-col gap-4">
         <label className={label}>Project name<input className={field} value={v.name} maxLength={100} onChange={set('name')} placeholder="POS Monthly Maintenance" /></label>
-        <label className={label}>Kind of work<select className={field} value={v.work} disabled={started} onChange={set('work')}><option value="">Choose…</option>{WORKS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select>
-          <span className="font-normal text-slate-500">A merchant is done when staff submit this work for the same MID.</span></label>
+        <div className={label}>Form<Seg id="pjform" name="Form" fill items={[{ id: 'FORM', label: 'My own form' }, { id: 'OLD', label: 'Existing form' }]} value={own ? 'FORM' : 'OLD'} onChange={(x) => { if (!started) setV({ ...v, work: x === 'FORM' ? 'FORM' : own ? '' : v.work }); }} />
+          <span className="font-normal text-slate-500">{own ? 'You choose the fields. Answers and photos go to this page only.' : 'Staff use the usual form of the Merchant Visit app.'}</span></div>
+        {own && (
+          <>
+            <label className={label}>Project type<select className={field} value={type} onChange={(e) => setType(e.target.value)}><option value="">Choose…</option>{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}<option value="Other">Other</option></select></label>
+            {type === 'Other' && <label className={label}>Name of the type<input className={field} value={other} maxLength={40} onChange={(e) => setOther(e.target.value)} placeholder="Merchant Survey" /></label>}
+          </>
+        )}
+        {!own && <label className={label}>Kind of work<select className={field} value={v.work} disabled={started} onChange={set('work')}><option value="">Choose…</option>{WORKS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select>
+          <span className="font-normal text-slate-500">A merchant is done when staff submit this work for the same MID.</span></label>}
         <div className="grid grid-cols-2 gap-3">
           <label className={label}>Start date<input type="date" className={field} value={v.start} disabled={started} onChange={set('start')} /></label>
           <label className={label}>Deadline<input type="date" className={field} value={v.end} min={v.start} onChange={set('end')} /></label>
         </div>
+        {own && (
+          <div className="grid grid-cols-2 gap-3">
+            <label className={label}>KPI points<input className={field} inputMode="decimal" value={points} maxLength={7} onChange={(e) => setPoints(e.target.value.replace(/[^\d.]/g, ''))} /></label>
+            <label className={label}>Points for each<select className={field} value={by} onChange={(e) => setBy(e.target.value as KpiBasis)}>{(Object.keys(BASIS) as KpiBasis[]).map((k) => <option key={k} value={k}>{BASIS[k].label}</option>)}</select></label>
+            <span className="col-span-2 -mt-1.5 text-xs text-slate-500">{BASIS[by].text}.{Number(points || 0) ? '' : ' With 0, the project gives no KPI points.'}</span>
+          </div>
+        )}
         <label className={label}>Instruction (optional)<textarea className={`${field} min-h-24`} value={v.note} maxLength={500} onChange={set('note')} /></label>
         {error && <Note>{error}</Note>}
       </div>

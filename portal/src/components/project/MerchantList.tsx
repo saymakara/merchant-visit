@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileSpreadsheet, Pencil } from 'lucide-react';
 import { fetchAllTasks, fetchTasks, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
-import { workLabel } from '../../utils/projectFile';
+import { projectKind } from '../../utils/projectForm';
 import { branchLabel } from '../../utils/resourcePlan';
 import { stampPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
@@ -33,7 +33,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     setExporting(true);
     try {
       const list = await fetchAllTasks(id, filter), extras = [...new Set(list.flatMap((t) => Object.keys(t.extra)))];
-      downloadXlsx(`${page.project.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [page.project.name] }, { s: 8, c: [`${workLabel(page.project.work)}, ${merchants(list.length)}`] }, { c: [''] },
+      downloadXlsx(`${page.project.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [page.project.name] }, { s: 8, c: [`${projectKind(page.project)}, ${merchants(list.length)}`] }, { c: [''] },
         { s: 2, c: ['No.', 'Merchant Name', 'MID', ...(page.can_edit ? ['Contact Number'] : []), 'Location', 'Address', 'Google Map', 'Remark', ...extras, 'Branch', 'Staff ID', 'Staff', 'Status', 'Done At', 'Done By'] },
         ...list.map((t, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, t.name, t.mid, ...(page.can_edit ? [t.phone] : []), t.place, t.address, t.map, t.remark, ...extras.map((k) => t.extra[k] || ''), t.branch_id ? branchLabel(t.branch, t.branch_id) : '', t.staff_id || '', t.staff, statusOf(t).label, t.done_at ? stampPP(new Date(t.done_at)) : '', t.done_by] }))],
         widths: [7, 30, 19, ...(page.can_edit ? [16] : []), 20, 32, 26, 26, ...extras.map(() => 16), 24, 11, 24, 16, 17, 24], freeze: 4, filter: true, filterRow: 4 }]);

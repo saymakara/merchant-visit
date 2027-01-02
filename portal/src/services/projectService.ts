@@ -1,9 +1,13 @@
 /** (31 Dec 2026, SQL 103) Project page: a list of merchants for one purpose, shared to the branches and their staff. */
 import { supabase } from '../lib/supabase';
 
+export type FieldKind = 'name' | 'mid' | 'branch' | 'phone' | 'place' | 'address' | 'tid' | 'sn' | 'photo' | 'gps' | 'sign' | 'when' | 'check' | 'yesno' | 'one' | 'many' | 'rate' | 'num' | 'date' | 'text';
+export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number }
+export type KpiBasis = 'OUTLET' | 'TERMINAL' | 'VISIT';
 export type ProjectState = 'DRAFT' | 'ACTIVE' | 'CLOSED';
 export interface Project {
   id: number; name: string; work: string; start: string; end: string; note: string; state: ProjectState; by: string; at: string; synced_at: string | null;
+  /** (SQL 133) work 'FORM': the project has its own form, type = what it is about */ type?: string | null; form?: FormField[] | null; kpi_by?: KpiBasis | null; points?: number; answers?: number;
   total: number; done: number; /** done after the deadline */ late: number; no_branch: number; no_staff: number; staff: number;
 }
 export interface ProjectBranch { id: string; name: string; total: number; done: number; no_staff: number; lead: string }
@@ -19,7 +23,12 @@ export interface ProjectTask {
 export type TaskStatus = '' | 'OPEN' | 'DONE' | 'NOBRANCH' | 'NOSTAFF';
 export interface TaskFilter { q: string; branch: string; staff: string; status: TaskStatus }
 export interface MerchantRow { row: number; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; branch: string; extra: Record<string, string> }
-export interface ProjectInput { id?: number; name: string; work: string; start: string; end: string; note: string }
+export interface ProjectInput { id?: number; name: string; work: string; start: string; end: string; note: string; type?: string; kpi_by?: KpiBasis; points?: number }
+/** One merchant with a submission (a merchant with several visits has a line for each), or without one. */
+export interface ProjectAnswer { id: number; row: number | null; mid: string; name: string; place: string; address: string; branch_id: string | null; branch: string; staff_id: string | null; staff: string; answer: number | null; at: string | null; problem: boolean | null; a: Record<string, unknown> | null }
+export type AnswerStatus = '' | 'OPEN' | 'DONE' | 'PROBLEM';
+export interface AnswerFilter { q: string; branch: string; staff: string; status: AnswerStatus }
+export type AnswerSummary = Record<string, { n: number; c?: Record<string, number>; i?: Record<string, Partial<Record<'OK' | 'NO' | 'NA', number>>>; avg?: number; min?: number; max?: number }>;
 
 async function call<T>(fn: string, p: object): Promise<T> {
   if (!supabase) throw new Error('The portal is not connected to the database.');
@@ -66,4 +75,24 @@ export async function fetchAllTasks(id: number, f: TaskFilter): Promise<ProjectT
     out.push(...r.rows);
     if (!r.rows.length || out.length >= r.total) return out;
   }
+}
+/* -------- (SQL 133) the own form of a project -------- */
+export const saveForm = (id: number, form: FormField[]) => call<{ id: number }>('pj_form', { id, form });
+export const fetchAnswers = (id: number, f: AnswerFilter, from: number, size: number) => call<{ total: number; rows: ProjectAnswer[] }>('pj_answers', { id, ...f, from, size });
+export const fetchSummary = (id: number) => call<AnswerSummary>('pj_summary', { id });
+export const takeBack = (id: number, answer: number) => call<{ id: number }>('pj_reopen', { id, answer });
+export async function fetchAllAnswers(id: number, f: AnswerFilter): Promise<ProjectAnswer[]> {
+  const out: ProjectAnswer[] = [];
+  for (;;) {
+    const r = await fetchAnswers(id, f, out.length, 1000);
+    out.push(...r.rows);
+    if (!r.rows.length || out.length >= r.total) return out;
+  }
+}
+/** The photos are private: each address opens for 10 minutes. */
+export async function photoUrls(paths: string[]): Promise<string[]> {
+  if (!supabase) throw new Error('The portal is not connected to the database.');
+  const { data, error } = await supabase.storage.from('project-photos').createSignedUrls(paths, 600);
+  if (error) throw new Error(error.message);
+  return data.map((x) => x.signedUrl || '');
 }
