@@ -1,4 +1,4 @@
-/** (31 Dec 2026, one table since 2 Jan 2027) The merchants of a project, read page by page. With an own form every field stands in the same line: its answer, or Pending. */
+/** (31 Dec 2026, one table since 2 Jan 2027) The merchants of a project, read page by page. With an own form every field stands in the same line: its answer, or a dash. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FileSpreadsheet, Pencil } from 'lucide-react';
 import { fetchAllAnswers, fetchAllTasks, fetchAnswers, fetchSummary, fetchTasks, photoUrls, takeBack, type AnswerFilter, type ProjectAnswer, type ProjectPage, type ProjectTask, type TaskFilter, type TaskStatus } from '../../services/projectService';
@@ -24,6 +24,7 @@ const asLine = (t: ProjectTask): Line => ({ ...t, answer: null, at: null, proble
 /** These are only known for the list itself, and none of them has a submission. */
 const fromList = (f: TaskFilter) => f.status === 'OPEN' || f.status === 'NOBRANCH' || f.status === 'NOSTAFF' || (f.status === 'HOLD' && !!f.reason);
 const answerFilter = ({ q, branch, staff, status }: TaskFilter) => ({ q, branch, staff, status }) as AnswerFilter;
+const Dash: React.FC<{ title: string }> = ({ title }) => <span className="text-slate-300" title={title}>–</span>;
 const num = (v: number): XCell => ({ n: v });
 /** Only a web address or a plain position opens; anything else in the file is shown as nothing. */
 const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl|(?:www\.|maps\.)?google\.com)\/\S+/.exec(s), p = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(s); return l ? l[0] : p ? `https://www.google.com/maps?q=${p[1]},${p[2]}` : ''; };
@@ -56,7 +57,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     try {
       const [tasks, answers, sum] = await Promise.all([fetchAllTasks(id, own && !fromList(filter) ? { ...filter, q: '', staff: '', status: '' } : filter), byAnswer ? fetchAllAnswers(id, answerFilter(filter)) : null, own ? fetchSummary(id) : null]);
       const info = new Map(tasks.map((t) => [t.id, t])), list: Line[] = answers ? answers.map((r) => ({ ...info.get(r.id), ...r })) : tasks.map(asLine), c = columnsOf(form, list), extras = [...new Set(list.flatMap((t) => Object.keys(t.extra || {})))];
-      const cell = (t: Line, x: Col): XCell => { if (!t.answer) return x.note ? '' : 'Pending'; const v = answerText(t, x); return !x.note && (x.f.t === 'num' || x.f.t === 'rate') && v !== '' ? { n: Number(v) } : v; };
+      const cell = (t: Line, x: Col): XCell => { if (!t.answer) return x.note ? '' : '–'; const v = answerText(t, x); return !x.note && (x.f.t === 'num' || x.f.t === 'rate') && v !== '' ? { n: Number(v) } : v; };
       const lead = (title: string, cells: XCell[]): XRow[] => [{ s: 1, c: [title] }, { s: 8, c: [`${projectKind(p)}, ${merchants(p.total)}`] }, { c: [''] }, { s: 2, c: cells }], names = new Map([...page.all_branches, ...page.branches].map((b) => [b.id, b.name]));
       const COUNT = ['Merchants', ...WORKS.map((w) => WORK[w].label), 'Progress %'], count = (x: { total: number; done: number; progress?: number; hold?: number }) => [x.total, notStarted(x), x.progress || 0, x.hold || 0, x.done, x.total ? Math.round((x.done / x.total) * 100) : 0].map(num);
       downloadXlsx(`${p.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_${page.today}.xlsx`, [{ name: 'Merchants', rows: [{ s: 1, c: [p.name] }, { s: 8, c: [`${projectKind(p)}, ${merchants(new Set(list.map((t) => t.id)).size)}`] }, { c: [''] },
@@ -71,11 +72,11 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
   };
   /** One field of the form in the line of its merchant. */
   const answer = (t: Line, c: Col) => {
-    if (!t.answer) return c.note ? null : <span className="text-slate-400">Pending</span>;
+    if (!t.answer) return c.note ? null : <Dash title="Not submitted yet" />;
     const ph = photosOf(t, c), map = mapOf(t, c), v = answerText(t, c);
     if (ph.length) return <button type="button" className={btnRow} aria-label={`${c.label} of ${t.name || t.mid}`} onClick={() => setPhotos({ name: `${t.name || t.mid}, ${c.label}`, paths: ph })}>{v}</button>;
     if (map) return <a href={map} target="_blank" rel="noopener noreferrer" className="text-[#23618b] hover:underline">Open map</a>;
-    return v ? <span className={`inline-block max-w-64 truncate align-bottom ${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <span className="text-slate-400" title="Not filled in">–</span>;
+    return v ? <span className={`inline-block max-w-64 truncate align-bottom ${isProblem(t, c) ? 'font-semibold text-[#8a5c0c]' : ''}`} title={v}>{v}</span> : c.note ? null : <Dash title="Not filled in" />;
   };
   const width = (edit ? 1 : 0) + 6 + cols.length;
   return (
@@ -114,7 +115,7 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
                     <td className={`${td} text-center`}>{edit && !finished && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
                     <td className={`${td} text-center`}><StatusTag s={stOf(t)} hold={t.hold} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
-                    {own && <td className={`${td} text-center font-figure whitespace-nowrap`}>{t.answer ? sentAt(t) : <span className="text-slate-400 font-sans">Pending</span>}</td>}
+                    {own && <td className={`${td} text-center font-figure whitespace-nowrap`}>{t.answer ? sentAt(t) : <Dash title="Not submitted yet" />}</td>}
                     {cols.map((c) => <td key={c.key} className={`${td} text-center`}>{answer(t, c)}</td>)}
                     <td className={`${td} text-center whitespace-nowrap`}><button type="button" className={btnRow} aria-expanded={open === k} aria-label={`Details of ${t.name || t.mid}`} onClick={() => details(t)}>{open === k ? 'Close' : 'Details'}</button>{edit && t.answer && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button>}</td>
                   </tr>
