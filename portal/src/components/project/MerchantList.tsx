@@ -8,8 +8,9 @@ import { branchLabel } from '../../utils/resourcePlan';
 import { stampPP } from '../../utils/time';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XCell, type XRow } from '../../utils/xlsx';
-import { BusyLabel, MaterialDialog, btnLight, btnPrimary, btnRow } from '../MaterialsUi';
+import { BusyLabel, MaterialDialog, btnLight, btnRow } from '../MaterialsUi';
 import { useKept } from '../../utils/keptView';
+import { NoCell, SelectBox } from '../DeleteRecordsDialog';
 import { Pager } from '../Pager';
 import { Empty, SearchBox, field, td, th } from '../resource/rmUi';
 import { ConfirmDialog, GiveDialog, Note, merchants } from './ProjectDialogs';
@@ -31,7 +32,7 @@ const mapUrl = (s: string) => { const l = /https:\/\/(?:maps\.app\.goo\.gl|goo\.
 
 export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; setFilter: (f: TaskFilter) => void; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, filter, setFilter, again, onSaved, triggerToast }) => {
   const p = page.project, id = p.id, form = useMemo(() => (ownForm(p) ? p.form || [] : []), [p]), own = form.length > 0, [q, setQ] = useState(filter.q), [data, setData] = useKept<Lines | null>(`pj.${id}.tasks`, null, JSON.stringify(filter)), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [picked, setPicked] = useState<Set<number>>(new Set()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [finding, setFinding] = useState(false), [open, setOpen] = useState(''), [more, setMore] = useState<Record<number, ProjectTask>>({}), [photos, setPhotos] = useState<{ name: string; paths: string[] } | null>(null), [back, setBack] = useState<Line | null>(null), seq = useRef(0);
+  const [picked, setPicked] = useState<Map<string, number>>(new Map()), [give, setGive] = useState<{ ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string } | null>(null), [exporting, setExporting] = useState(false), [finding, setFinding] = useState(false), [open, setOpen] = useState(''), [more, setMore] = useState<Record<number, ProjectTask>>({}), [photos, setPhotos] = useState<{ name: string; paths: string[] } | null>(null), [back, setBack] = useState<Line | null>(null), seq = useRef(0);
   const edit = page.can_edit && p.state !== 'CLOSED', byAnswer = own && !fromList(filter);
   useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
   const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status, filter.reason], '', `pj.${id}.tasks`), { start, pageSize } = pg;
@@ -39,8 +40,11 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
     const my = ++seq.current; setBusy(true);
     (byAnswer ? fetchAnswers(id, answerFilter(filter), start, pageSize) : fetchTasks(id, filter, start, pageSize).then((r): Lines => ({ total: r.total, rows: r.rows.map(asLine) }))).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
   }, [id, filter, start, pageSize, again, byAnswer]);
-  useEffect(() => { setPicked(new Set()); setOpen(''); setMore({}); }, [id, filter, start, pageSize, again]);
-  const rows = useMemo(() => data?.rows || [], [data]), shown = useMemo(() => columnsOf(form, rows), [form, rows]), remark = shown.find((c) => c.f.t === 'text' && /^remarks?$/i.test(c.label.trim())), cols = shown.filter((c) => c !== remark), can = rows.filter((t) => stOf(t) !== 'DONE'), all = can.length > 0 && can.every((t) => picked.has(t.id));
+  useEffect(() => { setOpen(''); setMore({}); }, [id, filter, start, pageSize, again]);
+  useEffect(() => { setPicked(new Map()); }, [id, filter, again]);
+  const rows = useMemo(() => data?.rows || [], [data]), shown = useMemo(() => columnsOf(form, rows), [form, rows]), remark = shown.find((c) => c.f.t === 'text' && /^remarks?$/i.test(c.label.trim())), cols = shown.filter((c) => c !== remark), all = rows.length > 0 && rows.every((t) => picked.has(keyOf(t))), moving = [...new Set(picked.values())].filter(Boolean);
+  /** Every line can be ticked, on any page. The value is the merchant that can still change hands; 0 for a completed one, which stays with the staff member who did it. */
+  const tick = (list: Line[], on: boolean) => setPicked((o) => { const n = new Map(o); list.forEach((t) => { if (on) n.set(keyOf(t), stOf(t) === 'DONE' ? 0 : t.id); else n.delete(keyOf(t)); }); return n; });
   /** What the answer does not carry (phone, remark, the other columns of the file) is read when somebody opens the line. */
   const details = (t: Line) => {
     if (open === keyOf(t)) { setOpen(''); return; }
@@ -80,10 +84,10 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
   };
   /** One Remark for each line: why it is on Hold & Delay, else what staff wrote in the Remark of the form. */
   const remarkOf = (t: Line) => {
-    if (stOf(t) === 'HOLD' && t.hold) return <span className="inline-block max-w-64 break-words text-[#8a5c0c]">{t.hold.reason}{t.hold.note ? `: ${t.hold.note}` : ''}</span>;
+    if (stOf(t) === 'HOLD' && t.hold) return <span className="inline-block max-w-64 break-words">{t.hold.reason}{t.hold.note ? `: ${t.hold.note}` : ''}</span>;
     return t.answer && remark ? answer(t, remark) : <Dash title="No remark" />;
   };
-  const width = (edit ? 1 : 0) + 7 + cols.length;
+  const width = 8 + cols.length;
   return (
     <>
       <div className="p-4 flex flex-wrap items-center gap-3">
@@ -93,36 +97,37 @@ export const MerchantList: React.FC<{ page: ProjectPage; filter: TaskFilter; set
         <select className={`${field} !w-auto max-w-full`} aria-label="Branch" value={filter.branch} onChange={(e) => setFilter({ ...filter, branch: e.target.value, staff: '' })}><option value="">All branches</option>{page.branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select>
         <select className={`${field} !w-auto max-w-full`} aria-label="Staff" value={filter.staff} onChange={(e) => setFilter({ ...filter, staff: e.target.value })}><option value="">All staff</option>{page.staff.filter((s) => !filter.branch || s.branch_id === filter.branch || s.id === filter.staff).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         {edit && filter.staff && <button type="button" className={btnLight} disabled={finding} onClick={() => void giveAll()}>{finding ? 'Loading…' : 'Reassign all'}</button>}
+        {edit && picked.size > 0 && (
+          <div className="flex items-center gap-2.5 shrink-0 bg-[#2d6a4f]/10 border border-[#2d6a4f]/20 px-3 py-1 rounded-xl" aria-label="Selected merchants">
+            <span className="font-mono text-xs font-semibold text-[#2d6a4f]">{picked.size.toLocaleString()} Selected</span><span className="text-slate-300 text-xs">|</span>
+            <button type="button" className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer" onClick={() => setPicked(new Map())}>Clear selection</button>
+            <button type="button" className={btnRow} disabled={!moving.length} title={moving.length ? undefined : 'Completed merchants stay with the staff member who did them'} onClick={() => setGive({ ids: moving, start: filter.status === 'NOBRANCH' ? 'branch' : 'staff', near: filter.branch })}>Reassign {moving.length.toLocaleString()}</button>
+          </div>
+        )}
         <button type="button" className={`${btnLight} lg:ml-auto`} disabled={exporting || !data?.total} onClick={() => void excel()}><BusyLabel busy={exporting}>{!exporting && <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />}Export Excel</BusyLabel></button>
       </div>
-      {edit && picked.size > 0 && (
-        <div className="mx-4 mb-3 rounded-xl bg-[#e8f2f9] px-3.5 py-2 flex flex-wrap items-center gap-2 text-sm text-[#23618b]" role="status">
-          <span className="mr-auto">{merchants(picked.size)} chosen</span>
-          <button type="button" className={btnPrimary} onClick={() => setGive({ ids: [...picked], start: filter.status === 'NOBRANCH' ? 'branch' : 'staff', near: filter.branch })}>Reassign</button><button type="button" className={btnLight} onClick={() => setPicked(new Set())}>Clear</button>
-        </div>
-      )}
       {error && <p role="alert" className="mx-4 mb-3 rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-3 text-sm">{error}</p>}
       <div className={`overflow-x-auto transition-opacity ${busy && data ? 'opacity-60' : ''}`} aria-busy={busy}>
         <table className="w-full text-left" aria-label="Merchants">
           <thead><tr>
-            {edit && <th className={`${th} w-10`}><input type="checkbox" aria-label="Choose all on this page" checked={all} disabled={!can.length} onChange={() => setPicked(all ? new Set() : new Set(can.map((r) => r.id)))} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" /></th>}
-            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th>{!own && <th className={th}>Address</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th><th className={`${th} text-center`}>Remark</th>{own && <th className={`${th} text-center`}>Submitted</th>}{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Action</th>
+            <th className={`${th} w-[76px]`}><NoCell header box={edit && rows.length > 0 && <SelectBox light checked={all} onChange={() => tick(rows, !all)} label={all ? 'Unselect this page' : 'Select this page'} />} onBoxClick={edit && rows.length > 0 ? () => tick(rows, !all) : undefined}>No.</NoCell></th>
+            <th className={`${th} sticky left-0 z-20`}>Merchant Name</th>{!own && <th className={th}>Address</th>}<th className={`${th} text-center`}>Branch</th><th className={`${th} text-center`}>Staff</th><th className={`${th} text-center`}>Status</th>{own && <th className={`${th} text-center`}>Submitted</th>}{cols.map((c) => <th key={c.key} className={`${th} text-center`} title={c.item ? `${c.f.label}: ${c.item}` : c.label}><span className="inline-block max-w-56 truncate align-bottom">{c.label}</span></th>)}<th className={`${th} text-center`}>Remark</th><th className={`${th} text-center`}>Action</th>
           </tr></thead>
           <tbody>
-            {rows.map((t) => {
-              const k = keyOf(t), d: Line = t.extra ? t : { ...t, ...more[t.id], answer: t.answer }, url = mapUrl(d.map || ''), finished = stOf(t) === 'DONE', lines = [...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : []), ['Contact number', d.phone], ...(own ? [['Address', d.address]] : []), ['Location', t.place], ['Remark', d.remark], ...Object.entries(d.extra || {}), ['Row in the file', String(d.row || '')], ['Branch found from', d.from === 'FILE' ? 'The file' : d.from === 'PLACE' ? 'The Location' : d.from === 'MID' ? 'Earlier records of the MID' : d.from === 'MAP' ? 'The map position' : d.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]) as string[][];
+            {rows.map((t, i) => {
+              const k = keyOf(t), on = picked.has(k), d: Line = t.extra ? t : { ...t, ...more[t.id], answer: t.answer }, url = mapUrl(d.map || ''), finished = stOf(t) === 'DONE', lines = [...(t.hold ? [['Hold & Delay', `${t.hold.reason}${t.hold.note ? `: ${t.hold.note}` : ''}`], ['Put on hold', `${stampPP(new Date(t.hold.at))}, ${t.hold.by}`]] : []), ['Contact number', d.phone], ...(own ? [['Address', d.address]] : []), ['Location', t.place], ['Remark', d.remark], ...Object.entries(d.extra || {}), ['Row in the file', String(d.row || '')], ['Branch found from', d.from === 'FILE' ? 'The file' : d.from === 'PLACE' ? 'The Location' : d.from === 'MID' ? 'Earlier records of the MID' : d.from === 'MAP' ? 'The map position' : d.from === 'HAND' ? 'Chosen by an Admin' : '']].filter((x) => x[1]) as string[][];
               return (
                 <React.Fragment key={k}>
-                  <tr className="group border-t border-slate-100 hover:bg-slate-50">
-                    {edit && <td className={td}>{!finished && <input type="checkbox" aria-label={`Choose ${t.name || t.mid}`} checked={picked.has(t.id)} onChange={() => setPicked((p) => { const x = new Set(p); if (!x.delete(t.id)) x.add(t.id); return x; })} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" />}</td>}
-                    <td className={`${td} sticky left-0 z-10 bg-white group-hover:bg-slate-50`}><span className="block max-w-64 truncate" title={t.name}>{t.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{t.mid}</span></td>
+                  <tr className={`group border-t border-slate-100 ${on ? 'bg-[#eaf0ed]' : 'hover:bg-slate-50'}`}>
+                    <td className={td}><NoCell className="text-slate-500" box={edit && <SelectBox checked={on} onChange={() => tick([t], !on)} label={`Select ${t.name || t.mid}`} />} onBoxClick={edit ? () => tick([t], !on) : undefined}>{start + i + 1}</NoCell></td>
+                    <td className={`${td} sticky left-0 z-10 ${on ? 'bg-[#eaf0ed]' : 'bg-white group-hover:bg-slate-50'}`}><span className="block max-w-64 truncate" title={t.name}>{t.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{t.mid}</span></td>
                     {!own && <td className={td}><span className="block max-w-64 truncate" title={t.address || t.place}>{t.address || t.place}</span>{url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a>}</td>}
                     <td className={`${td} text-center`}>{t.branch_id ? branchLabel(t.branch, t.branch_id) : ''}</td>
                     <td className={`${td} text-center`}>{edit && !finished && t.branch_id ? <button type="button" className={`inline-flex items-center gap-1.5 cursor-pointer hover:underline ${t.staff_id ? '' : 'text-[#23618b]'}`} aria-label={`${t.staff_id ? 'Change' : 'Choose'} the staff member of ${t.name || t.mid}`} onClick={() => setGive({ ids: [t.id], start: 'staff', from: t.staff_id || undefined, near: t.branch_id || undefined })}>{t.staff_id ? t.staff : 'Choose staff'}<Pencil className="w-3 h-3 text-slate-400" aria-hidden /></button> : t.staff}</td>
                     <td className={`${td} text-center`}><StatusTag s={stOf(t)} />{t.done_at && <span className="block mt-0.5 text-xs text-slate-500">{stampPP(new Date(t.done_at))}{t.done_by && t.done_by !== t.staff ? `, ${t.done_by}` : ''}</span>}</td>
-                    <td className={`${td} text-center`}>{remarkOf(t)}</td>
                     {own && <td className={`${td} text-center font-figure whitespace-nowrap`}>{t.answer ? sentAt(t) : <Dash title="Not submitted yet" />}</td>}
                     {cols.map((c) => <td key={c.key} className={`${td} text-center`}>{answer(t, c)}</td>)}
+                    <td className={`${td} text-center`}>{remarkOf(t)}</td>
                     <td className={`${td} text-center whitespace-nowrap`}><button type="button" className={btnRow} aria-expanded={open === k} aria-label={`Details of ${t.name || t.mid}`} onClick={() => details(t)}>{open === k ? 'Close' : 'Details'}</button>{edit && t.answer && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Ask ${t.name || t.mid} again`} onClick={() => setBack(t)}>Ask again</button>}</td>
                   </tr>
                   {open === k && <tr className="bg-slate-50/70"><td colSpan={width} className="px-4 pb-4 pt-2">{!d.extra ? <div className="skeleton h-9 rounded-xl" aria-label="Loading" /> : <dl className="sticky left-4 max-w-5xl grid sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">{lines.map(([x, v]) => <div key={x}><dt className="text-xs text-slate-500">{x}</dt><dd className="text-sm text-slate-800 break-words">{v}</dd></div>)}{own && url && <div><dt className="text-xs text-slate-500">Map</dt><dd className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#23618b] hover:underline">Google Maps<ExternalLink className="w-3 h-3" aria-hidden /></a></dd></div>}</dl>}</td></tr>}
