@@ -1,49 +1,32 @@
-/** (31 Dec 2026) One project: figures, progress by branch and staff, and its merchants. */
-import React, { useEffect, useMemo, useState } from 'react';
+/** (31 Dec 2026) One project: its figures and one table of its merchants. */
+import React, { useState } from 'react';
 import { ArrowLeft, Pencil, Play, Share2, Upload } from 'lucide-react';
-import { fetchAllTasks, removeProject, setProjectState, shareProject, type ProjectPage, type TaskFilter } from '../../services/projectService';
-import { forget, keep, recall, useKept } from '../../utils/keptView';
+import { removeProject, setProjectState, shareProject, type ProjectPage, type TaskFilter } from '../../services/projectService';
+import { forget, useKept } from '../../utils/keptView';
 import { workLabel } from '../../utils/projectFile';
 import { BASIS, ownForm, projectKind } from '../../utils/projectForm';
 import { rangeLong } from '../../utils/reportPeriods';
 import { REASONS, StatusTag, WORK, notStarted, projectStatus } from '../../utils/projectStatus';
-import { branchLabel, daysBetween, restDay } from '../../utils/resourcePlan';
-import { SortTh, useSort } from '../../utils/sort';
-import { stampPP } from '../../utils/time';
-import { btnLight, btnPrimary, btnRow } from '../MaterialsUi';
-import { Empty, Figure, Seg, card, field, td, th } from '../resource/rmUi';
-import { AnswerList } from './AnswerList';
+import { daysBetween, restDay } from '../../utils/resourcePlan';
+import { btnLight, btnPrimary } from '../MaterialsUi';
+import { Empty, Figure, Seg, card } from '../resource/rmUi';
 import { FormBuilder } from './FormBuilder';
 import { MerchantList } from './MerchantList';
-import { ConfirmDialog, GiveDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
+import { ConfirmDialog, ProjectForm, ShareDialog, UploadDialog } from './ProjectDialogs';
 
-type View = 'branches' | 'staff' | 'merchants' | 'answers' | 'form';
+type View = 'merchants' | 'form';
 const n = (x: number) => x.toLocaleString('en-US');
 export const percent = (done: number, total: number) => (total ? (done >= total ? 100 : Math.min(99, Math.round((done / total) * 100))) : 0);
 export const Bar: React.FC<{ done: number; total: number }> = ({ done, total }) => <span className="block h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden><i className="block h-full rounded-full bg-[#2f7fb5]" style={{ width: `${done ? Math.max(2, percent(done, total)) : 0}%` }} /></span>;
 const NONE: TaskFilter = { q: '', branch: '', staff: '', status: '' };
 
 export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack: () => void; onChanged: (text: string) => void; onRemoved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onBack, onChanged, onRemoved, triggerToast }) => {
-  const p = page.project, own = ownForm(p), noForm = own && !p.form?.length, at = `pj.${p.id}`, [view, setView] = useKept<View>(`${at}.view`, noForm ? 'form' : 'branches'), [dirty, setDirty] = useState(false), [leave, setLeave] = useState<(() => void) | null>(null), [filter, setFilter] = useKept<TaskFilter>(`${at}.filter`, NONE), [lead, setLead] = useKept(`${at}.lead`, ''), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
-  const [give, setGive] = useState<{ ids: number[]; from: string; near?: string } | null>(null), [finding, setFinding] = useState('');
-  /** Everything this person has not done yet, to give to somebody else. */
-  const reassign = async (x: { id: string; branch_id: string | null }) => {
-    setFinding(x.id);
-    try { setGive({ ids: (await fetchAllTasks(p.id, { ...NONE, staff: x.id, status: 'OPEN' })).map((t) => t.id), from: x.id, near: x.branch_id || undefined }); } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setFinding(''); }
-  };
+  const p = page.project, own = ownForm(p), noForm = own && !p.form?.length, at = `pj.${p.id}`, [view, setView] = useKept<View>(`${at}.view`, noForm ? 'form' : 'merchants'), [dirty, setDirty] = useState(false), [leave, setLeave] = useState<(() => void) | null>(null), [filter, setFilter] = useKept<TaskFilter>(`${at}.filter`, NONE), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
   /** The form that is not saved yet is not lost by a tap on something else. */
   const go = (run: () => void) => { if (dirty) setLeave(() => run); else run(); };
   const show = (f: Partial<TaskFilter>) => go(() => { setFilter({ ...NONE, ...f }); setView('merchants'); });
   const done = (text: string) => { setDlg(''); onChanged(text); };
   const left = p.total - p.done, first = page.today > p.start ? page.today : p.start, days = daysBetween(first, p.end).filter((d) => !restDay(d)).length;
-  const leads = useMemo(() => [...new Set(page.branches.map((b) => b.lead).filter(Boolean))].sort(), [page]), names = useMemo(() => new Map([...page.all_branches, ...page.branches].map((b) => [b.id, b.name])), [page]);
-  const leadOf = useMemo(() => new Map(page.branches.map((b) => [b.id, b.lead])), [page]);
-  const bs = useMemo(() => page.branches.filter((b) => !lead || b.lead === lead), [page, lead]), ss = useMemo(() => page.staff.filter((s) => !lead || leadOf.get(s.branch_id || '') === lead), [page, lead, leadOf]);
-  const b = useSort(bs, { name: (x) => x.name, lead: (x) => x.lead, total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total }, recall(`${at}.sortb`, null));
-  const s = useSort(ss, { name: (x) => x.name, branch: (x) => names.get(x.branch_id || '') || '', total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total, last: (x) => x.last || '', load: (x) => x.load }, recall(`${at}.sorts`, null));
-  useEffect(() => { keep(`${at}.sortb`, b.sort); keep(`${at}.sorts`, s.sort); }, [at, b.sort, s.sort]);
-  const num = (v: number) => <td className={`${td} text-center font-figure`}>{n(v)}</td>;
-  const progress = (x: { done: number; total: number }) => <td className={`${td} min-w-40`}><span className="flex items-center gap-3"><span className="flex-1"><Bar done={x.done} total={x.total} /></span><span className="font-figure w-10 text-right">{percent(x.done, x.total)}%</span></span></td>;
   const editable = page.can_edit && p.state !== 'CLOSED';
   return (
     <div className="flex flex-col gap-4">
@@ -86,24 +69,8 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
             <Figure value={n(p.hold || 0)} text={WORK.HOLD.label} sub={REASONS.filter((r) => page.holds?.[r]).map((r) => `${r} ${n(page.holds![r])}`).join(', ') || 'No merchant on hold'} tone={p.hold ? WORK.HOLD.dot : '#cbd5e1'} onClick={() => show({ status: 'HOLD' })} />
             <Figure value={n(p.done)} text={WORK.DONE.label} sub={`of ${n(p.total)}${p.late ? `, ${n(p.late)} after the deadline` : ''}`} tone={WORK.DONE.dot} onClick={() => show({ status: 'DONE' })} />
           </div>
-          <section className={`${card} !rounded-2xl overflow-clip`} aria-label="Progress">
-            <div className="p-4 pb-0 flex flex-wrap items-center gap-3">
-              <Seg id="pjview" name="View" items={[{ id: 'branches', label: 'Branches' }, { id: 'staff', label: 'Staff' }, { id: 'merchants', label: 'Merchants' }, ...(own ? [{ id: 'answers' as const, label: 'Answers' }, { id: 'form' as const, label: 'Form' }] : [])]} value={view} onChange={(x) => go(() => setView(x))} />
-              {(view === 'branches' || view === 'staff') && leads.length > 0 && <select className={`${field} !w-auto max-w-full`} aria-label="Zone-Lead" value={lead} onChange={(e) => setLead(e.target.value)}><option value="">All Zone-Leads</option>{leads.map((l) => <option key={l} value={l}>{l}</option>)}</select>}
-            </div>
-            {view === 'branches' && (
-              <div className="overflow-x-auto mt-4"><table className="w-full text-left" aria-label="Progress by branch">
-                <thead><tr><SortTh k="name" sort={b.sort} onSort={b.toggle} className={th}>Branch</SortTh><SortTh k="lead" sort={b.sort} onSort={b.toggle} className={th} align="center">Zone-Lead</SortTh><SortTh k="total" sort={b.sort} onSort={b.toggle} className={th} align="center">Merchants</SortTh><SortTh k="fresh" sort={b.sort} onSort={b.toggle} className={th} align="center">{WORK.NEW.label}</SortTh><SortTh k="progress" sort={b.sort} onSort={b.toggle} className={th} align="center">{WORK.PROGRESS.label}</SortTh><SortTh k="hold" sort={b.sort} onSort={b.toggle} className={th} align="center">{WORK.HOLD.label}</SortTh><SortTh k="done" sort={b.sort} onSort={b.toggle} className={th} align="center">{WORK.DONE.label}</SortTh><SortTh k="pct" sort={b.sort} onSort={b.toggle} className={th}>Progress</SortTh><th className={`${th} text-center`}>Action</th></tr></thead>
-                <tbody>{b.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}>{branchLabel(x.name, x.id)}{x.no_staff > 0 && <span className="block text-xs text-[#8a5c0c]">{n(x.no_staff)} without a staff member</span>}</td><td className={`${td} text-center`}>{x.lead}</td>{num(x.total)}{num(notStarted(x))}{num(x.progress || 0)}{num(x.hold || 0)}{num(x.done)}{progress(x)}<td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ branch: x.id })}>View</button></td></tr>)}</tbody>
-              </table>{!bs.length && <Empty title="No branch yet" text="Choose the branch of the merchants first." />}</div>
-            )}
-            {view === 'staff' && (
-              <div className="overflow-x-auto mt-4"><table className="w-full text-left" aria-label="Progress by staff">
-                <thead><tr><SortTh k="name" sort={s.sort} onSort={s.toggle} className={th}>Staff</SortTh><SortTh k="branch" sort={s.sort} onSort={s.toggle} className={th} align="center">Branch</SortTh><SortTh k="total" sort={s.sort} onSort={s.toggle} className={th} align="center">Merchants</SortTh><SortTh k="fresh" sort={s.sort} onSort={s.toggle} className={th} align="center">{WORK.NEW.label}</SortTh><SortTh k="progress" sort={s.sort} onSort={s.toggle} className={th} align="center">{WORK.PROGRESS.label}</SortTh><SortTh k="hold" sort={s.sort} onSort={s.toggle} className={th} align="center">{WORK.HOLD.label}</SortTh><SortTh k="done" sort={s.sort} onSort={s.toggle} className={th} align="center">{WORK.DONE.label}</SortTh><SortTh k="pct" sort={s.sort} onSort={s.toggle} className={th}>Progress</SortTh><SortTh k="load" sort={s.sort} onSort={s.toggle} className={th} align="center">Not completed, all projects</SortTh><SortTh k="last" sort={s.sort} onSort={s.toggle} className={th} align="center">Last completed</SortTh><th className={`${th} text-center`}>Action</th></tr></thead>
-                <tbody>{s.sorted.map((x) => <tr key={x.id} className="border-t border-slate-100 hover:bg-slate-50"><td className={td}><span className="block">{x.name}</span><span className="block text-xs text-slate-500">{x.id}</span></td><td className={`${td} text-center`}>{x.branch_id ? branchLabel(names.get(x.branch_id) || x.branch_id, x.branch_id) : ''}</td>{num(x.total)}{num(notStarted(x))}{num(x.progress || 0)}{num(x.hold || 0)}{num(x.done)}{progress(x)}{num(x.load)}<td className={`${td} text-center font-figure`}>{x.last ? stampPP(new Date(x.last)) : ''}</td><td className={`${td} text-center`}><button type="button" className={btnRow} aria-label={`Merchants of ${x.name}`} onClick={() => show({ staff: x.id })}>View</button>{editable && x.done < x.total && <button type="button" className={`${btnRow} ml-1.5`} aria-label={`Reassign the merchants of ${x.name}`} disabled={!!finding} onClick={() => void reassign(x)}>{finding === x.id ? 'Loading…' : 'Reassign'}</button>}</td></tr>)}</tbody>
-              </table>{!ss.length && <Empty title="Not shared yet" text={editable ? 'Use “Share to staff” above.' : 'No staff member has a merchant.'} />}</div>
-            )}
-            {view === 'answers' && <AnswerList page={page} again={again} onSaved={onChanged} triggerToast={triggerToast} />}
+          <section className={`${card} !rounded-2xl overflow-clip`} aria-label="Merchants of the project">
+            {own && <div className="p-4 pb-0"><Seg id="pjview" name="View" items={[{ id: 'merchants', label: 'Merchants' }, { id: 'form', label: 'Form' }]} value={view} onChange={(x) => go(() => setView(x))} /></div>}
             {view === 'form' && <FormBuilder project={p} edit={editable} onSaved={onChanged} onDirty={setDirty} />}
             {view === 'merchants' && <MerchantList key={`${p.id}`} page={page} filter={filter} setFilter={setFilter} again={again} onSaved={onChanged} triggerToast={triggerToast} />}
           </section>
@@ -119,7 +86,6 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
       }}
         text={`${n(p.total)} merchants. ${own ? 'Staff see the project and its form in the app now.' : `From now on, submitted work since ${rangeLong(p.start, p.start)} is counted.`}${p.no_branch ? ` ${n(p.no_branch)} still need a branch.` : ''}${p.no_staff ? ` ${n(p.no_staff)} without a staff member are shared evenly in their branch.` : ''} ${own ? 'The start date' : 'The kind of work and the start date'} cannot change after this.`} />}
       {leave && <ConfirmDialog title="Form not saved" action="Leave without saving" onClose={() => setLeave(null)} run={async () => { const run = leave; setLeave(null); setDirty(false); forget(`${at}.form`); run(); }} text="The changes of the form are not saved yet." />}
-      {give && <GiveDialog page={page} ids={give.ids} start="staff" from={give.from} near={give.near} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onChanged(t); }} />}
       {dlg === 'close' && <ConfirmDialog title="Complete project" action="Complete project" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'CLOSED'); done('Project completed'); }} text={`${n(left)} merchants are not completed. The figures stay as they are now. You can open the project again.`} />}
       {dlg === 'open' && <ConfirmDialog title="Open again" action="Open again" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project opened again'); }} text={own ? 'Staff can submit the form again.' : 'Submitted work is counted again, also the work submitted while the project was closed.'} />}
       {dlg === 'remove' && <ConfirmDialog title="Delete project" action="Delete project" onClose={() => setDlg('')} run={async () => { await removeProject(p.id); onRemoved('Project deleted'); }} text={`“${p.name}” and its ${n(p.total)} merchants are taken off this page. The work that staff submitted stays.`} />}
