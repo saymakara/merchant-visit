@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import { fetchAllAnswers, fetchAnswers, fetchSummary, photoUrls, takeBack, type AnswerFilter, type AnswerStatus, type AnswerSummary, type FormField, type ProjectAnswer, type ProjectPage } from '../../services/projectService';
 import { answerText, answersOf, checkText, columnsOf, isProblem, mapOf, photosOf, projectKind, sentAt, type Col } from '../../utils/projectForm';
+import { StatusTag, WORK, WORKS } from '../../utils/projectStatus';
 import { branchLabel } from '../../utils/resourcePlan';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XCell, type XRow } from '../../utils/xlsx';
@@ -11,7 +12,8 @@ import { Pager } from '../Pager';
 import { Empty, SearchBox, Seg, card, field, td, th } from '../resource/rmUi';
 import { ConfirmDialog, Note } from './ProjectDialogs';
 
-const STATUS: Array<{ id: AnswerStatus | 'ALL'; label: string }> = [{ id: 'ALL', label: 'All' }, { id: 'DONE', label: 'Done' }, { id: 'OPEN', label: 'Not done' }, { id: 'PROBLEM', label: 'Has a problem' }];
+const STATUS: Array<{ id: AnswerStatus | 'ALL'; label: string }> = [{ id: 'ALL', label: 'All' }, ...WORKS.map((id) => ({ id, label: WORK[id].label })), { id: 'PROBLEM', label: 'Has a problem' }];
+const stOf = (r: ProjectAnswer) => (r.answer ? 'DONE' : r.st || 'NEW');
 const n = (x: number) => x.toLocaleString('en-US');
 
 export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onSaved, triggerToast }) => {
@@ -29,11 +31,11 @@ export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (
     setExporting(true);
     try {
       const list = await fetchAllAnswers(p.id, filter), c = columnsOf(form, list), cell = (r: ProjectAnswer, x: Col): XCell => { const t = answerText(r, x); return (x.f.t === 'num' || x.f.t === 'rate') && t !== '' ? { n: Number(t) } : t; };
-      const head = ['No.', 'Merchant Name', 'MID', 'Location (list)', 'Address (list)', 'Branch', 'Staff ID', 'Staff', 'Status', 'Submitted At'];
+      const head = ['No.', 'Merchant Name', 'MID', 'Location (list)', 'Address (list)', 'Branch', 'Staff ID', 'Staff', 'Status', 'Hold Reason', 'Hold Remark', 'Submitted At'];
       downloadXlsx(`${p.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_answers_${page.today}.xlsx`, [{ name: 'Answers', rows: [{ s: 1, c: [p.name] }, { s: 8, c: [`${projectKind(p)}, ${n(list.filter((r) => r.answer).length)} submitted`] }, { c: [''] },
         { s: 2, c: [...head, ...c.map((x) => (x.item ? `${x.f.label}: ${x.item}` : x.label))] },
-        ...list.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, r.mid, r.place, r.address, r.branch_id ? branchLabel(r.branch, r.branch_id) : '', r.staff_id || '', r.staff, r.answer ? 'Done' : 'Not done', sentAt(r), ...c.map((x) => cell(r, x))] }))],
-        widths: [7, 30, 19, 20, 32, 24, 11, 24, 12, 17, ...c.map((x) => (x.f.t === 'text' || x.f.t === 'gps' ? 40 : 22))], freeze: 4, filter: true, filterRow: 4 }]);
+        ...list.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, r.mid, r.place, r.address, r.branch_id ? branchLabel(r.branch, r.branch_id) : '', r.staff_id || '', r.staff, WORK[stOf(r)].label, r.hold?.reason || '', r.hold?.note || '', sentAt(r), ...c.map((x) => cell(r, x))] }))],
+        widths: [7, 30, 19, 20, 32, 24, 11, 24, 16, 18, 30, 17, ...c.map((x) => (x.f.t === 'text' || x.f.t === 'gps' ? 40 : 22))], freeze: 4, filter: true, filterRow: 4 }]);
       triggerToast?.('Excel downloaded');
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setExporting(false); }
   };
@@ -64,7 +66,7 @@ export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (
               <tr key={`${r.id}-${r.answer || 0}`} className="border-t border-slate-100 hover:bg-slate-50">
                 <td className={td}><span className="block max-w-64 truncate" title={r.name}>{r.name || 'No name'}</span><span className="block text-xs text-slate-500 font-figure">{r.mid}</span></td>
                 <td className={`${td} text-center`}>{r.branch_id ? branchLabel(r.branch, r.branch_id) : ''}</td><td className={`${td} text-center`}>{r.staff}</td>
-                <td className={`${td} text-center`}><span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${r.answer ? 'bg-[#e5f5f0] text-[#14705a]' : 'bg-slate-100 text-slate-600'}`}>{r.answer ? 'Done' : 'Not done'}</span></td>
+                <td className={`${td} text-center`}><StatusTag s={stOf(r)} hold={r.hold} /></td>
                 <td className={`${td} text-center font-figure bg-[#f5faf8]`}>{sentAt(r)}</td>
                 {cols.map((c) => <td key={c.key} className={`${td} text-center bg-[#f5faf8]`}>{show(r, c)}</td>)}
                 {edit && <td className={`${td} text-center bg-[#f5faf8]`}>{r.answer && <button type="button" className={btnRow} aria-label={`Ask ${r.name || r.mid} again`} onClick={() => setBack(r)}>Ask again</button>}</td>}

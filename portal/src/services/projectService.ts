@@ -5,29 +5,32 @@ export type FieldKind = 'merchant' | 'name' | 'mid' | 'branch' | 'phone' | 'plac
 export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number; /** (SQL 134) checklist: own answers in place of OK, Not OK, N/A. note: staff must write a remark, and it counts as a problem */ answers?: CheckAnswer[]; /** merchant: staff can scan the KHQR of the shop */ scan?: boolean }
 export interface CheckAnswer { t: string; note?: boolean }
 export type KpiBasis = 'OUTLET' | 'TERMINAL' | 'VISIT';
+/** (SQL 135) of a merchant: Not yet started, In-Progress, Hold & Delay, Completed */
+export type WorkStatus = 'NEW' | 'PROGRESS' | 'HOLD' | 'DONE';
+export interface Hold { reason: string; note: string; at: string; by: string }
 export type ProjectState = 'DRAFT' | 'ACTIVE' | 'CLOSED';
 export interface Project {
   id: number; name: string; work: string; start: string; end: string; note: string; state: ProjectState; by: string; at: string; synced_at: string | null;
   /** (SQL 133) work 'FORM': the project has its own form, type = what it is about */ type?: string | null; form?: FormField[] | null; kpi_by?: KpiBasis | null; points?: number; answers?: number;
-  total: number; done: number; /** done after the deadline */ late: number; no_branch: number; no_staff: number; staff: number;
+  total: number; done: number; progress?: number; hold?: number; /** done after the deadline */ late: number; no_branch: number; no_staff: number; staff: number;
 }
-export interface ProjectBranch { id: string; name: string; total: number; done: number; no_staff: number; lead: string }
-export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; last: string | null; /** not done in all projects that are not closed */ load: number }
+export interface ProjectBranch { id: string; name: string; total: number; done: number; progress?: number; hold?: number; no_staff: number; lead: string }
+export interface ProjectStaff { id: string; name: string; branch_id: string | null; total: number; done: number; progress?: number; hold?: number; last: string | null; /** not done in all projects that are not closed */ load: number }
 export interface ProjectPage {
   can_edit: boolean; today: string; project: Project; /** how the branches were found */ from: Partial<Record<'FILE' | 'MID' | 'MAP' | 'PLACE' | 'HAND' | 'NONE', number>>;
-  branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; /** everyone in the staff list, also Zone-Leads and managers (SQL 132) */ people?: Array<{ id: string; name: string; branch_id: string | null; role: string; load: number }>; field_staff: Array<{ id: string; name: string; branch_id: string; load: number }>;
+  /** merchants on hold for each reason */ holds?: Record<string, number>; branches: ProjectBranch[]; staff: ProjectStaff[]; days: Array<[string, number]>; all_branches: Array<{ id: string; name: string }>; /** everyone in the staff list, also Zone-Leads and managers (SQL 132) */ people?: Array<{ id: string; name: string; branch_id: string | null; role: string; load: number }>; field_staff: Array<{ id: string; name: string; branch_id: string; load: number }>;
 }
 export interface ProjectTask {
   id: number; row: number | null; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; extra: Record<string, string>;
-  branch_id: string | null; branch: string; from: string | null; staff_id: string | null; staff: string; done_at: string | null; done_by: string;
+  branch_id: string | null; branch: string; from: string | null; staff_id: string | null; staff: string; done_at: string | null; done_by: string; st?: WorkStatus; hold?: Hold | null;
 }
-export type TaskStatus = '' | 'OPEN' | 'DONE' | 'NOBRANCH' | 'NOSTAFF';
-export interface TaskFilter { q: string; branch: string; staff: string; status: TaskStatus }
+export type TaskStatus = '' | WorkStatus | 'OPEN' | 'NOBRANCH' | 'NOSTAFF';
+export interface TaskFilter { q: string; branch: string; staff: string; status: TaskStatus; /** of Hold & Delay */ reason?: string }
 export interface MerchantRow { row: number; mid: string; name: string; phone: string; place: string; address: string; map: string; remark: string; branch: string; extra: Record<string, string> }
 export interface ProjectInput { id?: number; name: string; work: string; start: string; end: string; note: string; type?: string; kpi_by?: KpiBasis; points?: number }
 /** One merchant with a submission (a merchant with several visits has a line for each), or without one. */
-export interface ProjectAnswer { id: number; row: number | null; mid: string; name: string; place: string; address: string; branch_id: string | null; branch: string; staff_id: string | null; staff: string; answer: number | null; at: string | null; problem: boolean | null; a: Record<string, unknown> | null }
-export type AnswerStatus = '' | 'OPEN' | 'DONE' | 'PROBLEM';
+export interface ProjectAnswer { id: number; row: number | null; mid: string; name: string; place: string; address: string; branch_id: string | null; branch: string; staff_id: string | null; staff: string; answer: number | null; at: string | null; problem: boolean | null; st?: WorkStatus; hold?: Hold | null; a: Record<string, unknown> | null }
+export type AnswerStatus = '' | WorkStatus | 'PROBLEM';
 export interface AnswerFilter { q: string; branch: string; staff: string; status: AnswerStatus }
 export type AnswerSummary = Record<string, { n: number; c?: Record<string, number>; i?: Record<string, Record<string, number>>; avg?: number; min?: number; max?: number }>;
 

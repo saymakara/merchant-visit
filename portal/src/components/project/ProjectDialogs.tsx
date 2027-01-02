@@ -44,7 +44,7 @@ export const ProjectForm: React.FC<{ project?: Project; today: string; onClose: 
           </>
         )}
         {!own && <label className={label}>Kind of work<select className={field} value={v.work} disabled={started} onChange={set('work')}><option value="">Choose…</option>{WORKS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select>
-          <span className="font-normal text-slate-500">A merchant is done when staff submit this work for the same MID.</span></label>}
+          <span className="font-normal text-slate-500">A merchant is completed when staff submit this work for the same MID.</span></label>}
         <div className="grid grid-cols-2 gap-3">
           <label className={label}>Start date<input type="date" className={field} value={v.start} disabled={started} onChange={set('start')} /></label>
           <label className={label}>Deadline<input type="date" className={field} value={v.end} min={v.start} onChange={set('end')} /></label>
@@ -136,7 +136,7 @@ export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onS
         <p className="text-sm text-slate-600">Staff with fewer merchants in all projects get more, so the totals become as even as possible. Managers and Zone-Leads are not included, but you can reassign merchants to them later.</p>
         {error && <Note>{error}</Note>}
         <table className="w-full text-sm rounded-2xl border border-slate-200 bg-white overflow-hidden border-separate border-spacing-0" aria-label="Merchants of each person, all projects">
-          <thead><tr className="text-slate-500"><th className="px-4 py-2.5 text-left font-medium">Not done, all projects</th><th className="px-2 py-2.5 w-16 text-center font-medium">Now</th><th className="px-2 py-2.5 w-20 text-center font-medium">After</th></tr></thead>
+          <thead><tr className="text-slate-500"><th className="px-4 py-2.5 text-left font-medium">Not completed, all projects</th><th className="px-2 py-2.5 w-16 text-center font-medium">Now</th><th className="px-2 py-2.5 w-20 text-center font-medium">After</th></tr></thead>
           {open.map((b) => {
             const t = team(b.id), after = shareOut(t.map((s) => ({ id: s.id, load: s.load })), b.no_staff);
             return (
@@ -183,7 +183,7 @@ export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'st
                       <label key={s.id} className={`flex items-center gap-3 px-4 py-2.5 text-sm border-b border-slate-100 cursor-pointer ${s.id === staff ? 'bg-[#e8f2f9]' : 'hover:bg-slate-50'}`}>
                         <input type="radio" name="pjgive-staff" value={s.id} checked={s.id === staff} onChange={() => setStaff(s.id)} className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" />
                         <span className="flex-1 min-w-0"><span className="block text-slate-800">{s.name}</span><span className="block text-xs text-slate-500">{s.id}{s.role && `, ${s.role}`}</span></span>
-                        {s.load > 0 && <span className="text-xs text-slate-500 font-figure whitespace-nowrap">{n(s.load)} not done</span>}
+                        {s.load > 0 && <span className="text-xs text-slate-500 font-figure whitespace-nowrap">{n(s.load)} not completed</span>}
                       </label>
                     ))}
                   </div>
@@ -193,7 +193,7 @@ export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'st
             </div>
           )
           : <label className={label}>Branch<select className={field} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select><span className="font-normal text-slate-500">In another branch, the merchant needs a new staff member.</span></label>}
-        <p className="text-xs text-slate-500">Merchants that are already done stay as they are.</p>
+        <p className="text-xs text-slate-500">Merchants that are already completed stay as they are.</p>
         {error && <Note>{error}</Note>}
       </div>
     </MaterialDialog>
