@@ -2,7 +2,7 @@ import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef,
 import { isFresh, markFresh } from '../utils/freshness';
 import { BigKpiCard } from './BigKpiCard';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, RefreshCw, ChevronDown, MapPin, ScanLine, CheckCircle2, Loader2, Send, QrCode, Sparkles, Layers, AlertTriangle, Users, Copy, PencilLine, Trash2, X } from 'lucide-react';
+import { UserCheck, Search, RefreshCw, ChevronDown, MapPin, ScanLine, CheckCircle2, Loader2, Send, QrCode, Sparkles, Layers, AlertTriangle, Users, Copy, PencilLine, Trash2, X } from 'lucide-react';
 import { PhoneRecordEditDialog, EditField } from './PhoneRecordEditDialog';
 import { Branch, UserRole } from '../types';
 import {
@@ -69,6 +69,14 @@ interface Props {
   triggerToast: (msg: string) => void;
 }
 
+const KycFilterButton = ({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) => (
+  <button type="button" aria-pressed={on} onClick={() => onChange(!on)} title={on ? 'Show every KHQR entry' : 'Show only merchants with KYC done'}
+    className={`btn-press inline-flex items-center gap-1.5 h-[34px] px-3 rounded-xl text-xs border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+      on ? 'bg-[#155484] text-white border-[#155484]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+    <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />KYC Merchant
+  </button>
+);
+
 export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast }) => {
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
   const isSuper = role === 'SUPER_ADMIN';                            // (4 Nov 2026) only a Super Admin deletes
@@ -81,6 +89,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   const [activity, setActivity] = useState<'ALL' | QrActivity>('ALL');
   const region = 'ALL' as FieldScope;   // (16 Dec 2026) no Regional filter: Regional has its own portal
   const [branchId, setBranchId] = useState('');
+  const [kycOnly, setKycOnly] = useState(false);
   const [tagFilter, setTagFilter] = useState<TagFilter>('');
   const [staffSel, setStaffSel] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState('');
@@ -129,9 +138,9 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
   const from = range.from, to = range.to;
   // (28 Oct 2026) every KHQR entry is a request: no Completed / Failed Attempt split (failed attempts: the log)
-  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search, tag: tagFilter }),
-    [from, to, activity, region, branchId, staffSel, search, tagFilter]);
-  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search, tagFilter]);
+  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search, tag: tagFilter, kyc: kycOnly }),
+    [from, to, activity, region, branchId, staffSel, search, tagFilter, kycOnly]);
+  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search, tagFilter, kycOnly]);
   const page = pg.page, pageSize = pg.pageSize;
 
   // (31 Oct 2026) Export CSV of the view below, with the same filters (all pages; KHQR details are kept for the last 2 months)
@@ -259,8 +268,8 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     };
   }, [load, loadStats, loadMonthHistory]);
 
-  const filtersActive = !!query || activity !== 'ALL' || !!branchId || !!staffSel || !!tagFilter || Boolean(dateFrom || dateTo);
-  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setBranchId(''); setTagFilter(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
+  const filtersActive = !!query || activity !== 'ALL' || !!branchId || !!staffSel || !!tagFilter || kycOnly || Boolean(dateFrom || dateTo);
+  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setBranchId(''); setTagFilter(''); setKycOnly(false); setStaffSel(null); setDateFrom(''); setDateTo(''); };
   const branchOptions = useMemo(
     () =>
       branches
@@ -525,6 +534,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
               </button>
             )}
           </div>
+          {view === 'entries' && <KycFilterButton on={kycOnly} onChange={setKycOnly} />}
           <ClearFiltersButton compact active={filtersActive} onClear={clearAll} />
 
           {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
