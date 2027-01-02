@@ -2,7 +2,7 @@
 import { supabase } from '../lib/supabase';
 
 export type FieldKind = 'merchant' | 'name' | 'mid' | 'branch' | 'phone' | 'place' | 'address' | 'tid' | 'sn' | 'photo' | 'gps' | 'sign' | 'when' | 'check' | 'yesno' | 'one' | 'many' | 'rate' | 'num' | 'date' | 'text';
-export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number; /** (SQL 134) checklist: own answers in place of OK, Not OK, N/A. note: staff must write a remark, and it counts as a problem */ answers?: CheckAnswer[]; /** merchant: staff can scan the KHQR of the shop */ scan?: boolean }
+export interface FormField { id: string; t: FieldKind; label: string; req: boolean; /** kept with its answers, not asked any more */ hide?: boolean; items?: string[]; max?: number; /** (SQL 134) checklist: own answers in place of OK, Not OK, N/A. note: staff must write a remark, and it counts as a problem */ answers?: CheckAnswer[]; /** (SQL 136) yesno, one, many, rate: staff who choose one of these answers must write the reason, saved as `<id>_note`; it counts as a problem */ notes?: string[]; /** merchant: staff can scan the KHQR of the shop */ scan?: boolean }
 export interface CheckAnswer { t: string; note?: boolean }
 export type KpiBasis = 'OUTLET' | 'TERMINAL' | 'VISIT';
 /** (SQL 135) of a merchant: Not yet started, In-Progress, Hold & Delay, Completed */

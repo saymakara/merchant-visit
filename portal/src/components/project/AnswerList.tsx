@@ -30,12 +30,12 @@ export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (
   const excel = async () => {
     setExporting(true);
     try {
-      const list = await fetchAllAnswers(p.id, filter), c = columnsOf(form, list), cell = (r: ProjectAnswer, x: Col): XCell => { const t = answerText(r, x); return (x.f.t === 'num' || x.f.t === 'rate') && t !== '' ? { n: Number(t) } : t; };
+      const list = await fetchAllAnswers(p.id, filter), c = columnsOf(form, list), cell = (r: ProjectAnswer, x: Col): XCell => { const t = answerText(r, x); return !x.note && (x.f.t === 'num' || x.f.t === 'rate') && t !== '' ? { n: Number(t) } : t; };
       const head = ['No.', 'Merchant Name', 'MID', 'Location (list)', 'Address (list)', 'Branch', 'Staff ID', 'Staff', 'Status', 'Hold Reason', 'Hold Remark', 'Submitted At'];
       downloadXlsx(`${p.name.replace(/[^\w\u1780-\u17ff]+/g, '_')}_answers_${page.today}.xlsx`, [{ name: 'Answers', rows: [{ s: 1, c: [p.name] }, { s: 8, c: [`${projectKind(p)}, ${n(list.filter((r) => r.answer).length)} submitted`] }, { c: [''] },
         { s: 2, c: [...head, ...c.map((x) => (x.item ? `${x.f.label}: ${x.item}` : x.label))] },
         ...list.map((r, i): XRow => ({ s: 12, c: [{ n: i + 1, s: 20 }, r.name, r.mid, r.place, r.address, r.branch_id ? branchLabel(r.branch, r.branch_id) : '', r.staff_id || '', r.staff, WORK[stOf(r)].label, r.hold?.reason || '', r.hold?.note || '', sentAt(r), ...c.map((x) => cell(r, x))] }))],
-        widths: [7, 30, 19, 20, 32, 24, 11, 24, 16, 18, 30, 17, ...c.map((x) => (x.f.t === 'text' || x.f.t === 'gps' ? 40 : 22))], freeze: 4, filter: true, filterRow: 4 }]);
+        widths: [7, 30, 19, 20, 32, 24, 11, 24, 16, 18, 30, 17, ...c.map((x) => (x.note || x.f.t === 'text' || x.f.t === 'gps' ? 40 : 22))], freeze: 4, filter: true, filterRow: 4 }]);
       triggerToast?.('Excel downloaded');
     } catch (e: any) { triggerToast?.(String(e?.message || e)); } finally { setExporting(false); }
   };
