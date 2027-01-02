@@ -15,7 +15,7 @@ import { btnLight, btnPrimary } from './MaterialsUi';
 import { ReportStatus } from './ReportStatus';
 import { ProjectDetail, percent } from './project/ProjectDetail';
 import { ProjectForm } from './project/ProjectDialogs';
-import { Empty, Figure, Seg, card, muted } from './resource/rmUi';
+import { Empty, card, muted } from './resource/rmUi';
 
 type List = Awaited<ReturnType<typeof fetchProjects>>;
 let kept: { list: List; at: number } | null = null;
@@ -26,7 +26,7 @@ const n = (x: number) => x.toLocaleString('en-US');
 
 export const ProjectTab: React.FC<{ role: UserRole; triggerToast?: (m: string) => void }> = ({ role, triggerToast }) => {
   const allowed = seesAllBranches(role), [state, setState] = useState(kept), [id, setId] = useKept('pj.id', 0), [page, setPage] = useKept<ProjectPage | null>('pj.page', null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [again, setAgain] = useState(0), [add, setAdd] = useState(false), [pageAt, setPageAt] = useKept('pj.pageAt', 0), seq = useRef(0);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [again, setAgain] = useState(0), [add, setAdd] = useState(false), [pageAt, setPageAt] = useKept('pj.pageAt', 0), seq = useRef(0), [status, setStatus] = useKept<Pick>('pj.status', '');
   const load = useCallback(async () => {
     if (!allowed) return;
     const my = ++seq.current; setBusy(true); setError('');
@@ -45,18 +45,21 @@ export const ProjectTab: React.FC<{ role: UserRole; triggerToast?: (m: string) =
   if (!allowed) return <div className={`${card} rounded-2xl`}><Empty title="Project" text="Only Admin HQ and Super Admin can open this page." /></div>;
   return (
     <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-2.5" aria-label="Project header">
-        <h1 className="mr-auto text-2xl sm:text-[28px] font-medium tracking-tight leading-tight flex items-center gap-3 text-[#002f49]"><FolderKanban className="w-7 h-7 shrink-0" aria-hidden />Project</h1>
-        {!id && list?.can_edit && <button type="button" className={btnPrimary} onClick={() => setAdd(true)}><Plus className="w-4 h-4" aria-hidden />New project</button>}
-        <button type="button" disabled={busy} onClick={() => { setAgain((k) => k + 1); void load(); }} className={btnLight}><RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden />{busy ? 'Loading…' : 'Refresh'}</button>
-      </header>
-      <ReportStatus busy={busy} at={(id ? pageAt : state?.at) || null} sameView muted={muted} />
+      <div className={id ? 'contents' : 'rounded-3xl p-4 sm:p-5 border bg-white border-slate-200/80 shadow-[0_1px_10px_rgba(15,23,42,0.025)] flex flex-col gap-4'} data-hero-backdrop={id ? undefined : 'project'}>
+        <header className="flex flex-wrap items-center gap-2.5" aria-label="Project header">
+          <h1 className="mr-auto text-2xl sm:text-[28px] font-medium tracking-tight leading-tight flex items-center gap-3 text-[#002f49]"><FolderKanban className="w-7 h-7 shrink-0" aria-hidden />Project</h1>
+          {!id && list?.can_edit && <button type="button" className={btnPrimary} onClick={() => setAdd(true)}><Plus className="w-4 h-4" aria-hidden />New project</button>}
+          <button type="button" disabled={busy} onClick={() => { setAgain((k) => k + 1); void load(); }} className={btnLight}><RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden />{busy ? 'Loading…' : 'Refresh'}</button>
+        </header>
+        <ReportStatus busy={busy} at={(id ? pageAt : state?.at) || null} sameView muted={muted} />
+        {!id && !!list?.projects.length && <StatusCards projects={list.projects} status={status} setStatus={setStatus} />}
+      </div>
       {error && shown && <p role="alert" className="rounded-xl bg-[#fbf2e0] text-[#7a520b] px-4 py-3 text-sm">The newest figures could not be read: {error}</p>}
       {!shown ? (
         <section className={`${card} !rounded-3xl`}>{error ? <Empty title="The page could not be read" text={error}><span className="mt-2 flex gap-4"><button type="button" className="text-sm font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => void load()}>Try again</button>{id > 0 && <button type="button" className="text-sm font-semibold text-[#23618b] hover:underline cursor-pointer" onClick={() => setId(0)}>All projects</button>}</span></Empty>
           : <div className="p-7 flex flex-col gap-4" aria-label="Loading"><div className="skeleton h-8 w-48 rounded-xl" /><div className="skeleton h-3.5 rounded-full" /><div className="skeleton h-40 rounded-2xl" /></div>}</section>
       ) : id && page ? <ProjectDetail key={id} page={page} again={again} onBack={() => setId(0)} onChanged={changed} onRemoved={(t) => { triggerToast?.(t); setId(0); }} triggerToast={triggerToast} />
-        : list && (list.projects.length ? <ProjectList list={list} onOpen={open} />
+        : list && (list.projects.length ? <ProjectList list={list} status={status} onOpen={open} />
           : <section className={`${card} !rounded-3xl`}><Empty title="No projects yet" text={list.can_edit ? 'Create the first one, then upload its merchants.' : 'Projects made by Admin HQ show here.'}>{list.can_edit && <button type="button" className={`${btnPrimary} mt-2`} onClick={() => setAdd(true)}><Plus className="w-4 h-4" aria-hidden />New project</button>}</Empty></section>)}
       {add && list && <ProjectForm today={list.today} onClose={() => setAdd(false)} onSaved={(x) => { setAdd(false); triggerToast?.('Project created'); open(x); }} />}
     </div>
@@ -71,22 +74,25 @@ const Parts: React.FC<{ p: Project }> = ({ p }) => {
   return <span className="flex gap-0.5 h-2 w-full rounded-full overflow-hidden" aria-hidden>{PARTS.filter((k) => v[k] > 0).map((k) => <i key={k} className="h-full min-w-1" style={{ flex: v[k], background: SHADE[k] }} />)}</span>;
 };
 
-const ProjectList: React.FC<{ list: List; onOpen: (id: number) => void }> = ({ list, onOpen }) => {
-  const [status, setStatus] = useKept<'' | 'PROGRESS' | 'NEW' | 'DONE'>('pj.status', ''), all = list.projects, of = (s: string) => all.filter((p) => projectStatus(p) === s), shown = status ? of(status) : all;
-  const sum = (f: (p: Project) => number) => n(all.reduce((t, p) => t + f(p), 0));
-  return (
-    <>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Figure value={n(of('PROGRESS').length)} text="Active projects" /><Figure value={sum((p) => p.total)} text="Merchants" /><Figure value={sum((p) => p.done)} text={WORK.DONE.label} tone={SHADE.DONE} /><Figure value={sum((p) => p.hold || 0)} text={WORK.HOLD.label} tone={SHADE.HOLD} />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Seg id="pjstatus" name="Status" value={status} onChange={setStatus} items={[{ id: '', label: `All ${all.length}` }, ...(['PROGRESS', 'NEW', 'DONE'] as const).map((id) => ({ id, label: `${WORK[id].label} ${of(id).length || ''}`.trim() }))]} />
-        <span className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">{PARTS.map((k) => <span key={k} className="inline-flex items-center gap-2"><i className="w-2 h-2 rounded-full" style={{ background: SHADE[k] }} aria-hidden />{WORK[k].label}</span>)}</span>
-      </div>
-      {shown.length ? <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">{shown.map((p) => <ProjectCard key={p.id} p={p} today={list.today} onOpen={() => onOpen(p.id)} />)}</div>
-        : <section className={`${card} !rounded-2xl`}><Empty title={`No project is ${WORK[status || 'NEW'].label}`} text="Choose another status." /></section>}
-    </>
-  );
+type Pick = '' | 'PROGRESS' | 'NEW' | 'DONE';
+/** The number of projects by status. A click on a card shows only its projects below. */
+const StatusCards: React.FC<{ projects: Project[]; status: Pick; setStatus: (s: Pick) => void }> = ({ projects, status, setStatus }) => (
+  <div role="tablist" aria-label="Status" className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
+    {(['', 'PROGRESS', 'NEW', 'DONE'] as const).map((s) => {
+      const on = status === s;
+      return (
+        <button key={s} type="button" role="tab" aria-selected={on} onClick={() => setStatus(s)} className={`border rounded-[18px] px-4 py-3.5 flex flex-col gap-2 min-w-0 text-left transition-colors cursor-pointer ${on ? 'bg-[#eef5fa] border-[#155484]/45' : 'bg-[#f8f9fb] border-slate-200/55 hover:bg-white hover:border-[#155484]/35'}`}>
+          <span className="flex items-center gap-2 text-sm font-medium text-slate-600">{s && <i className="w-2 h-2 rounded-full shrink-0" style={{ background: WORK[s].dot }} aria-hidden />}{s ? WORK[s].label : 'All projects'}</span> <span className="font-figure text-[28px] leading-none font-semibold tracking-tight text-[#002f49]">{n(s ? projects.filter((p) => projectStatus(p) === s).length : projects.length)}</span>
+        </button>
+      );
+    })}
+  </div>
+);
+
+const ProjectList: React.FC<{ list: List; status: Pick; onOpen: (id: number) => void }> = ({ list, status, onOpen }) => {
+  const shown = status ? list.projects.filter((p) => projectStatus(p) === status) : list.projects;
+  return shown.length ? <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">{shown.map((p) => <ProjectCard key={p.id} p={p} today={list.today} onOpen={() => onOpen(p.id)} />)}</div>
+    : <section className={`${card} !rounded-2xl`}><Empty title={`No project is ${WORK[status || 'NEW'].label}`} text="Choose another status." /></section>;
 };
 
 const ProjectCard: React.FC<{ p: Project; today: string; onOpen: () => void }> = ({ p, today, onOpen }) => {
