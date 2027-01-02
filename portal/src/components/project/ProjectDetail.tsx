@@ -1,7 +1,8 @@
 /** (31 Dec 2026) One project: figures, progress by branch and staff, and its merchants. */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Pencil, Play, Share2, Upload } from 'lucide-react';
 import { fetchAllTasks, removeProject, setProjectState, shareProject, type ProjectPage, type TaskFilter } from '../../services/projectService';
+import { forget, keep, recall, useKept } from '../../utils/keptView';
 import { workLabel } from '../../utils/projectFile';
 import { BASIS, ownForm, projectKind } from '../../utils/projectForm';
 import { rangeLong } from '../../utils/reportPeriods';
@@ -23,7 +24,7 @@ export const Bar: React.FC<{ done: number; total: number }> = ({ done, total }) 
 const NONE: TaskFilter = { q: '', branch: '', staff: '', status: '' };
 
 export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack: () => void; onChanged: (text: string) => void; onRemoved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onBack, onChanged, onRemoved, triggerToast }) => {
-  const p = page.project, own = ownForm(p), noForm = own && !p.form?.length, [view, setView] = useState<View>(noForm ? 'form' : 'branches'), [dirty, setDirty] = useState(false), [leave, setLeave] = useState<(() => void) | null>(null), [filter, setFilter] = useState<TaskFilter>(NONE), [lead, setLead] = useState(''), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
+  const p = page.project, own = ownForm(p), noForm = own && !p.form?.length, at = `pj.${p.id}`, [view, setView] = useKept<View>(`${at}.view`, noForm ? 'form' : 'branches'), [dirty, setDirty] = useState(false), [leave, setLeave] = useState<(() => void) | null>(null), [filter, setFilter] = useKept<TaskFilter>(`${at}.filter`, NONE), [lead, setLead] = useKept(`${at}.lead`, ''), [dlg, setDlg] = useState<'' | 'edit' | 'upload' | 'share' | 'start' | 'close' | 'open' | 'remove'>('');
   const [give, setGive] = useState<{ ids: number[]; from: string; near?: string } | null>(null), [finding, setFinding] = useState('');
   /** Everything this person has not done yet, to give to somebody else. */
   const reassign = async (x: { id: string; branch_id: string | null }) => {
@@ -38,8 +39,9 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
   const leads = useMemo(() => [...new Set(page.branches.map((b) => b.lead).filter(Boolean))].sort(), [page]), names = useMemo(() => new Map([...page.all_branches, ...page.branches].map((b) => [b.id, b.name])), [page]);
   const leadOf = useMemo(() => new Map(page.branches.map((b) => [b.id, b.lead])), [page]);
   const bs = useMemo(() => page.branches.filter((b) => !lead || b.lead === lead), [page, lead]), ss = useMemo(() => page.staff.filter((s) => !lead || leadOf.get(s.branch_id || '') === lead), [page, lead, leadOf]);
-  const b = useSort(bs, { name: (x) => x.name, lead: (x) => x.lead, total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total });
-  const s = useSort(ss, { name: (x) => x.name, branch: (x) => names.get(x.branch_id || '') || '', total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total, last: (x) => x.last || '', load: (x) => x.load });
+  const b = useSort(bs, { name: (x) => x.name, lead: (x) => x.lead, total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total }, recall(`${at}.sortb`, null));
+  const s = useSort(ss, { name: (x) => x.name, branch: (x) => names.get(x.branch_id || '') || '', total: (x) => x.total, done: (x) => x.done, fresh: notStarted, progress: (x) => x.progress || 0, hold: (x) => x.hold || 0, pct: (x) => x.done / x.total, last: (x) => x.last || '', load: (x) => x.load }, recall(`${at}.sorts`, null));
+  useEffect(() => { keep(`${at}.sortb`, b.sort); keep(`${at}.sorts`, s.sort); }, [at, b.sort, s.sort]);
   const num = (v: number) => <td className={`${td} text-center font-figure`}>{n(v)}</td>;
   const progress = (x: { done: number; total: number }) => <td className={`${td} min-w-40`}><span className="flex items-center gap-3"><span className="flex-1"><Bar done={x.done} total={x.total} /></span><span className="font-figure w-10 text-right">{percent(x.done, x.total)}%</span></span></td>;
   const editable = page.can_edit && p.state !== 'CLOSED';
@@ -116,7 +118,7 @@ export const ProjectDetail: React.FC<{ page: ProjectPage; again: number; onBack:
         await setProjectState(p.id, 'ACTIVE'); done(r ? `Project started, ${n(r.shared)} shared${r.none.length ? `. No field staff at ${r.none.join(', ')}` : ''}` : 'Project started');
       }}
         text={`${n(p.total)} merchants. ${own ? 'Staff see the project and its form in the app now.' : `From now on, submitted work since ${rangeLong(p.start, p.start)} is counted.`}${p.no_branch ? ` ${n(p.no_branch)} still need a branch.` : ''}${p.no_staff ? ` ${n(p.no_staff)} without a staff member are shared evenly in their branch.` : ''} ${own ? 'The start date' : 'The kind of work and the start date'} cannot change after this.`} />}
-      {leave && <ConfirmDialog title="Form not saved" action="Leave without saving" onClose={() => setLeave(null)} run={async () => { const run = leave; setLeave(null); setDirty(false); run(); }} text="The changes of the form are not saved yet." />}
+      {leave && <ConfirmDialog title="Form not saved" action="Leave without saving" onClose={() => setLeave(null)} run={async () => { const run = leave; setLeave(null); setDirty(false); forget(`${at}.form`); run(); }} text="The changes of the form are not saved yet." />}
       {give && <GiveDialog page={page} ids={give.ids} start="staff" from={give.from} near={give.near} onClose={() => setGive(null)} onSaved={(t) => { setGive(null); onChanged(t); }} />}
       {dlg === 'close' && <ConfirmDialog title="Complete project" action="Complete project" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'CLOSED'); done('Project completed'); }} text={`${n(left)} merchants are not completed. The figures stay as they are now. You can open the project again.`} />}
       {dlg === 'open' && <ConfirmDialog title="Open again" action="Open again" onClose={() => setDlg('')} run={async () => { await setProjectState(p.id, 'ACTIVE'); done('Project opened again'); }} text={own ? 'Staff can submit the form again.' : 'Submitted work is counted again, also the work submitted while the project was closed.'} />}

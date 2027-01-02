@@ -1,4 +1,5 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { keep, recall } from './keptView';
 
 export const PAGE_SIZES = [50, 100] as const;
 
@@ -29,12 +30,15 @@ export function useDrawLimit(windowKey: string): number {
  * One paging rule for every table: 50 rows per page (or 100). Changing a filter, a search or the sort returns to page 1.
  * Usage: const pg = usePager(rows.length, [query, filter]);  rows.slice(pg.start, pg.drawEnd)  <Pager pg={pg} />
  * (`end` is the page's real end; `drawEnd` is where drawing has reached, equal to `end` from the second frame on.)
+ * With `keepKey` the same page is shown again when the screen is opened later with the same filters.
  */
-export function usePager(total: number, resetOn: ReadonlyArray<unknown> = [], drawKey = '') {
-  const [pageSize, setPageSize] = useState<number>(50);
-  const [page, setPage] = useState(1);
+export function usePager(total: number, resetOn: ReadonlyArray<unknown> = [], drawKey = '', keepKey = '') {
+  const sig = keepKey && JSON.stringify(resetOn), opened = useRef(false);
+  const [pageSize, setPageSize] = useState<number>(() => recall(`${keepKey}.size`, 50));
+  const [page, setPage] = useState(() => recall(`${keepKey}.page`, 1, sig));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setPage(1); }, [pageSize, ...resetOn]);
+  useEffect(() => { if (opened.current) setPage(1); opened.current = true; }, [pageSize, ...resetOn]);
+  useEffect(() => { if (keepKey) { keep(`${keepKey}.size`, pageSize); keep(`${keepKey}.page`, page, sig); } }, [keepKey, page, pageSize, sig]);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const safe = Math.min(page, pages);
   const limit = useDrawLimit(`${safe}|${pageSize}|${drawKey}`);

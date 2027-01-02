@@ -8,6 +8,7 @@ import { branchLabel } from '../../utils/resourcePlan';
 import { usePager } from '../../utils/usePager';
 import { downloadXlsx, type XCell, type XRow } from '../../utils/xlsx';
 import { BusyLabel, MaterialDialog, btnPrimary, btnRow } from '../MaterialsUi';
+import { useKept } from '../../utils/keptView';
 import { Pager } from '../Pager';
 import { Empty, SearchBox, Seg, card, field, td, th } from '../resource/rmUi';
 import { ConfirmDialog, Note } from './ProjectDialogs';
@@ -17,11 +18,11 @@ const stOf = (r: ProjectAnswer) => (r.answer ? 'DONE' : r.st || 'NEW');
 const n = (x: number) => x.toLocaleString('en-US');
 
 export const AnswerList: React.FC<{ page: ProjectPage; again: number; onSaved: (text: string) => void; triggerToast?: (m: string) => void }> = ({ page, again, onSaved, triggerToast }) => {
-  const p = page.project, [filter, setFilter] = useState<AnswerFilter>({ q: '', branch: '', staff: '', status: '' }), [q, setQ] = useState(''), [data, setData] = useState<{ total: number; rows: ProjectAnswer[] } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [sum, setSum] = useState<AnswerSummary | null>(null), [exporting, setExporting] = useState(false), [photos, setPhotos] = useState<{ name: string; paths: string[] } | null>(null), [back, setBack] = useState<ProjectAnswer | null>(null), seq = useRef(0);
+  const p = page.project, [filter, setFilter] = useKept<AnswerFilter>(`pj.${p.id}.afilter`, { q: '', branch: '', staff: '', status: '' }), [q, setQ] = useState(filter.q), [data, setData] = useKept<{ total: number; rows: ProjectAnswer[] } | null>(`pj.${p.id}.answers`, null, JSON.stringify(filter)), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [sum, setSum] = useKept<AnswerSummary | null>(`pj.${p.id}.sum`, null), [exporting, setExporting] = useState(false), [photos, setPhotos] = useState<{ name: string; paths: string[] } | null>(null), [back, setBack] = useState<ProjectAnswer | null>(null), seq = useRef(0);
   const edit = page.can_edit && p.state !== 'CLOSED', form = useMemo(() => p.form || [], [p.form]), rows = useMemo(() => data?.rows || [], [data]), cols = useMemo(() => columnsOf(form, rows), [form, rows]);
-  useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter]);
-  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status]), { start, pageSize } = pg;
+  useEffect(() => { if (q === filter.q) return; const t = setTimeout(() => setFilter({ ...filter, q }), 350); return () => clearTimeout(t); }, [q, filter, setFilter]);
+  const pg = usePager(data?.total || 0, [filter.q, filter.branch, filter.staff, filter.status], '', `pj.${p.id}.answers`), { start, pageSize } = pg;
   useEffect(() => {
     const my = ++seq.current; setBusy(true);
     fetchAnswers(p.id, filter, start, pageSize).then((r) => { if (my === seq.current) { setData(r); setError(''); } }).catch((e) => { if (my === seq.current) setError(String(e?.message || e)); }).finally(() => { if (my === seq.current) setBusy(false); });
