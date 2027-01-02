@@ -3046,10 +3046,13 @@ export interface QrQuery {
   staffId?: string;
   search?: string;
   tag?: TagFilter;
+  /** only merchants whose KYC was done with this KHQR entry (database field qr_installations.has_kyc) */
+  kyc?: boolean;
 }
 
 function applyQrFilters(q: any, p: QrQuery) {
   let query = q;
+  if (p.kyc) query = query.eq('has_kyc', true);
   if (p.from) query = query.gte('submitted_at', p.from);
   if (p.to) query = query.lt('submitted_at', p.to);
   if (p.status === 'COMPLETED') query = query.eq('failed_attempts', 0);
