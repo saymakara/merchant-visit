@@ -1,8 +1,8 @@
 /** (2 Jan 2027) The own form of a project: choose the fields, name them, put them in order, and see the form as staff do. */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Camera, EyeOff, MapPin, PenLine, Plus, ScanLine, Trash2 } from 'lucide-react';
-import { fetchProjects, saveForm, type FormField, type Project } from '../../services/projectService';
-import { KINDS, READY, copyForm, hasItems, kindOf, newField, ownForm, photosLeft, readyForm } from '../../utils/projectForm';
+import { fetchProjects, saveForm, type CheckAnswer, type FormField, type Project } from '../../services/projectService';
+import { ANSWERS, KINDS, READY, answersOf, copyForm, filledIn, hasItems, kindOf, newField, ownForm, photosLeft, readyForm } from '../../utils/projectForm';
 import { BusyLabel, btnLight, btnPrimary } from '../MaterialsUi';
 import { field, label } from '../resource/rmUi';
 import { ConfirmDialog, Note } from './ProjectDialogs';
@@ -18,6 +18,7 @@ export const FormBuilder: React.FC<{ project: Project; edit: boolean; onSaved: (
   const saved = useMemo(() => project.form || [], [project.form]), [form, setForm] = useState<FormField[]>(saved), [busy, setBusy] = useState(false), [error, setError] = useState(''), [others, setOthers] = useState<Project[]>([]), [swap, setSwap] = useState<{ name: string; form: FormField[] } | null>(null);
   const kept = useMemo(() => new Set((project.answers || 0) > 0 ? saved.map((f) => f.id) : []), [project.answers, saved]), dirty = JSON.stringify(form) !== JSON.stringify(saved), left = photosLeft(form);
   useEffect(() => { setForm(saved); }, [saved]);
+  useEffect(() => { setError(''); }, [form]);   // a warning goes away as soon as the form is changed
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   useEffect(() => { if (edit) fetchProjects().then((r) => setOthers(r.projects.filter((p) => p.id !== project.id && ownForm(p) && p.form?.length))).catch(() => {}); }, [edit, project.id]);
   const change = (id: string, x: Partial<FormField>) => setForm((l) => l.map((f) => (f.id === id ? { ...f, ...x } : f)));
@@ -31,8 +32,13 @@ export const FormBuilder: React.FC<{ project: Project; edit: boolean; onSaved: (
     const bad = form.find((f) => !f.label.trim()), few = form.find((f) => hasItems(f.t) && (f.items || []).filter((x) => x.trim()).length < (f.t === 'check' ? 1 : 2));
     if (bad) { setError(`Please write the name of field ${form.indexOf(bad) + 1}.`); return; }
     if (few) { setError(`“${few.label}” needs ${few.t === 'check' ? 'at least one item' : 'at least two answers'}.`); return; }
+    for (const f of form) {
+      const a = f.t === 'check' ? answersOf(f).map((x) => x.t.trim().toLowerCase()).filter(Boolean) : ['-', '--'];
+      if (a.length < 2) { setError(`“${f.label}” needs at least two answers.`); return; }
+      if (new Set(a).size < a.length) { setError(`“${f.label}” has the same answer twice.`); return; }
+    }
     setBusy(true); setError('');
-    try { await saveForm(project.id, form.map((f) => ({ ...f, label: f.label.trim(), ...(f.items ? { items: f.items.map((x) => x.trim()).filter(Boolean) } : {}) }))); onSaved('Form saved'); } catch (e: any) { setError(String(e?.message || e)); } finally { setBusy(false); }
+    try { await saveForm(project.id, form.map((f) => ({ ...f, label: f.label.trim(), ...(f.items ? { items: f.items.map((x) => x.trim()).filter(Boolean) } : {}), ...(f.answers ? { answers: f.answers.map((x) => ({ ...x, t: x.t.trim() })).filter((x) => x.t) } : {}) }))); onSaved('Form saved'); } catch (e: any) { setError(String(e?.message || e)); } finally { setBusy(false); }
   };
   const phone = <PhoneView form={form.filter((f) => !f.hide)} project={project} />;
   if (!edit) return <div className="p-5 flex justify-center">{form.length ? phone : <p className="py-8 text-sm text-slate-500">The form is not designed yet.</p>}</div>;
@@ -74,16 +80,20 @@ export const FormBuilder: React.FC<{ project: Project; edit: boolean; onSaved: (
                   <span className="font-figure w-6 text-center text-sm text-slate-500 shrink-0">{i + 1}</span>
                   <span className="flex-1 min-w-0"><input className="w-full bg-transparent text-sm font-medium text-slate-800 rounded-md px-1.5 py-1 -ml-1.5 outline-none border border-transparent hover:border-slate-200 focus:border-[#2f7fb5] focus:bg-white" aria-label={`Name of field ${i + 1}`} maxLength={150} value={f.label} onChange={(e) => change(f.id, { label: e.target.value })} />
                     <span className="block text-xs text-slate-500">{k.label === f.label ? k.hint : `${k.label}. ${k.hint}`}</span></span>
-                  {f.hide ? <button type="button" className={btnLight} onClick={() => change(f.id, { hide: undefined })}>Show again</button> : k.auto ? <span className="text-xs text-slate-500 whitespace-nowrap">Filled in</span> : <Switch on={f.req} set={(req) => change(f.id, { req })} name={`${who} is required`} />}
+                  {f.hide ? <button type="button" className={btnLight} onClick={() => change(f.id, { hide: undefined })}>Show again</button> : filledIn(f) ? <span className="text-xs text-slate-500 whitespace-nowrap">Filled in</span> : <Switch on={f.req} set={(req) => change(f.id, { req })} name={`${who} is required`} />}
                   <span className="flex shrink-0">
                     <button type="button" className={icon} disabled={!i} aria-label={`Move ${who} up`} onClick={() => move(i, -1)}><ArrowUp className="w-4 h-4" /></button><button type="button" className={icon} disabled={i === form.length - 1} aria-label={`Move ${who} down`} onClick={() => move(i, 1)}><ArrowDown className="w-4 h-4" /></button>
                     {had ? !f.hide && <button type="button" className={icon} aria-label={`Hide ${who}`} title="Hide. The answers stay" onClick={() => change(f.id, { hide: true })}><EyeOff className="w-4 h-4" /></button> : <button type="button" className={icon} aria-label={`Take out ${who}`} onClick={() => setForm((l) => l.filter((x) => x.id !== f.id))}><Trash2 className="w-4 h-4" /></button>}
                   </span>
                 </div>
+                {!f.hide && f.t === 'merchant' && (
+                  <label className="mt-2 ml-9 inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" checked={!!f.scan} onChange={(e) => change(f.id, e.target.checked ? { scan: true } : { scan: undefined, req: false })} />Scan KHQR, and compare it with your list</label>
+                )}
                 {!f.hide && f.t === 'photo' && (
                   <label className="mt-2 ml-9 flex items-center gap-2 text-xs text-slate-600">Photos<select className={`${field} !w-20 !py-1.5`} value={f.max || 1} onChange={(e) => change(f.id, { max: Number(e.target.value) })}>{[1, 2, 3].filter((x) => x <= left + (f.max || 1)).map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
                 )}
-                {!f.hide && hasItems(f.t) && <Items f={f} set={(items) => change(f.id, { items })} />}
+                {!f.hide && hasItems(f.t) && f.t !== 'check' && <Items f={f} set={(items) => change(f.id, { items })} />}
+                {!f.hide && f.t === 'check' && <div className="grid md:grid-cols-2 gap-x-5"><Items f={f} set={(items) => change(f.id, { items })} /><Answers f={f} set={(a) => change(f.id, { answers: JSON.stringify(a) === JSON.stringify(ANSWERS) ? undefined : a })} /></div>}
               </li>
             );
           })}
@@ -100,6 +110,7 @@ const Items: React.FC<{ f: FormField; set: (v: string[]) => void }> = ({ f, set 
   const list = f.items || [], word = f.t === 'check' ? 'item' : 'answer';
   return (
     <div className="mt-2 ml-9 flex flex-col gap-1.5">
+      {f.t === 'check' && <p className="text-xs font-semibold text-slate-600">Items to check</p>}
       {list.map((x, i) => (
         <span key={i} className="flex items-center gap-1.5"><input className={`${field} !py-1.5`} aria-label={`${f.label}, ${word} ${i + 1}`} value={x} maxLength={120} onFocus={(e) => e.target.select()} onChange={(e) => set(list.map((y, j) => (j === i ? e.target.value : y)))} />
           <button type="button" className={icon} disabled={list.length <= (f.t === 'check' ? 1 : 2)} aria-label={`Take out ${x || word}`} onClick={() => set(list.filter((_, j) => j !== i))}><Trash2 className="w-3.5 h-3.5" /></button></span>
@@ -109,23 +120,48 @@ const Items: React.FC<{ f: FormField; set: (v: string[]) => void }> = ({ f, set 
   );
 };
 
+/** The answers staff can choose for each item of a checklist. */
+const Answers: React.FC<{ f: FormField; set: (v: CheckAnswer[]) => void }> = ({ f, set }) => {
+  const list = answersOf(f), put = (i: number, x: Partial<CheckAnswer>) => set(list.map((y, j) => { if (j !== i) return y; const z = { ...y, ...x }; return z.note ? { t: z.t, note: true } : { t: z.t }; }));
+  return (
+    <div className="mt-2 ml-9 md:ml-0 flex flex-col gap-1.5" role="group" aria-label={`Answers of ${f.label}`}>
+      <p className="text-xs font-semibold text-slate-600">Answers staff can choose</p>
+      {list.map((x, i) => (
+        <span key={i} className="flex items-center gap-1.5"><input className={`${field} !py-1.5 min-w-0`} aria-label={`${f.label}, choice ${i + 1}`} value={x.t} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => put(i, { t: e.target.value })} />
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 whitespace-nowrap cursor-pointer" title="Staff must write a remark. It counts under “Has a problem”"><input type="checkbox" className="w-4 h-4 accent-[#2f7fb5] cursor-pointer" checked={!!x.note} aria-label={`${x.t || 'This answer'} needs a remark`} onChange={(e) => put(i, { note: e.target.checked })} />Remark</label>
+          <button type="button" className={icon} disabled={list.length <= 2} aria-label={`Take out answer ${x.t}`} onClick={() => set(list.filter((_, j) => j !== i))}><Trash2 className="w-3.5 h-3.5" /></button></span>
+      ))}
+      {list.length < 6 && <button type="button" className="self-start inline-flex items-center gap-1.5 text-xs font-semibold text-[#1d5c55] hover:underline cursor-pointer py-1" onClick={() => set([...list, { t: `Answer ${list.length + 1}` }])}><Plus className="w-3.5 h-3.5" aria-hidden />Add answer</button>}
+    </div>
+  );
+};
+
 /** The form as in the Merchant Visit app (the same look as its other forms). */
 const box = 'min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-400', full = 'min-h-10 rounded-xl border border-[#7cc7b2] bg-[#effaf6] px-3 py-2 text-[13px] text-slate-800', tool = 'inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#cfe0ea] bg-[#f4f9fc] text-[#0f5078] text-xs font-semibold px-3 py-1.5';
-const Choice: React.FC<{ list: string[] }> = ({ list }) => <span className="grid grid-flow-col auto-cols-fr rounded-xl bg-slate-100 p-1 text-xs text-slate-600 text-center">{list.map((x) => <span key={x} className="py-1.5 px-1 truncate">{x}</span>)}</span>;
+/** The same rule as in the app: short answers stand in one row, others two in a row. */
+const oneRow = (l: string[]) => l.length <= 3 && l.join('').length <= 30 || l.every((x) => x.length < 3);
+const Choice: React.FC<{ list: string[] }> = ({ list }) => <span className={`grid ${oneRow(list) ? 'grid-flow-col auto-cols-fr' : 'grid-cols-2'} rounded-xl bg-slate-100 p-1 text-xs text-slate-600 text-center`}>{list.map((x) => <span key={x} className="py-1.5 px-1 truncate">{x}</span>)}</span>;
 const PhoneView: React.FC<{ form: FormField[]; project: Project }> = ({ form, project }) => (
-  <div className="w-[300px] rounded-[34px] bg-slate-800 p-2 shadow-lg" role="img" aria-label="The form on the phone">
-    <div className="rounded-[27px] bg-[#f6f8fa] overflow-hidden" inert>
-      <div className="bg-[#0b3d5c] text-white px-4 pt-4 pb-3"><p className="text-sm font-semibold truncate">{project.name}</p><p className="text-xs text-white/75">Sample Mart</p></div>
-      <div className="h-[560px] overflow-y-auto p-3">
+  <div className="relative w-[306px] rounded-[54px] p-[3px] bg-gradient-to-br from-[#d9dadd] via-[#8e9095] to-[#c6c7cb] shadow-[0_22px_45px_-18px_rgba(15,40,60,0.45)]" role="img" aria-label="The form on the phone">
+    {/* an iPhone: action button, volume and side button, Dynamic Island, status bar, home bar */}
+    {['-left-[3px] top-[104px] h-6', '-left-[3px] top-[148px] h-11', '-left-[3px] top-[202px] h-11', '-right-[3px] top-[166px] h-[72px]'].map((x) => <i key={x} className={`absolute w-[3px] rounded-[2px] bg-[#9b9da2] ${x}`} aria-hidden />)}
+    <div className="rounded-[51px] bg-black p-[9px]">
+    <div className="relative rounded-[42px] bg-[#f6f8fa] overflow-hidden" inert>
+      <div className="relative bg-[#0b3d5c] text-white h-11 px-6 flex items-center justify-between" aria-hidden>
+        <span className="text-[13px] font-semibold pl-1">9:41</span><i className="absolute left-1/2 top-[10px] -translate-x-1/2 w-[84px] h-[25px] rounded-full bg-black" />
+        <svg width="62" height="12" viewBox="0 0 62 12" fill="currentColor"><rect x="0" y="7.5" width="3" height="4" rx=".8" /><rect x="4.6" y="5.2" width="3" height="6.3" rx=".8" /><rect x="9.2" y="2.8" width="3" height="8.7" rx=".8" /><rect x="13.8" y=".4" width="3" height="11.1" rx=".8" /><path d="M28.5 11.6 26.2 9a3.5 3.5 0 0 1 4.6 0zM24.6 7.3l1-1.1a4.4 4.4 0 0 1 5.8 0l1 1.1 1.4-1.5a6.4 6.4 0 0 0-10.6 0zM22 4.4l1.3 1.3a7.7 7.7 0 0 1 10.4 0L35 4.4a9.5 9.5 0 0 0-13 0z" /><rect x="39.5" y=".9" width="19" height="10.2" rx="3" fill="none" stroke="currentColor" strokeOpacity=".5" /><rect x="41" y="2.4" width="16" height="7.2" rx="1.7" /><path d="M59.8 4.2v3.6a2 2 0 0 0 0-3.6z" opacity=".6" /></svg>
+      </div>
+      <div className="bg-[#0b3d5c] text-white px-5 pt-1 pb-3"><p className="text-sm font-semibold truncate">{project.name}</p><p className="text-xs text-white/75">Sample Mart</p></div>
+      <div className="h-[520px] overflow-y-auto p-3 pb-8">
         <div className="rounded-2xl bg-white border border-slate-100 p-3 flex flex-col gap-3.5">
           {form.map((f) => (
             <div key={f.id} className="flex flex-col gap-1.5">
-              <span className="flex items-end justify-between gap-2"><span className="text-[13px] font-semibold text-slate-800 break-words min-w-0">{f.label}{f.req && !kindOf(f.t).auto && <span className="text-red-700"> *</span>}</span>{f.t === 'sn' && <span className={tool}><ScanLine className="w-3.5 h-3.5" aria-hidden />Scan</span>}</span>
-              {f.t === 'name' ? <span className={full}>Sample Mart</span> : f.t === 'mid' ? <span className={full}>600000000000104</span> : f.t === 'branch' ? <span className={full}>Sample Branch</span> : f.t === 'phone' ? <span className={full}>012 000 104</span> : f.t === 'place' ? <span className={full}>Khan Tuol Kouk</span> : f.t === 'address' ? <span className={full}>No. 12, Street 271</span>
+              <span className="flex items-end justify-between gap-2"><span className="text-[13px] font-semibold text-slate-800 break-words min-w-0">{f.label}{f.req && !filledIn(f) && <span className="text-red-700"> *</span>}</span>{(f.t === 'sn' || (f.t === 'merchant' && f.scan)) && <span className={`${tool} whitespace-nowrap`}><ScanLine className="w-3.5 h-3.5" aria-hidden />{f.t === 'sn' ? 'Scan' : 'Scan KHQR'}</span>}</span>
+              {f.t === 'merchant' ? <><span className={full}>Sample Mart</span><span className="text-[13px] font-semibold text-slate-800 pt-2">MID</span><span className={full}>600000000000104</span></> : f.t === 'name' ? <span className={full}>Sample Mart</span> : f.t === 'mid' ? <span className={full}>600000000000104</span> : f.t === 'branch' ? <span className={full}>Sample Branch</span> : f.t === 'phone' ? <span className={full}>012 000 104</span> : f.t === 'place' ? <span className={full}>Khan Tuol Kouk</span> : f.t === 'address' ? <span className={full}>No. 12, Street 271</span>
                 : f.t === 'when' ? <span className={full}>When you submit</span> : f.t === 'sn' ? <span className={box}>Tap Scan, or type it</span>
                   : f.t === 'gps' ? <span className={`${tool} py-2.5`}><MapPin className="w-4 h-4" aria-hidden />Use my location</span> : f.t === 'sign' ? <span className={`${box} h-20 flex items-center justify-center gap-2 !border-dashed`}><PenLine className="w-4 h-4" aria-hidden />Sign here</span>
                     : f.t === 'photo' ? <span className="rounded-xl border border-dashed border-slate-300 bg-[#f9fbfd] text-[#0f5078] text-[13px] font-semibold py-3 flex items-center justify-center gap-2"><Camera className="w-4 h-4" aria-hidden />Add photo <span className="font-normal text-slate-500">(0/{f.max || 1})</span></span>
-                      : f.t === 'check' ? (f.items || []).map((x, i) => <span key={i} className="flex flex-col gap-1"><span className="text-xs text-slate-700">{x}</span><Choice list={['OK', 'Not OK', 'N/A']} /></span>)
+                      : f.t === 'check' ? (f.items || []).map((x, i) => <span key={i} className="flex flex-col gap-1"><span className="text-xs text-slate-700">{x}</span><Choice list={answersOf(f).map((a) => a.t)} /></span>)
                         : f.t === 'yesno' ? <Choice list={['Yes', 'No']} /> : f.t === 'rate' ? <Choice list={['1', '2', '3', '4', '5']} /> : f.t === 'one' && (f.items || []).length <= 3 && (f.items || []).every((x) => x.length <= 12) ? <Choice list={f.items || []} />
                           : f.t === 'one' ? <span className={box}>Select…</span> : f.t === 'many' ? <span className="flex flex-wrap gap-1.5">{(f.items || []).map((x, i) => <span key={i} className="rounded-full border border-slate-200 px-3 py-1 text-xs text-slate-700">{x}</span>)}</span>
                             : f.t === 'text' ? <span className={`${box} min-h-14`}>{f.req ? '' : 'Optional'}</span> : <span className={box}>{f.t === 'num' ? '0' : f.t === 'date' ? 'Select a date' : ''}</span>}
@@ -135,6 +171,8 @@ const PhoneView: React.FC<{ form: FormField[]; project: Project }> = ({ form, pr
         </div>
         <div className="mt-3 rounded-2xl bg-[#0b3d5c] text-white text-sm font-semibold text-center py-3">Submit</div>
       </div>
+      <i className="absolute bottom-[7px] left-1/2 -translate-x-1/2 w-28 h-1 rounded-full bg-black/80" aria-hidden />
+    </div>
     </div>
   </div>
 );
