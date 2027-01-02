@@ -1,7 +1,7 @@
 /** (31 Dec 2026) The pop-ups of the Project page: new or changed project, upload of the merchants, and giving merchants to someone. */
 import React, { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
-import { giveTasks, saveProject, shareProject, uploadMerchants, type Project, type ProjectPage } from '../../services/projectService';
+import { giveAll, saveProject, shareProject, uploadMerchants, type Project, type ProjectPage } from '../../services/projectService';
 import { FILE_COLUMNS, WORKS, readMerchantRows, shareOut, type MerchantFile } from '../../utils/projectFile';
 import { branchLabel } from '../../utils/resourcePlan';
 import { parseCsv } from '../../utils/csv';
@@ -133,21 +133,24 @@ export const ShareDialog: React.FC<{ page: ProjectPage; onClose: () => void; onS
   );
 };
 
-export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'staff' | 'branch'; onClose: () => void; onSaved: (text: string) => void }> = ({ page, ids, start, onClose, onSaved }) => {
+/** from: the staff member who has the merchants now (not offered again). near: this branch is listed first. */
+export const GiveDialog: React.FC<{ page: ProjectPage; ids: number[]; start: 'staff' | 'branch'; from?: string; near?: string; onClose: () => void; onSaved: (text: string) => void }> = ({ page, ids, start, from, near, onClose, onSaved }) => {
   const [to, setTo] = useState(start), [staff, setStaff] = useState(''), [branch, setBranch] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const names = new Map(page.all_branches.map((b) => [b.id, b.name])), ready = to === 'staff' ? !!staff : !!branch;
+  // Head Office has staff, but is not a branch that merchants can be given to
+  const groups = [...page.all_branches, ...[...new Set(page.field_staff.map((s) => s.branch_id))].filter((id) => !names.has(id)).map((id) => ({ id, name: id === '100' ? 'Head Office' : id }))].sort((a, b) => Number(b.id === near) - Number(a.id === near));
   const save = async () => {
     setBusy(true); setError('');
-    try { const r = await giveTasks(page.project.id, ids, to === 'staff' ? { staff_id: staff } : { branch_id: branch }); onSaved(`${merchants(r.changed)} moved`); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
+    try { const k = await giveAll(page.project.id, ids, to === 'staff' ? { staff_id: staff } : { branch_id: branch }); onSaved(`${merchants(k)} ${to === 'staff' ? `given to ${page.field_staff.find((s) => s.id === staff)?.name || staff}` : 'moved'}`); } catch (e: any) { setError(String(e?.message || e)); setBusy(false); }
   };
   return (
-    <MaterialDialog open title={`Move ${merchants(ids.length)}`} busy={busy} onClose={onClose} footer={(
-      <><button type="button" className={btnLight} disabled={busy} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || !ready} onClick={() => void save()}><BusyLabel busy={busy}>Move</BusyLabel></button></>
+    <MaterialDialog open title={`Reassign ${merchants(ids.length)}`} busy={busy} onClose={onClose} footer={(
+      <><button type="button" className={btnLight} disabled={busy} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || !ready} onClick={() => void save()}><BusyLabel busy={busy}>Reassign</BusyLabel></button></>
     )}>
       <div className="flex flex-col gap-4">
-        <Seg id="pjgive" name="Move to" fill items={[{ id: 'staff', label: 'Staff member' }, { id: 'branch', label: 'Branch' }]} value={to} onChange={setTo} />
+        <Seg id="pjgive" name="Reassign to" fill items={[{ id: 'staff', label: 'Staff member' }, { id: 'branch', label: 'Branch' }]} value={to} onChange={setTo} />
         {to === 'staff'
-          ? <label className={label}>Staff member<select className={field} value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => { const l = page.field_staff.filter((s) => s.branch_id === b.id); return l.length ? <optgroup key={b.id} label={branchLabel(names.get(b.id) || b.id, b.id)}>{l.map((s) => <option key={s.id} value={s.id}>{s.name}, {n(s.load)} not done</option>)}</optgroup> : null; })}</select></label>
+          ? <label className={label}>Staff member<select className={field} value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Choose…</option>{groups.map((b) => { const l = page.field_staff.filter((s) => s.branch_id === b.id && s.id !== from); return l.length ? <optgroup key={b.id} label={branchLabel(b.name, b.id)}>{l.map((s) => <option key={s.id} value={s.id}>{s.name}, {n(s.load)} not done</option>)}</optgroup> : null; })}</select></label>
           : <label className={label}>Branch<select className={field} value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">Choose…</option>{page.all_branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.name, b.id)}</option>)}</select><span className="font-normal text-slate-500">In another branch, the merchant needs a new staff member.</span></label>}
         <p className="text-xs text-slate-500">Merchants that are already done stay as they are.</p>
         {error && <Note>{error}</Note>}

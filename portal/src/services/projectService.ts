@@ -34,6 +34,12 @@ export const saveProject = (x: ProjectInput) => call<{ id: number }>('pj_save', 
 export const setProjectState = (id: number, state: 'ACTIVE' | 'CLOSED') => call<{ id: number }>('pj_state', { id, state });
 export const removeProject = (id: number) => call<{ id: number }>('pj_remove', { id });
 export const giveTasks = (id: number, ids: number[], to: { staff_id: string } | { branch_id: string }) => call<{ changed: number }>('pj_set', { id, ids, ...to });
+/** Any number of merchants, 1,000 at a time. */
+export async function giveAll(id: number, ids: number[], to: { staff_id: string } | { branch_id: string }): Promise<number> {
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += 1000) changed += (await giveTasks(id, ids.slice(i, i + 1000), to)).changed;
+  return changed;
+}
 
 /** In batches of 1,000. A batch sent twice does no harm: a MID that is already in the project stays as it is. */
 export async function uploadMerchants(id: number, rows: MerchantRow[], step: (sent: number) => void): Promise<{ saved: number; had: number }> {
